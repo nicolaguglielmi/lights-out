@@ -95,7 +95,7 @@ jobs:
       - name: Authenticate to GCP via keyless OIDC
         id: gcp_auth
         if: (matrix.target == 'gcp' || matrix.target == 'oci-registry') && (inputs.target == 'all' || inputs.target == '' || inputs.target == matrix.target) && steps.gcp_cfg.outputs.set == 'true'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOYER_SA || vars.GCP_DEPLOYER_SA }}
@@ -104,18 +104,18 @@ jobs:
 
       - name: Setup Cloud SDK (GCP L2/L3)
         if: matrix.target == 'gcp' && (inputs.target == 'all' || inputs.target == '' || inputs.target == 'gcp') && steps.gcp_cfg.outputs.set == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Authenticate to AWS via keyless OIDC
         if: matrix.target == 'aws' && (inputs.target == 'all' || inputs.target == '' || inputs.target == 'aws') && vars.AWS_DEPLOY_ROLE_ARN != ''
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Authenticate to Azure via keyless OIDC
         if: matrix.target == 'azure' && (inputs.target == 'all' || inputs.target == '' || inputs.target == 'azure') && vars.AZURE_CLIENT_ID != ''
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
