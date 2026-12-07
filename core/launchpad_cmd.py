@@ -9,7 +9,10 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import TYPE_CHECKING, Callable, Sequence
+
+if TYPE_CHECKING:
+    import subprocess  # nosec B404 - type only
 
 try:
     from . import cmd_util
@@ -17,6 +20,16 @@ except ImportError:
     import cmd_util
 
 _GATE = "launchpad"
+# The tag ./go up published as the stable (docs/adr/0140 §3), written by the
+# Makefile's up target.
+_STABLE_TAG_FILE = ".crew/stable-tag"
+
+
+def _read_stable_tag(path: str) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
 
 
 def _utc_now() -> str:
@@ -143,14 +156,44 @@ def main(
 
     check_frozen()
 
-    verify_proc = cmd_util.run_sh(
-        Path("adapters") / registry_name / "verify.sh",
-        canary_tag,
-        env=cur_env,
-        capture_stdout=True,
-    )
+    # The stable is not released as its own canary (docs/adr/0140 §3): with
+    # no kill switch the same image under another version behaves the same,
+    # so the release would prove nothing. demo-rollback relies on the kill
+    # switch case.
+    stable_tag = _read_stable_tag(cur_env.get("STABLE_TAG_FILE") or _STABLE_TAG_FILE)
+    if stable_tag and canary_tag == stable_tag and not cur_env.get("WORKLOAD_KILL_SWITCH"):
+        cmd_util.nogo(
+            _GATE,
+            f"{canary_tag} is the stable that up published; commit a change, "
+            "or git switch to the branch to release",
+        )
+
+    def verify() -> subprocess.CompletedProcess[str]:
+        return cmd_util.run_sh(
+            Path("adapters") / registry_name / "verify.sh",
+            canary_tag,
+            env=cur_env,
+            capture_stdout=True,
+        )
+
+    verify_proc = verify()
     if verify_proc.returncode != 0:
-        cmd_util.nogo(_GATE, "unsigned image")
+        # The HEAD it was asked to release is built, signed and pushed here
+        # (docs/adr/0140 §1); any other tag is never built (§2).
+        if canary_tag != cur_env.get("APP_TAG"):
+            cmd_util.nogo(_GATE, "unsigned image")
+        sys.stderr.write(f"[launchpad] {canary_tag} is not in the registry: publishing the checked-out HEAD\n")
+        sys.stderr.flush()
+        if cmd_util.run_sh(
+            Path("adapters") / registry_name / "publish.sh",
+            canary_tag,
+            env=cur_env,
+            capture_stdout=True,
+        ).returncode != 0:
+            cmd_util.nogo(_GATE, f"publish of {canary_tag} failed; see above")
+        verify_proc = verify()
+        if verify_proc.returncode != 0:
+            cmd_util.nogo(_GATE, "unsigned image")
     image = verify_proc.stdout.rstrip("\r\n")
 
     if dast_on == "on" and not (delivery_dir / "canary-url.sh").is_file():

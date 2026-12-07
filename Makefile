@@ -442,6 +442,7 @@ up: ## Start the L0 plane, wait until every adapter is ready, then publish the s
 		sh "adapters/$$a/ready.sh" || { $(COMPOSE) ps -a >&2; exit 1; }; \
 	done
 	@$(MAKE) --no-print-directory publish TAG=$(APP_TAG)
+	@printf '%s\n' '$(APP_TAG)' > .crew/stable-tag
 	@printf 'lights-out: plane is up, app at http://localhost:%s\n' "$(APP_PORT)" >&2
 
 .PHONY: map
@@ -897,7 +898,7 @@ mutation-baseline: ## Whole-scope mutation score of the workload, where its TOOL
 	@sh core/mutation-baseline.sh
 
 .PHONY: release
-release: ## Deploy CANARY_VERSION at CANARY_TAG and run the controller through staging, 5%, 25% (docs/adr/0013 §4, 0025 §6)
+release: ## Deploy CANARY_VERSION at CANARY_TAG and run the controller through staging, 5%, 25%; the checked-out HEAD's tag is built and signed first when absent (docs/adr/0013 §4, 0025 §6, 0140)
 	@sh "$(WORKLOAD_CONTRACT)/load.sh" & \
 	load_pid=$$!; \
 	CANARY_VERSION="$(CANARY_VERSION)" CANARY_TAG="$(CANARY_TAG)" STAGE_SECONDS="$(STAGE_SECONDS)" sh core/launchpad.sh; \
