@@ -49,7 +49,7 @@ case "$probe" in
     fi
     rem=$((READY_TIMEOUT - i))
     [ "$rem" -gt 0 ] || rem=1
-    if ! docker-compose run --rm -T --no-deps probe python3 - "$port" "$rem" <<'PY' >/dev/null 2>&1
+    if ! docker-compose run --rm -T --no-deps --entrypoint python3 probe - "$port" "$rem" <<'PY' >/dev/null 2>&1
 import socket
 import sys
 import time

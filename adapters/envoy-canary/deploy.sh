@@ -31,7 +31,7 @@ COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml}:$override" \
   CANARY_IMAGE="localhost:5050/$image" \
   docker-compose --profile canary up -d --no-deps backend-canary >&2
 
-if ! docker-compose run --rm -T --no-deps probe python3 - "$probe" "$READY_TIMEOUT" "$port" <<'PY' >&2
+if ! docker-compose run --rm -T --no-deps --entrypoint python3 probe - "$probe" "$READY_TIMEOUT" "$port" <<'PY' >&2
 import http.client
 import socket
 import sys
