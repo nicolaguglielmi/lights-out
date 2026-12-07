@@ -348,3 +348,129 @@ jobs:
         run: |
           cat "$TIMES" || true
           { echo '### stranger: package (podman)'; echo '```'; cat "$TIMES" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # ADR 0140 §6-§7, M98's acceptance: the canary from the wrapper, live.
+  # Before the clock: podman, the clone, the wheel and the full image
+  # (unpublished at this commit, so LIGHTS_OUT_IMAGE names the local build),
+  # workloads/plain copied into a repository of its own with no contract,
+  # then the clone deleted. On the clock, one step a user runs from that
+  # repository only: install, init and the commit of its draft, up, a
+  # release of the unchanged HEAD (refused: it is the stable), a commit that
+  # breaks /, a release that rolls itself back, and a green smoke. 30
+  # minutes is the owner's decision (M98, 2026-12-06), not a measure.
+  wrapper-canary:
+    runs-on: ubuntu-latest
+    needs: plan
+    if: github.server_url == 'https://github.com' && needs.plan.outputs.run == 'true' && needs.plan.outputs.full == 'true'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LIGHTS_OUT_IMAGE: localhost/lights-out:dev
+      NO_COLOR: '1'
+    steps:
+      - name: Install podman and enable its API socket
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q podman
+          systemctl --user enable --now podman.socket
+          podman info --format 'API socket {{.Host.RemoteSocket.Path}} exists={{.Host.RemoteSocket.Exists}}'
+      - name: git clone, at the pushed commit
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" clone -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" lights-out
+          git -C lights-out checkout -q "$GITHUB_SHA"
+      - name: uv at the workbench's pin
+        working-directory: lights-out
+        run: |
+          set -eu
+          v=$(sed -n 's/^ARG UV_VERSION=//p' workbench/Containerfile)
+          sha=$(sed -n 's/^ARG UV_SHA256_AMD64=//p' workbench/Containerfile)
+          mkdir -p "$RUNNER_TEMP/bin"
+          sh workbench/fetch.sh "https://github.com/astral-sh/uv/releases/download/$v/uv-x86_64-unknown-linux-gnu.tar.gz" "$sha" "$RUNNER_TEMP/uv.tar.gz"
+          tar -xzf "$RUNNER_TEMP/uv.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: The wheel and the full image, built from the clone (not on the clock)
+        working-directory: lights-out
+        run: |
+          set -eu
+          s=$(date +%s)
+          uv build --out-dir "$RUNNER_TEMP/dist"
+          ./go package
+          podman image ls localhost/lights-out
+          echo "build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: A repository of your own (workloads/plain, fresh git, no contract), and no clone
+        run: |
+          set -eu
+          repo="$HOME/code/your-repo"
+          mkdir -p "$repo"
+          cp -R lights-out/workloads/plain/. "$repo/"
+          rm -rf "$repo/.lights-out"
+          git -C "$repo" init -q -b main
+          git -C "$repo" config user.name stranger
+          git -C "$repo" config user.email stranger@lights-out.invalid
+          git -C "$repo" add -A
+          git -C "$repo" commit -q -m "your code"
+          rm -rf lights-out
+      - name: install, init, up, a bad commit, release, automatic rollback (30 minutes, the owner's decision)
+        timeout-minutes: 30
+        working-directory: /home/runner/code/your-repo
+        run: |
+          set -eu
+          t0=$(date +%s)
+          lap() { echo "$1: $(( $(date +%s) - t0 ))s" | tee -a "$RUNNER_TEMP/times.txt" >&2; }
+          fail() { echo "NO-GO: wrapper-canary — $1"; exit 1; }
+          state="$HOME/.local/state/lights-out/your-repo"
+
+          uv tool install --from "$RUNNER_TEMP"/dist/lights_out_gates-*.whl lights-out-gates
+          PATH="$(uv tool dir --bin):$PATH"
+          lights-out --version
+          lap install
+
+          lights-out init
+          mkdir -p .lights-out
+          cp -R "$state/.lights-out/." .lights-out/
+          git add .lights-out && git commit -q -m "add lights-out contract"
+          lap init
+
+          lights-out up
+          lap up
+
+          rc=0; out=$(lights-out release) || rc=$?
+          [ "$rc" -ne 0 ] || fail "a release of the unchanged HEAD passed; want the stable refusal"
+          case "$out" in
+            "NO-GO: launchpad — "*"is the stable that up published"*) ;;
+            *) fail "release of the unchanged HEAD printed [$out]; want the stable refusal" ;;
+          esac
+          lap "stable refused"
+
+          sed -i 's|return 200, b"plain\\n"|return 500, b"broken\\n"|' plain/server.py
+          git diff --quiet && fail "the edit that breaks / did not apply"
+          git commit -q -am "a change that breaks /"
+
+          rc=0; out=$(lights-out release) || rc=$?
+          lap release
+          [ "$rc" -eq 1 ] || fail "release of the broken commit exited $rc, want 1"
+          [ "$(printf '%s\n' "$out" | wc -l)" -eq 1 ] || fail "release printed more than one line: [$out]"
+          case "$out" in
+            "NO-GO: launchpad — "*error_rate*"rolled back") ;;
+            *) fail "release printed [$out]; want NO-GO: launchpad — … error_rate … rolled back" ;;
+          esac
+          verdict=$(jq -r '.stages[-1].verdict // empty' "$state/crew/release.json")
+          case "$verdict" in
+            "NO-GO: slo — error_rate "*) ;;
+            *) fail "the release record's last verdict is [$verdict]; want NO-GO: slo — error_rate" ;;
+          esac
+          w=$(curl -fsS --max-time 5 http://localhost:9901/runtime | jq -r '.entries["weights.canary"].final_value // 0')
+          [ "$w" = 0 ] || fail "Envoy reports weights.canary=$w after the rollback"
+
+          lights-out smoke
+          lap smoke
+          echo "GO: wrapper-canary — install to automatic rollback in $(( $(date +%s) - t0 ))s (budget 1800s)"
+      - if: always()
+        name: Wall time of each step, and the plane's logs on failure
+        run: |
+          { echo '### stranger: wrapper-canary (podman)'; echo '```'; cat "$RUNNER_TEMP/times.txt" 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          podman ps -a --format '{{.Names}} {{.Status}}' || true
+      - if: failure()
+        name: The plane's logs
+        run: |
+          for c in $(podman ps -a --format '{{.Names}}'); do echo "== $c"; podman logs --tail 60 "$c" 2>&1 || true; done
