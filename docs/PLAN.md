@@ -1393,6 +1393,12 @@ Oggi il wrapper si installa con un `curl` e il light tier con `uv tool install l
 *Stato 2026-11-26:* `v0.9.0` pubblicata (package.yml run 45796655433).
 *Stato 2026-11-30:* l'owner taglia la `1.0.0` perché gli serve pubblicarla. Fatte dal vivo: la conformance cloud su GCP (run 45873384128) e le eval L1 Anthropic (run 46412534188, `GO: record-evals`). Restano aperte e dichiarate: OpenAI e Z.ai (nessuna chiave) e l'end-to-end su GitHub. `self` è di nuovo verde su `main` grazie a un runner self-hosted (ADR 0074, emendamento 2026-11-28). Le otto ADR ancora `proposed` sono `accepted` (ADR 0139, emendamento 2026-11-30). Note in `docs/releases/v1.0.0.md`.
 
+#### Dopo la 1.0: repository veri (M98–M100)
+
+- **`M98` — Il canary dal wrapper, dal vivo** ([ADR 0140](adr/0140-wrapper-canary-from-the-users-repo.md)). `lights-out release` costruisce, firma e pubblica l'HEAD committato quando il suo tag manca, e rifiuta di rilasciare come canary lo stable che `up` ha pubblicato (senza kill switch). Il job `wrapper-canary` in `stranger.yml` parte da `workloads/plain` come repository a sé, senza il clone: install, init, up, lo stable rifiutato, un commit che rompe `/`, release, rollback automatico, smoke. **Fatto quando:** il job `wrapper-canary` di `stranger.yml` è verde sul branch di atterraggio entro 30 minuti (decisione dell'owner, 2026-12-06) e `./go demo` è verde sui runner.
+- **`M99`** — corpus di 5–10 repository OSS veri, settimanale su Actions, scoreboard pubblico in `docs/scoreboard/`. La shortlist va all'owner all'inizio di M99.
+- **`M100`** — correggere quello che M99 trova, a partire dai rifiuti di init.
+
 ### Dopo
 
 M16 (la rete, decisa), M17 e M11 (board e console), i track cloud di M8 e M10: quando esiste un consumatore esterno, come in §14. La sequenza dopo M35 (attestazione, giuria, loop chiuso, toolbelt, stack) è nella roadmap di adozione, §7.

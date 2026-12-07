@@ -53,7 +53,7 @@
 #   lights-out up                                       start the L0 compose plane and publish stable image
 #   lights-out down                                     stop the compose plane
 #   lights-out smoke                                    run the workload's smoke path through the edge
-#   lights-out release [CANARY_VERSION= CANARY_TAG=]    deploy canary and run SLO verification controller
+#   lights-out release [CANARY_VERSION= CANARY_TAG=]    build and sign the committed HEAD if its tag is absent, deploy canary, verify SLOs
 #   lights-out promote [GO_FOR_LAUNCH=GO|NO-GO REASON=] go-for-launch brief and human promotion gate
 #   lights-out try                                      draft the contract and judge the last commit, keep the draft
 #   lights-out watch [ONCE=1] [POLL_S=<sec>] [RUNNER_WORKERS=<1..8>]  continuous tower orchestrator draining the event bus

@@ -98,6 +98,8 @@ At the same time, `./go ci` must stay cold, engine-free, offline, and fast (with
 | `actions/checkout` pin | `3d3c42e5aac5ba805825da76410c181273ba90b1` (`v7.0.1`) | Matches `.github/workflows/ci.yml`, `nightly-github.yml`, and `package.yml` |
 | `actions/upload-artifact` pin | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (`v7.0.2`) | Matches `action.yml`, `.github/workflows/package.yml`, `stranger.yml`, `record.yml`, and `site.yml` |
 
+*Note 2026-12-07:* `core/corpus.py` now builds 36 shapes, not 12. The decision is unchanged.
+
 ## Tests
 
 Written from this ADR before implementation:

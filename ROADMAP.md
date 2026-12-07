@@ -114,6 +114,7 @@ wins when the two disagree. Decisions behind each step are in
 | M97 | ADR lifecycle reconciliation over `ADR 0001`–`0111` and the release notes ([ADR 0139](docs/adr/0139-v1-0-0-contract-and-adr-lifecycle-reconciliation.md)) |
 | 0.9.0 | Published 2026-11-26 by the tag `v0.9.0`: `M65`–`M97`, `58` `make ci` checks; [release notes](docs/releases/v0.9.0.md) |
 | 1.0.0 | Published 2026-11-30 by the tag `v1.0.0`: the live Anthropic L1 evals and the live GCP conformance, `self` green again on a self-hosted runner (ADR 0074, amendment 2026-11-28), the eight remaining `proposed` ADRs accepted; OpenAI, Z.ai and the GitHub end-to-end not done ([ADR 0139](docs/adr/0139-v1-0-0-contract-and-adr-lifecycle-reconciliation.md), amendment 2026-11-30); [release notes](docs/releases/v1.0.0.md) |
+| M98 | In progress on the branch `m98-wrapper-canary`, not landed: `release` from the wrapper builds, SBOM-attests, signs and pushes the committed HEAD when its tag is absent, and refuses the stable that `up` published as its own canary; the `wrapper-canary` job in `stranger.yml` runs install, init, up, a bad commit, release and automatic rollback from `workloads/plain` as a repository of its own, within 30 minutes (the owner's threshold) ([ADR 0140](docs/adr/0140-wrapper-canary-from-the-users-repo.md)) |
 
 ## Next
 

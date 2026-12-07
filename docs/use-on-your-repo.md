@@ -31,6 +31,21 @@ The plane half (section 2) adds the services, the canary and the rollback.
 | Jenkins as a surface: the line posted as `lights-out/jenkins` | Proven with Jenkinsfile Runner by `./go demo-jenkins`. Not proven on a real Jenkins controller |
 | A codebase that was not written for lights-out | **Tried once**, M24 on tenacity: ten small, low-risk tickets, one run per provider, merged 10 of 10 on Anthropic (`claude-code`) and 7 of 10 on Gemini (`gemini-cli`, three stopped at `TOKEN_BUDGET`). No review and no human gate ran; nothing was released ([the scoreboard](scoreboard/m24-tenacity.json)) |
 
+Release flow on an attached repository ([ADR 0140](adr/0140-wrapper-canary-from-the-users-repo.md), M98, on a branch):
+
+1. `lights-out up` on a good commit. It publishes that commit as the stable.
+2. Commit a change.
+3. `lights-out release`. If the tag of that HEAD is not in the registry, the
+   launchpad builds it, attests the SBOM, signs it and pushes it, then
+   verifies it. A tag that already verifies is never rebuilt. An explicit
+   `CANARY_TAG` that is not HEAD's is never built: it stays
+   `NO-GO: launchpad — unsigned image`.
+
+On the unchanged HEAD, `release` refuses: that commit is the stable `up`
+published, and it is not its own canary. The line says to commit a change or
+`git switch` to the branch you want to release. There is no `REF=` key. A
+workload with a kill switch (`WORKLOAD_KILL_SWITCH`) is not refused.
+
 Known limits today, before you start:
 
 - **No recordings of your repository.** Without a key, lights-out replays
@@ -67,11 +82,12 @@ Known limits today, before you start:
   clobbering existing plane files ([ADR 0100](adr/0100-init-drafts-the-plane-half.md)).
   Otherwise it drafts the gates half only; review and customize `smoke.sh`,
   `load.sh` and any database migrations or app flags before production rollout.
-- **Four stacks supported.** Init infers Python (`uv.lock` with `pytest` or
+- **Eleven stacks supported.** Init infers Python (`uv.lock` with `pytest` or
   stdlib `unittest`, `poetry.lock`, or pinned `requirements.txt`), JavaScript
-  (`package-lock.json`), TypeScript (`tsconfig.json`), and Go (`go.mod` +
-  `go.sum`) ([ADR 0102](adr/0102-more-stacks-go-typescript-python-fallbacks.md)),
-  plus 12 synthetic shapes verified by `./go corpus` ([ADR 0106](adr/0106-unknown-repository-corpus.md)).
+  (`package-lock.json`), TypeScript (`tsconfig.json`), Go (`go.mod` +
+  `go.sum`) ([ADR 0102](adr/0102-more-stacks-go-typescript-python-fallbacks.md))
+  and seven more (`stacks/` lists them: dotnet, java, kotlin, php, ruby, rust,
+  swift), verified on 36 synthetic shapes verified by `./go corpus` ([ADR 0106](adr/0106-unknown-repository-corpus.md)).
   For any other layout it names what it looked for and stops.
 - **A `compose:` workload's worker stays on the workbench.** The dev-worker
   runs in an image of your own only when `TOOLCHAIN_IMAGE` names an image
