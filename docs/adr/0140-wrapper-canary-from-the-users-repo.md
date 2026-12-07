@@ -1,6 +1,7 @@
 # ADR 0140 — The canary from the wrapper: release the commit you are on
 
-- Status: proposed
+- Status: accepted
+- Note (2026-12-07): accepted on the first green `wrapper-canary` run; see the amendment below.
 - Date: 2026-12-06
 - Milestone: M98
 - Builds on: [ADR 0013](0013-launchpad-canary-verify-rollback-at-l0.md), [ADR 0025](0025-release-artefact-build-sign-verify.md), [ADR 0037](0037-attach-a-repository.md), [ADR 0098](0098-verify-from-the-proxy.md), [ADR 0100](0100-init-drafts-the-plane-half.md), [ADR 0105](0105-plane-and-workflow-from-wrapper.md)
@@ -52,5 +53,15 @@ Every wrapper plane verb re-attaches the committed HEAD of the current directory
 
 | Number | Value | Provenance |
 |---|---|---|
-| User-side budget | 30 min | Owner's decision, M98 framing, 2026-12-06; measured times to follow as an amendment |
+| User-side budget | 30 min | Owner's decision, M98 framing, 2026-12-06; measured 138 s on the first green run (amendment below) |
 | Stage hold | 60 s | Unchanged, `STAGE_SECONDS` (ADR 0013 §2) |
+
+## Amendment (2026-12-07): the first live runs
+
+The first `wrapper-canary` run (stranger.yml run 47812001081, on podman, `ubuntu-latest`) failed at `lights-out up` and found two defects the fake-engine tests could not see. Both are fixed in M98, each with a regression test:
+
+- **Rootless podman could not push to the plane's Zot.** `./go up` writes the `localhost:5050` insecure-registry entry (ADR 0025, amended 2026-09-20); the wrapper's `up` did not. It now writes the same entry, inside the podman machine where there is one, else in the user's own `registries.conf.d`.
+- **The TCP readiness probe never ran under the wrapper.** The compose `probe` service runs `WORKBENCH_IMAGE`, which under the wrapper is the full image, and that image's entrypoint took `python3` for an unknown command: `up` on an uninstrumented workload failed its readiness in 3 s. `envoy-canary`'s `ready.sh` and `deploy.sh` now pass `--entrypoint python3`.
+
+The second run (stranger.yml run 47814208815, at 99596cb) was green. The user-side step took **138 s** against the 1800 s budget: install 0 s (the wheel was built before the clock), `init` 28 s (baseline 20/28 mutants, 26 s), `up` 33 s, the stable refused in 2 s, `release` 73 s (build, SBOM, signature and push of the broken commit, staging, the NO-GO at 5% after the 60 s hold, the rollback), `smoke` 2 s. The image build before the clock took 44 s. One run is not a distribution: the budget stays the owner's 30 minutes, and later runs' times are in each run's summary.
+
