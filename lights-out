@@ -641,6 +641,36 @@ if [ "$tier" = plane ] || [ "$tier" = engine-gates ]; then
   printf 'lights-out: mounting container engine socket (%s) for opt-in %s command %s\n' "$sock" "$notice_kind" "$cmd" >&2
 fi
 
+# Rootless podman does not push to the plane's Zot (localhost:5050, plain
+# HTTP) without a registries.conf entry; ./go up writes it (docs/adr/0025,
+# amended 2026-09-20), and so does the wrapper before its first push
+# (docs/adr/0140): inside the podman machine where there is one, else the
+# user's own config. One-time, idempotent.
+if [ "$cmd" = up ] && [ "$engine_kind" = podman ]; then
+  reg_conf=/etc/containers/registries.conf.d/999-lights-out-local.conf
+  reg_entry='[[registry]]
+location = "localhost:5050"
+insecure = true'
+  machines=$("$engine" machine list --format '{{.Name}}' --noheading 2>/dev/null || true)
+  machine=$(printf '%s\n' "$machines" | awk '/\*$/ { print; exit }')
+  [ -n "$machine" ] || machine=$(printf '%s\n' "$machines" | awk 'NF { print; exit }')
+  machine=${machine%\*}
+  if [ -n "$machine" ]; then
+    if ! "$engine" machine ssh "$machine" -- test -f "$reg_conf" 2>/dev/null; then
+      printf '%s\n' "$reg_entry" | "$engine" machine ssh "$machine" -- sudo tee "$reg_conf" >/dev/null \
+        || die "could not write $reg_conf inside podman machine '$machine'; localhost:5050 must be an insecure registry for podman"
+      printf 'lights-out: wrote %s inside podman machine %s (localhost:5050 is the plane'"'"'s plain-HTTP registry)\n' "$reg_conf" "$machine" >&2
+    fi
+  else
+    user_conf="${XDG_CONFIG_HOME:-$HOME/.config}/containers/registries.conf.d/999-lights-out-local.conf"
+    if [ ! -f "$user_conf" ]; then
+      mkdir -p "$(dirname "$user_conf")" || die "could not create $(dirname "$user_conf")"
+      printf '%s\n' "$reg_entry" > "$user_conf" || die "could not write $user_conf"
+      printf 'lights-out: wrote %s (localhost:5050 is the plane'"'"'s plain-HTTP registry)\n' "$user_conf" >&2
+    fi
+  fi
+fi
+
 if [ "$cmd" = start ]; then
   doc_out=$(mktemp)
   doc_err=$(mktemp)
