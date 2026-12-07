@@ -48,6 +48,10 @@ Add `.github/workflows/cloud-conformance.yml` triggered on nightly `schedule` an
 - `core/gates/readiness.py` supports both `METRICS=promql` and `METRICS=managed-prometheus` without introducing any vendor names under `core/`.
 - Local CI verifies real `gates/eventbus-conformance.sh`, `gates/statestore-conformance.sh`, `gates/registry-conformance.sh`, `managed-prometheus`, `cloud-deploy`, and `cloud-workflows` against HTTP and CLI mocks in Podman while asserting zero `argv` token leakage.
 
+## Amendment (2026-12-07): the gcloud token only for https endpoints
+
+`pubsub`, `firestore`, `cloud-workflows` and `managed-prometheus` fell back to `gcloud auth application-default print-access-token` (then `gcloud auth print-access-token`) for any endpoint, so a developer's real token was sent to a plain-http URL, the emulator's or any other host. Found on a machine with gcloud signed in: the local Pub/Sub conformance test, which expects no `Authorization` header on its local http server, failed there and passed on CI, which has no gcloud. The fallback now runs only when the endpoint (`PUBSUB_URL`, `FIRESTORE_URL`, `WORKFLOWS_API_URL`, `METRICS_URL`) starts with `https://`, the rule the GCE metadata fallback already followed. An explicit token or auth command is still sent to whatever endpoint the operator names. `artifact-registry` keeps its fallback: its repository has no scheme, its conformance test proves the fallback against a local registry, and the token goes to the registry the operator configured.
+
 ## Provenance
 
 | Numeric threshold | Where it comes from |

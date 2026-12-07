@@ -74,7 +74,9 @@ pubsub_resolve_token() {
     fi
   fi
 
-  if command -v gcloud >/dev/null 2>&1; then
+  # The gcloud token goes only to an https endpoint, like the metadata
+  # token below: never to a plain-http or local URL (ADR 0128, amended 2026-12-07).
+  if [ "${PUBSUB_URL#https://}" != "$PUBSUB_URL" ] && command -v gcloud >/dev/null 2>&1; then
     _tok=$(gcloud auth application-default print-access-token 2>/dev/null \
       || gcloud auth print-access-token 2>/dev/null || true)
     _tok=$(printf '%s' "$_tok" | tr -d '\r\n')
