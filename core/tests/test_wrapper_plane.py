@@ -150,16 +150,31 @@ class WrapperPlaneBase(unittest.TestCase):
             check=True, capture_output=True, text=True,
         )
 
+    def _stdin_log(self, name: str = "podman") -> Path:
+        return self.tmp / f"stdin-{name}.txt"
+
     def _make_fake_engine(self, name: str = "podman") -> tuple[Path, Path]:
         bindir = self.tmp / f"bin-{name}"
         bindir.mkdir(exist_ok=True)
         log = self.tmp / f"calls-{name}.bin"
+        stdin_log = self._stdin_log(name)
         script = bindir / name
+        # `machine list` and `machine ssh` are answered from the environment
+        # the wrapper runs under, so tests that never set these see what they
+        # always saw: no machine, and every `machine ssh` succeeding.
+        #   FAKE_MACHINE_LIST          what `machine list` prints (a trailing
+        #                              `*` marks the default machine)
+        #   FAKE_MACHINE_CONF_PRESENT  `true` (default): `machine ssh ... test -f`
+        #                              succeeds; anything else: it exits 1
+        # The stdin of a `machine ssh ... tee` call is appended to stdin_log.
         script.write_text(
             f"""#!/bin/sh
 for a do printf '%s\\0' "$a" >> {str(log)!r}; done
 printf '\\0' >> {str(log)!r}
 case "$*" in
+  *"machine list"*) printf '%s' "${{FAKE_MACHINE_LIST:-}}"; exit 0 ;;
+  *"machine ssh"*"test -f"*) [ "${{FAKE_MACHINE_CONF_PRESENT:-true}}" = true ]; exit $? ;;
+  *"machine ssh"*"tee"*) cat >> {str(stdin_log)!r}; exit 0 ;;
   *"RemoteSocket.Path"*) printf '%s\\n' "${{FAKE_REMOTE_SOCK:-/tmp/fake-podman.sock}}"; exit 0 ;;
   *"RemoteSocket.Exists"*) printf '%s\\n' "${{FAKE_REMOTE_EXISTS:-true}}"; exit 0 ;;
   *"Client.Version"*) printf '5.0.0\\n'; exit 0 ;;
@@ -460,6 +475,166 @@ class WrapperConsoleAdaptersAndSecretsTests(WrapperPlaneBase):
         bad = self._run_wrapper(["up", "ADAPTERS_PATH=relative/path"], bindir=bindir)
         self.assertNotEqual(bad.returncode, 0)
         self.assertEqual(bad.stdout, "")
+
+
+REGISTRY_CONF_NAME = "999-lights-out-local.conf"
+MACHINE_REGISTRY_CONF = f"/etc/containers/registries.conf.d/{REGISTRY_CONF_NAME}"
+REGISTRY_ENTRY = {"registry": [{"location": "localhost:5050", "insecure": True}]}
+
+
+class WrapperLocalRegistryTests(WrapperPlaneBase):
+    """ADR 0025 (amended 2026-09-20): rootless podman cannot push to the plane's
+    plain-HTTP registry at localhost:5050 until the engine is told, once, that
+    this one host is insecure. `up` does it: inside the podman machine (over
+    `podman machine ssh`, root) when there is one, in the user's own config
+    otherwise. One-time, idempotent, podman only, `up` only, disclosed on stderr
+    the one time it writes. Docker needs nothing."""
+
+    def _home_conf(self) -> Path:
+        return self.tmp / ".config" / "containers" / "registries.conf.d" / REGISTRY_CONF_NAME
+
+    def _assert_entry(self, text: str) -> None:
+        self.assertEqual(tomllib.loads(text), REGISTRY_ENTRY, text)
+
+    def _ssh_calls(self, log: Path) -> list[list[str]]:
+        return [c for c in _read_calls(log) if c[:2] == ["machine", "ssh"]]
+
+    def _remote_commands(self, ssh_calls: list[list[str]]) -> list[str]:
+        remote = []
+        for call in ssh_calls:
+            self.assertIn("--", call, f"machine ssh without a `--` before the command: {call}")
+            remote.append(" ".join(call[call.index("--") + 1:]))
+        return remote
+
+    def test_up_without_machine_writes_the_entry_under_home_config(self):
+        bindir, log = self._make_fake_engine("podman")
+        res = self._run_wrapper(["up"], bindir=bindir)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(self._home_conf().is_file(), f"no {self._home_conf()}; stderr: {res.stderr}")
+        self._assert_entry(self._home_conf().read_text(encoding="utf-8"))
+        self.assertEqual(self._ssh_calls(log), [], "no machine, yet the wrapper went through machine ssh")
+
+    def test_up_without_machine_honours_xdg_config_home(self):
+        bindir, _ = self._make_fake_engine("podman")
+        xdg = self.tmp / "xdg-config"
+        res = self._run_wrapper(["up"], bindir=bindir, extra_env={"XDG_CONFIG_HOME": str(xdg)})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        conf = xdg / "containers" / "registries.conf.d" / REGISTRY_CONF_NAME
+        self.assertTrue(conf.is_file(), f"no {conf}; stderr: {res.stderr}")
+        self._assert_entry(conf.read_text(encoding="utf-8"))
+        self.assertFalse(self._home_conf().exists(), "wrote under HOME/.config although XDG_CONFIG_HOME is set")
+
+    def test_second_up_leaves_the_existing_file_untouched(self):
+        bindir, _ = self._make_fake_engine("podman")
+        first = self._run_wrapper(["up"], bindir=bindir)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        conf = self._home_conf()
+        self.assertTrue(conf.is_file(), first.stderr)
+
+        # Make a rewrite visible: other content, and a modification time in the past.
+        sentinel = "# put here by someone else\n"
+        conf.write_text(sentinel, encoding="utf-8")
+        os.utime(conf, ns=(1_000_000_000_000_000_000, 1_000_000_000_000_000_000))
+        second = self._run_wrapper(["up"], bindir=bindir)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(conf.read_text(encoding="utf-8"), sentinel)
+        self.assertEqual(conf.stat().st_mtime_ns, 1_000_000_000_000_000_000)
+
+    def test_up_discloses_the_write_on_stderr_the_one_time_it_happens(self):
+        bindir, _ = self._make_fake_engine("podman")
+        first = self._run_wrapper(["up"], bindir=bindir)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("localhost:5050", first.stderr)
+        second = self._run_wrapper(["up"], bindir=bindir)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertNotIn("localhost:5050", second.stderr)
+
+    def test_up_on_docker_never_writes_the_entry(self):
+        bindir_d, log_d = self._make_fake_engine("docker")
+        bindir_p, log_p = self._make_fake_engine("podman")
+        both = self.tmp / "bin-both"
+        both.mkdir()
+        (both / "docker").symlink_to(bindir_d / "docker")
+        (both / "podman").symlink_to(bindir_p / "podman")
+        sock_path = self.tmp / "docker.sock"
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(str(sock_path))
+        self.addCleanup(srv.close)
+
+        for label, extra in (
+            ("no machine", {}),
+            ("a podman machine on the host", {"FAKE_MACHINE_LIST": "mach*\n", "FAKE_MACHINE_CONF_PRESENT": "false"}),
+        ):
+            with self.subTest(label):
+                log_d.unlink(missing_ok=True)
+                log_p.unlink(missing_ok=True)
+                self._stdin_log("docker").unlink(missing_ok=True)
+                self._stdin_log("podman").unlink(missing_ok=True)
+                shutil.rmtree(self.tmp / ".config", ignore_errors=True)
+                res = self._run_wrapper(
+                    ["up"],
+                    bindir=both,
+                    extra_env={"CONTAINER_ENGINE": "docker", "DOCKER_HOST": f"unix://{sock_path}", **extra},
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertTrue(any(c[0] == "run" for c in _read_calls(log_d)), "docker never ran the image")
+                self.assertFalse(self._home_conf().exists(), "docker engine, yet the registry entry was written")
+                for engine, engine_log in (("docker", log_d), ("podman", log_p)):
+                    self.assertEqual(self._ssh_calls(engine_log), [], f"docker engine, yet {engine} machine ssh was called")
+                    self.assertFalse(self._stdin_log(engine).exists(), f"docker engine, yet {engine} was piped the entry")
+
+    def test_podman_commands_other_than_up_never_write_the_entry(self):
+        bindir, log = self._make_fake_engine("podman")
+        for cmd in PLANE_CMDS:
+            if cmd == "up":
+                continue
+            for label, extra in (
+                ("no machine", {}),
+                ("a podman machine", {"FAKE_MACHINE_LIST": "mach*\n", "FAKE_MACHINE_CONF_PRESENT": "false"}),
+            ):
+                with self.subTest(cmd=cmd, host=label):
+                    log.unlink(missing_ok=True)
+                    self._stdin_log("podman").unlink(missing_ok=True)
+                    shutil.rmtree(self.tmp / ".config", ignore_errors=True)
+                    res = self._run_wrapper([cmd], bindir=bindir, extra_env=extra)
+                    self.assertEqual(res.returncode, 0, f"{cmd} failed: {res.stderr}")
+                    self.assertTrue(any(c[0] == "run" for c in _read_calls(log)), f"{cmd} never ran the image")
+                    self.assertFalse(self._home_conf().exists(), f"{cmd} wrote the registry entry")
+                    self.assertEqual(self._ssh_calls(log), [], f"{cmd} went through machine ssh")
+                    self.assertFalse(self._stdin_log("podman").exists(), f"{cmd} piped something into the machine")
+
+    def test_up_with_machine_writes_the_entry_inside_it_over_ssh(self):
+        bindir, log = self._make_fake_engine("podman")
+        res = self._run_wrapper(
+            ["up"],
+            bindir=bindir,
+            extra_env={"FAKE_MACHINE_LIST": "podman-machine-default*\n", "FAKE_MACHINE_CONF_PRESENT": "false"},
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        ssh = self._ssh_calls(log)
+        self.assertEqual(
+            self._remote_commands(ssh),
+            [f"test -f {MACHINE_REGISTRY_CONF}", f"sudo tee {MACHINE_REGISTRY_CONF}"],
+            f"machine ssh calls: {ssh}",
+        )
+        self.assertEqual({c[2] for c in ssh}, {"podman-machine-default"}, "the trailing * is not part of the name")
+        stdin_log = self._stdin_log("podman")
+        self.assertTrue(stdin_log.is_file(), "nothing was piped into `sudo tee`")
+        self._assert_entry(stdin_log.read_text(encoding="utf-8"))
+        self.assertFalse(self._home_conf().exists(), "with a machine the entry belongs inside it, not under HOME")
+
+    def test_up_with_machine_leaves_an_existing_file_in_it_alone(self):
+        bindir, log = self._make_fake_engine("podman")
+        res = self._run_wrapper(
+            ["up"],
+            bindir=bindir,
+            extra_env={"FAKE_MACHINE_LIST": "podman-machine-default*\n", "FAKE_MACHINE_CONF_PRESENT": "true"},
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        ssh = self._ssh_calls(log)
+        self.assertEqual(self._remote_commands(ssh), [f"test -f {MACHINE_REGISTRY_CONF}"], f"machine ssh calls: {ssh}")
+        self.assertFalse(self._stdin_log("podman").exists(), "rewrote a file that was already there")
+        self.assertFalse(self._home_conf().exists())
 
 
 class EntrypointStagingAndFlavourTests(WrapperPlaneBase):
