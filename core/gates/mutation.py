@@ -165,7 +165,11 @@ def judge(argv, env=None, run=toolchain, policy=effective_policy):
         short.append(git(workload, "rev-parse", "--short", jc).stdout.strip())
 
     def diff_from(old):
-        got = git(workload, "diff", "-U0", old, head, "--", scope)
+        # An attached repository's contract lives under the workload: with
+        # scope "." the commit that brings the baseline would otherwise be
+        # judged for not having one (docs/adr/0143 §1).
+        spec = [scope, ":(exclude).lights-out"] if env.get("WORKLOAD_ATTACHED") else [scope]
+        got = git(workload, "diff", "-U0", old, head, "--", *spec)
         if got.returncode != 0:
             raise NoGo(f"could not read the diff for {base}..{head}")
         return added(got.stdout, prefix)
@@ -190,7 +194,8 @@ def judge(argv, env=None, run=toolchain, policy=effective_policy):
         raise NoGo(failed)
     baseline = policy_value(effective, "MUTATION_BASELINE")
     if not baseline:
-        raise NoGo("MUTATION_BASELINE is empty")
+        raise NoGo("MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs "
+                   "(docs/adr/0143 §1)")
     try:
         baseline_f, margin_f = float(baseline), float(policy_value(effective, "MUTATION_MARGIN"))
     except ValueError:

@@ -76,8 +76,19 @@ if (lines && lines !== "all") {
       if (range) mutate.push(`${file}:${range}`);
     }
   }
+  // A changed file that is not JavaScript is not a mutant (a README under
+  // scope ".", docs/adr/0143 §5): its range never reaches Stryker.
+  mutate = mutate.filter((m) => /\.(c|m)?js:/.test(m));
 } else {
-  mutate = [`${src}/**/*.js`, `${src}/**/*.mjs`, `${src}/**/*.cjs`];
+  const base = src === "." ? "" : `${src}/`;
+  mutate = [`${base}**/*.js`, `${base}**/*.mjs`, `${base}**/*.cjs`,
+    // Never node_modules, the contract, or a test file (scope ".").
+    "!**/node_modules/**", "!.lights-out/**", "!**/test/**", "!**/tests/**", "!**/__tests__/**",
+    "!**/*.test.*", "!**/*.spec.*", "!**/*-test.*", "!**/*_test.*"];
+}
+if (mutate.length === 0) {
+  fs.writeFileSync(path.join(work, "none"), "");
+  process.exit(0);
 }
 const config = {
   testRunner: "command",
@@ -95,6 +106,12 @@ const config = {
 };
 fs.writeFileSync(path.join(work, "stryker.json"), JSON.stringify(config, null, 2));
 JS
+
+if [ -f "$work/none" ]; then
+  printf 'mutation.sh: no JavaScript line in MUTATION_LINES; nothing to mutate\n' >&2
+  printf '{"total": 0, "killed": 0, "survived": 0, "score": null}\n'
+  exit 0
+fi
 
 "$prefix/node_modules/.bin/stryker" run "$work/stryker.json" >&2
 

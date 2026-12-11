@@ -125,10 +125,27 @@ def venv_dir(cache, workload):
     return "%s/venv/%d" % (cache, zlib.crc32(os.path.realpath(workload).encode()))
 
 
-def image_files(ref, context, containerfile, test_root, mutation_lines):
+# Runners written in Python need python3 (java, kotlin, dotnet, php, ruby,
+# rust, swift): installed with apt when the image lacks it; without apt or
+# root the build goes on and the runner names what is missing (docs/adr/
+# 0143 §3).
+PYTHON3_LAYER = ("RUN command -v python3 >/dev/null 2>&1 || { command -v apt-get >/dev/null 2>&1 "
+                 "&& apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 >/dev/null "
+                 "&& rm -rf /var/lib/apt/lists/*; } || true\n")
+
+
+def runners_need_python(contract):
+    """True when the contract's runners/ hold a .py file."""
+    runners = os.path.join(contract or "", "runners")
+    if not contract or not os.path.isdir(runners):
+        return False
+    return any(f.endswith(".py") for _, _, files in os.walk(runners) for f in files)
+
+
+def image_files(ref, context, containerfile, test_root, mutation_lines, python3=False):
     """(Containerfile, compose.yaml) of the throwaway image: build context the
     workload's root, nothing of the host mounted, the caches named volumes."""
-    cf = "FROM %s\nCOPY . /work\nWORKDIR /work\n" % ref
+    cf = "FROM %s\n%sCOPY . /work\nWORKDIR /work\n" % (ref, PYTHON3_LAYER if python3 else "")
     compose = """services:
   toolchain:
     build:
@@ -161,7 +178,8 @@ def image_run(ref, cmd, env, stdout):
     tc = tempfile.mkdtemp()
     try:
         cf, yaml = image_files(ref, os.path.realpath(env["WORKLOAD"]), tc + "/Containerfile",
-                               env.get("WORKLOAD_TEST_ROOT", ""), env.get("MUTATION_LINES", ""))
+                               env.get("WORKLOAD_TEST_ROOT", ""), env.get("MUTATION_LINES", ""),
+                               python3=runners_need_python(env.get("WORKLOAD_CONTRACT", "")))
         for name, text in (("Containerfile", cf), ("compose.yaml", yaml)):
             with open(os.path.join(tc, name), "w", encoding="utf-8") as fh:
                 fh.write(text)

@@ -43,7 +43,7 @@ log=$(mktemp)
 trap 'rm -f "$out" "$log"' EXIT
 
 rc=0
-"$prefix/node_modules/.bin/eslint" --config "$prefix/eslint.config.mjs" --no-color -f json "$scope" >"$out" 2>"$log" || rc=$?
+"$prefix/node_modules/.bin/eslint" --config "$prefix/eslint.config.mjs" --no-color --ignore-pattern '.lights-out/**' -f json "$scope" >"$out" 2>"$log" || rc=$?
 cat "$log" >&2
 
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then

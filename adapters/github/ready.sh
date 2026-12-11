@@ -12,6 +12,13 @@ set -eu
 : "${READY_TIMEOUT:=60}"
 # shellcheck disable=SC1007 # CDPATH= is the portable way to neutralise CDPATH
 here=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+# No token: the plane runs without GitHub, and up must not stop for it
+# (docs/adr/0143 §9). One line, no network call; every other verb still
+# refuses without one.
+if [ -z "${GITHUB_TOKEN:-}" ] || [ "$GITHUB_TOKEN" = replace-me ]; then
+  printf 'ready: github: no GITHUB_TOKEN in .env; up goes on, tickets and pull requests on %s will need one (docs/adr/0143 §9)\n' "${GITHUB_REPO:-the origin}" >&2
+  exit 0
+fi
 # shellcheck source=adapters/github/env.sh
 . "$here/adapters/github/env.sh"
 

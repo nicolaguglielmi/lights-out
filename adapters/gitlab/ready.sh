@@ -8,6 +8,12 @@
 set -eu
 # shellcheck disable=SC1007 # CDPATH= is the portable way to neutralise CDPATH
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# Remote mode with no token: up must not stop for it (docs/adr/0143 §9).
+# One line, no network call; every other verb still refuses without one.
+if [ -n "${GITLAB_PROJECT_PATH:-}" ] && { [ -z "${GITLAB_TOKEN:-}" ] || [ "$GITLAB_TOKEN" = replace-me ]; }; then
+  printf 'ready: gitlab: no GITLAB_TOKEN in .env; up goes on, tickets and merge requests on %s will need one (docs/adr/0143 §9)\n' "$GITLAB_PROJECT_PATH" >&2
+  exit 0
+fi
 # shellcheck source=adapters/gitlab/env.sh
 . "$here/env.sh"
 : "${READY_TIMEOUT:=60}"

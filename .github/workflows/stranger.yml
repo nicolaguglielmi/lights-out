@@ -409,6 +409,9 @@ jobs:
           git -C "$repo" config user.email stranger@lights-out.invalid
           git -C "$repo" add -A
           git -C "$repo" commit -q -m "your code"
+          # A GitHub origin and no GITHUB_TOKEN, as most repositories have:
+          # up must not stop for it (ADR 0143 §9). Nothing is fetched or pushed.
+          git -C "$repo" remote add origin https://github.com/example/your-repo.git
           rm -rf lights-out
       - name: install, init, up, a bad commit, release, automatic rollback (30 minutes, the owner's decision)
         timeout-minutes: 30

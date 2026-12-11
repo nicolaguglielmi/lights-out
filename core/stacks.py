@@ -87,22 +87,15 @@ def _dir_has_files(dirpath, predicate, skip_dirs=()):
 
 
 def _find_go_scope(repo):
+    """The module: every package below go.mod (docs/adr/0143 §5).
+
+    The runners skip *_test.go, vendor/, testdata/ and dot directories.
+    """
     is_go = lambda f: f.endswith(".go") and not f.endswith("_test.go")  # noqa: E731
-    for candidate in ("pkg", "internal", "cmd"):
-        path = os.path.join(repo, candidate)
-        if os.path.isdir(path) and _dir_has_files(path, is_go, _GO_SKIP_DIRS):
-            return candidate + "/", f"{candidate}/ holds Go source files"
-    for entry in sorted(os.listdir(repo)):
-        if entry.startswith(".") or entry in _GO_SKIP_DIRS:
-            continue
-        path = os.path.join(repo, entry)
-        if os.path.isdir(path) and _dir_has_files(path, is_go, _GO_SKIP_DIRS):
-            return entry + "/", f"{entry}/ is the first Go source directory at the root"
-    with os.scandir(repo) as entries:
-        if any(entry.is_file() and is_go(entry.name) for entry in entries):
-            return ".", "Go source files sit at the repository root"
+    if _dir_has_files(repo, is_go, _GO_SKIP_DIRS):
+        return ".", "the Go module: every package below go.mod (the runners skip tests, vendor/ and testdata/)"
     raise init.Undraftable(
-        "no Go source files found (*.go excluding *_test.go) in pkg/, internal/, cmd/, subdirectories, or at the root"
+        "no Go source files found (*.go excluding *_test.go) anywhere below go.mod"
     )
 
 
@@ -112,12 +105,16 @@ def infer_go(repo, runners_dir="runners"):
     go_mod_path = os.path.join(repo, "go.mod")
     if not os.path.isfile(go_mod_path):
         raise init.Undraftable("go.mod not found at the repository root")
-    if not os.path.isfile(os.path.join(repo, "go.sum")):
+    with open(go_mod_path, encoding="utf-8") as fh:
+        go_mod = fh.read()
+    # Go writes no go.sum for a module with no requirements, so the refusal
+    # only stands when go.mod requires something (docs/adr/0143 §5). The
+    # deps gate scans go.mod, never go.sum.
+    has_sum = os.path.isfile(os.path.join(repo, "go.sum"))
+    if not has_sum and re.search(r"(?m)^\s*require\b", go_mod):
         raise init.Undraftable(
             "go.mod found but no go.sum beside it: run `go mod tidy` and commit go.sum alongside go.mod"
         )
-    with open(go_mod_path, encoding="utf-8") as fh:
-        go_mod = fh.read()
     m = re.search(r"(?m)^\s*go\s+(\d+\.\d+)(?:\.\d+)?\b", go_mod)
     if not m:
         raise init.Undraftable("go.mod declares no `go <major>.<minor>` directive")
@@ -137,7 +134,11 @@ def infer_go(repo, runners_dir="runners"):
         "scope": scope,
         "scope_evidence": scope_evidence,
         "lockfiles": "go.mod",
-        "lockfiles_evidence": "go.mod at the root (osv-scanner scans go.mod; go.sum verified present beside it)",
+        "lockfiles_evidence": (
+            "go.mod at the root (osv-scanner scans go.mod; go.sum verified present beside it)"
+            if has_sum
+            else "go.mod at the root (osv-scanner scans go.mod); it requires nothing, so Go writes no go.sum"
+        ),
         "test_root": "",
         "test_root_evidence": "the module sits at the repository root, nothing to strip",
         "test_paths": GO_TEST_PATHS,
@@ -421,8 +422,23 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
 
     lockfile, lock_path, lock_at_root = _detect_js_lockfile(repo, package_json, workspace_root=workspace_root)
     src = next((c for c in ("src", "lib") if os.path.isdir(os.path.join(repo, c))), None)
+    src_evidence = f"{src}/ exists at the root"
+    if src is None and stack_name == "javascript":
+        # npm's own rule: package.json's main, index.js when it names none
+        # (docs/adr/0143 §5). TypeScript's main is normally build output.
+        main = package_json.get("main") if isinstance(package_json.get("main"), str) else ""
+        entry = posixpath.normpath(main) if main else "index.js"
+        if not entry.startswith("../") and os.path.isfile(os.path.join(repo, entry)):
+            src = posixpath.dirname(entry) or "."
+            src_evidence = (
+                f"package.json main = {main!r}" if main else "package.json names no main: npm's default, index.js"
+            ) + f"; the runners leave out tests, node_modules and .lights-out"
     if src is None:
-        raise init.Undraftable(f"no {stack_name} source directory found: looked for src/ and lib/ at the root")
+        raise init.Undraftable(
+            f"no {stack_name} source directory found: looked for src/ and lib/ at the root"
+            + (", and for package.json's main or index.js" if stack_name == "javascript" else "")
+        )
+    src_dir = "." if src == "." else src + "/"
 
     scripts = package_json.get("scripts", {}) or {}
     has_test_script = "test" in scripts
@@ -476,9 +492,9 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
     lock_where = "workspace root" if lock_at_root else "root"
     return {
         "stack": stack_name,
-        "notes": [f"stack {stack_name}: source {src}/, lockfile {lockfile}, tests {tests_dir or '(discovery)'}, toolchain {toolchain}"],
-        "scope": src + "/",
-        "scope_evidence": f"{src}/ exists at the root",
+        "notes": [f"stack {stack_name}: source {src_dir}, lockfile {lockfile}, tests {tests_dir or '(discovery)'}, toolchain {toolchain}"],
+        "scope": src_dir,
+        "scope_evidence": src_evidence,
         "lockfiles": lockfile,
         "lockfiles_evidence": f"{lockfile} at the {lock_where}",
         "lockfile_at_workspace_root": lock_at_root,
@@ -494,7 +510,7 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
         "sast_cmd_evidence": sast_evidence,
         "mutation_cmd": f'{install_cmd} && sh {runners_dir}/mutation.sh {src} "{suite}"',
         "mutation_cmd_evidence": mut_evidence,
-        "scope_paths": [src + "/"] + ([tests_dir + "/"] if tests_dir else []),
+        "scope_paths": [src_dir] + ([tests_dir + "/"] if tests_dir and src_dir != "." else []),
         "tests_sentence": f"From the repository root, `{test_cmd}`. Use exactly this command.",
     }
 

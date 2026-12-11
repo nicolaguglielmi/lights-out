@@ -660,6 +660,7 @@ insecure = true'
       printf '%s\n' "$reg_entry" | "$engine" machine ssh "$machine" -- sudo tee "$reg_conf" >/dev/null \
         || die "could not write $reg_conf inside podman machine '$machine'; localhost:5050 must be an insecure registry for podman"
       printf 'lights-out: wrote %s inside podman machine %s (localhost:5050 is the plane'"'"'s plain-HTTP registry)\n' "$reg_conf" "$machine" >&2
+      reg_written=1
     fi
   else
     user_conf="${XDG_CONFIG_HOME:-$HOME/.config}/containers/registries.conf.d/999-lights-out-local.conf"
@@ -667,7 +668,17 @@ insecure = true'
       mkdir -p "$(dirname "$user_conf")" || die "could not create $(dirname "$user_conf")"
       printf '%s\n' "$reg_entry" > "$user_conf" || die "could not write $user_conf"
       printf 'lights-out: wrote %s (localhost:5050 is the plane'"'"'s plain-HTTP registry)\n' "$user_conf" >&2
+      reg_written=1
     fi
+  fi
+  # podman's API service reads registries.conf when it starts and exits
+  # after service_timeout (5 s by default, containers.conf) without a
+  # client: one already running would not see the entry, and the first
+  # push fails with an empty 500 (docs/adr/0143 §7). Once, only when the
+  # entry was just written; 6 s is that default plus 1, the owner's decision.
+  if [ -n "${reg_written:-}" ]; then
+    printf '%s: waiting 6 s for podman'"'"'s API service to reread its registries (if something keeps it running, restart it)\n' "lights-out" >&2
+    sleep 6
   fi
 fi
 

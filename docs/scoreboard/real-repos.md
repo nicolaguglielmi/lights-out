@@ -23,9 +23,10 @@ Measured 2026-12-10 with lights-out 1.0.0 (built from commit 97d80b268295), in [
 
 - The stages are init, up, smoke, bad-commit and rollback. The commands are the ones in the user's guide, with two differences: init always runs with --engine, and the local copy has no remote.
 - **Init failed, and the run went on:** init also measures a mutation baseline, and fails when it cannot. When it left a draft, the run commits that draft unedited and goes on. No guide tells a user to do this; it is here to measure the later stages.
+- **No baseline:** init drafted the contract but could not measure a mutation baseline, so the mutation gate refuses every change under its scope until one is measured (ADR 0143). It is not counted as an init that passed.
 - **The bad commit** is the same for every repository: a last stage on the repository's own Dockerfile that answers 500. It proves that a changed commit is built, signed, deployed and rolled back. It does not prove that a bug in the application's own code is caught.
 - **Not measured:** a healthy release, so a false rollback would not show here.
 - **Out of time:** 30 minutes for init, 30 for everything after it.
 - **The control**, workloads/plain, passed all five stages in the same run.
 
-The decision is [ADR 0142](../adr/0142-real-repository-corpus-and-coverage-scoreboard.md). The run is weekly; this page changes when a person commits its result.
+The decisions are [ADR 0142](../adr/0142-real-repository-corpus-and-coverage-scoreboard.md) and [ADR 0143](../adr/0143-real-repository-fixes.md). The run is weekly; this page changes when a person commits its result.

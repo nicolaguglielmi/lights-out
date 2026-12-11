@@ -39,7 +39,7 @@ BOARD = ROOT / "docs/scoreboard/real-repos.json"
 SCHEMA = "lights-out/real-repos/1"
 CONTROL = "workloads/plain"
 STAGES = ("init", "up", "smoke", "bad-commit", "rollback")
-INIT_RESULTS = ("passed", "stopped", "over-budget")
+INIT_RESULTS = ("passed", "no-baseline", "stopped", "over-budget")
 OUTCOMES = ("rolled-back", "stopped", "over-budget")
 # The owner's decision, 2026-12-10 (docs/adr/0142 §9).
 INIT_BUDGET = 1800
@@ -186,6 +186,24 @@ def reason(rc: int, out: str, err: str) -> str:
     return f"exit {rc}, and no line of lights-out's own"
 
 
+def no_baseline(draft: Path) -> bool:
+    """True when the draft's MUTATION_BASELINE is empty."""
+    try:
+        text_ = (draft / "workload.env").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return re.search(r"^MUTATION_BASELINE=\s*$", text_, re.M) is not None
+
+
+def baseline_reason(out: str) -> str:
+    """The reason init's GO line gives for having no baseline."""
+    for line in reversed(out.splitlines()):
+        m = re.search(r"no mutation baseline: (.*?); the mutation gate refuses", line)
+        if m:
+            return clean(m.group(1))
+    return "no mutation baseline, and init's line gave no reason"
+
+
 def infrastructure(err: str) -> str:
     """The name of the outage this stderr shows, or ''."""
     return next((name for name, rx in INFRASTRUCTURE.items() if re.search(rx, err)), "")
@@ -329,6 +347,13 @@ def measure(entry: dict | None, repo: Path, state: Path, host) -> dict:
     elif answer.rc != 0:
         row["init"] = {"result": "stopped", "line": reason(answer.rc, answer.out, answer.err)}
     draft = find_draft(state)
+    if answer.rc == 0 and draft is not None and no_baseline(draft):
+        # init exits 0 with MUTATION_BASELINE empty (ADR 0143 §1, §10): not a
+        # passed init, and an outage can hide behind its exit 0.
+        outage = infrastructure(answer.err)
+        if outage:
+            raise Unmeasured(outage)
+        row["init"] = {"result": "no-baseline", "line": baseline_reason(answer.out)}
     if draft is None:
         if row["init"]["result"] == "passed":
             return stop("up", "init passed and drafted no plane half")
@@ -477,7 +502,8 @@ def render(board: dict) -> str:
         "|---|---|---|---|---|---|",
     ]
     for r in rows:
-        init = {"passed": "passed", "stopped": "**failed**", "over-budget": "**out of time**"}[r["init"]["result"]]
+        init = {"passed": "passed", "no-baseline": "**no baseline**", "stopped": "**failed**",
+                "over-budget": "**out of time**"}[r["init"]["result"]]
         if r["init"]["line"]:
             init += f": {text(r['init']['line'])}"
         if r["outcome"] == "rolled-back":
@@ -501,6 +527,9 @@ def render(board: dict) -> str:
         "- **Init failed, and the run went on:** init also measures a mutation baseline, and fails when it cannot. "
         "When it left a draft, the run commits that draft unedited and goes on. No guide tells a user to do this; "
         "it is here to measure the later stages.",
+        "- **No baseline:** init drafted the contract but could not measure a mutation baseline, so the mutation "
+        "gate refuses every change under its scope until one is measured (ADR 0143). It is not counted as an init "
+        "that passed.",
         "- **The bad commit** is the same for every repository: a last stage on the repository's own Dockerfile that "
         "answers 500. It proves that a changed commit is built, signed, deployed and rolled back. It does not prove "
         "that a bug in the application's own code is caught.",
@@ -508,7 +537,8 @@ def render(board: dict) -> str:
         f"- **Out of time:** {INIT_BUDGET // 60} minutes for init, {PLANE_BUDGET // 60} for everything after it.",
         f"- **The control**, {text(board['control']['repository'])}, passed all five stages in the same run.",
         "",
-        "The decision is [ADR 0142](../adr/0142-real-repository-corpus-and-coverage-scoreboard.md). "
+        "The decisions are [ADR 0142](../adr/0142-real-repository-corpus-and-coverage-scoreboard.md) and "
+        "[ADR 0143](../adr/0143-real-repository-fixes.md). "
         "The run is weekly; this page changes when a person commits its result.",
     ]
     return "\n".join(out) + "\n"

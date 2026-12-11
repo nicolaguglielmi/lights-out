@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import time
 from typing import Sequence
@@ -17,7 +18,15 @@ except ImportError:
 _GATE = "mutation-baseline"
 
 
+_KIND = {"kind": "failed"}
+
+
 def _fail(msg: str) -> None:
+    # Under ./go init (LIGHTS_OUT_INIT_BASELINE=1) the reason also goes to
+    # stdout as one JSON line, for init's own line (docs/adr/0143 §1).
+    if os.environ.get("LIGHTS_OUT_INIT_BASELINE") == "1":
+        sys.stdout.write(json.dumps({"error": _KIND["kind"], "reason": msg}) + "\n")
+        sys.stdout.flush()
     cmd_util.fail_msg(_GATE, msg)
 
 
@@ -38,6 +47,15 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     if pre.returncode != 0:
         cmd_util.nogo(_GATE, where or "the toolchain preflight failed; see stderr")
 
+    # ./go init's default run stops after LIGHTS_OUT_BASELINE_TIMEOUT
+    # seconds, inside the toolchain, so nothing is left running (docs/adr/
+    # 0143 §2). ./go mutation-baseline sets none and has no limit.
+    limit = cur_env.get("LIGHTS_OUT_BASELINE_TIMEOUT", "")
+    if limit:
+        if not limit.isdigit() or int(limit) <= 0:
+            _fail(f"LIGHTS_OUT_BASELINE_TIMEOUT={limit!r} is not a positive number of seconds")
+        mutation_cmd = f"timeout {int(limit)} sh -c {shlex.quote(mutation_cmd)}"
+
     sys.stderr.write(f"mutation-baseline: {mutation_cmd} over {scope}, in {where}\n")
     sys.stderr.flush()
 
@@ -48,6 +66,13 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     proc = cmd_util.run_sh("core/toolchain-run.sh", mutation_cmd, env=run_env, capture_stdout=True)
     elapsed = int(time.time()) - t0
 
+    if proc.returncode == 125:
+        _KIND["kind"] = "toolchain"
+        _fail(f"in {where}: the toolchain itself failed (exit 125); nothing measured")
+    # GNU timeout exits 124; busybox's may exit 143: the clock decides.
+    if limit and (proc.returncode == 124 or elapsed >= int(limit)):
+        _KIND["kind"] = "timeout"
+        _fail(f"in {where}: out of time after {int(limit)} s; nothing measured")
     if proc.returncode != 0:
         _fail(f"in {where}: MUTATION_CMD failed (exit {proc.returncode}); nothing measured")
 
@@ -80,6 +105,7 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
         _fail(bad_line)
 
     if total <= 0:
+        _KIND["kind"] = "no-mutants"
         _fail(f"in {where}: 0 mutants in {scope}; nothing measured")
 
     sys.stdout.write(f"{last}\n")

@@ -219,6 +219,44 @@ def _uv_has_pytest(repo):
     return any(isinstance(p, dict) and str(p.get("name", "")).lower() == "pytest" for p in pkgs)
 
 
+_PYTEST_REQ = re.compile(r"^\s*pytest\s*(?:$|[<>=!~;\[(@ ])", re.IGNORECASE)
+
+
+def _pytest_selector(pyproject):
+    """`--group g` or `--extra e` when pytest is declared only where `uv run`
+    does not install by default; "" otherwise (docs/adr/0143 §4)."""
+
+    def has(reqs):
+        return any(isinstance(r, str) and _PYTEST_REQ.match(r) for r in reqs or [])
+
+    if has(pyproject.get("project", {}).get("dependencies")):
+        return ""
+    groups = pyproject.get("dependency-groups", {}) or {}
+
+    def in_group(name, seen=()):
+        if name in seen:
+            return False
+        for r in groups.get(name) or []:
+            if isinstance(r, str) and _PYTEST_REQ.match(r):
+                return True
+            if isinstance(r, dict) and in_group(r.get("include-group", ""), seen + (name,)):
+                return True
+        return False
+
+    defaults = pyproject.get("tool", {}).get("uv", {}).get("default-groups", ["dev"])
+    if defaults == "all":
+        defaults = list(groups)
+    if any(in_group(g) for g in defaults or []):
+        return ""
+    for g in groups:
+        if in_group(g):
+            return f" --group {g}"
+    for e, reqs in (pyproject.get("project", {}).get("optional-dependencies", {}) or {}).items():
+        if has(reqs):
+            return f" --extra {e}"
+    return ""
+
+
 def infer_python(repo, runners_dir=".lights-out/runners"):
     with open(os.path.join(repo, "pyproject.toml"), "rb") as fh:
         pyproject = tomllib.load(fh)
@@ -267,13 +305,14 @@ def infer_python(repo, runners_dir=".lights-out/runners"):
             break
     test_target = tests or ""
     if _uv_has_pytest(repo):
-        test_cmd = f"uv run --locked pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
-        mutant_test_cmd = f"uv run --locked pytest {test_target} -q -x -p no:cacheprovider".replace("  ", " ")
+        sel = _pytest_selector(pyproject)
+        test_cmd = f"uv run --locked{sel} pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
+        mutant_test_cmd = f"uv run --locked{sel} pytest {test_target} -q -x -p no:cacheprovider".replace("  ", " ")
         test_evidence = (
             f"{tests}/ exists; pytest through uv, the lock honoured"
             if tests
             else "no tests/ or test/ directory: pytest's own discovery, the lock honoured"
-        )
+        ) + (f"; pytest is declared outside uv's default groups, so{sel}" if sel else "")
     else:
         discover_dir = f" -s {tests}" if tests else ""
         test_cmd = f"uv run --locked python3 -m unittest discover{discover_dir} -q"
@@ -612,6 +651,24 @@ def write_draft(repo, out, stacks, today, commit, service=None, baseline_mode="f
     return stack
 
 
+# The default baseline's limit: the plan's 15 minutes (§2), the owner's
+# decision of 2026-12-11 (docs/adr/0143 §2).
+BASELINE_TIMEOUT_SECONDS = 900
+
+
+def _policy_margin(contract):
+    """MUTATION_MARGIN: the contract's policy.env override, else policy/merge.env's."""
+    for path in (os.path.join(contract, "policy.env"), os.path.join("policy", "merge.env")):
+        try:
+            with open(path) as fh:
+                for line in fh:
+                    if line.startswith("MUTATION_MARGIN="):
+                        return float(line.split("=", 1)[1].strip())
+        except (OSError, ValueError):
+            continue
+    raise Undraftable("MUTATION_MARGIN is set in neither the draft's policy.env nor policy/merge.env")
+
+
 def set_baseline(path, score, provenance):
     with open(path) as fh:
         lines = fh.read().split("\n")
@@ -847,7 +904,10 @@ def run_driver(argv, env):
     if pre.returncode != 0:
         if pre.stderr:
             sys.stderr.write(pre.stderr)
-        raise Undraftable(pre.stdout.strip() or "the toolchain preflight failed; see stderr")
+        why = pre.stdout.strip() or "the toolchain preflight failed; see stderr"
+        if "engine socket is not available" in why:
+            why += "; with the lights-out wrapper, run init --engine (docs/adr/0108)"
+        raise Undraftable(why)
     toolchain_where = pre.stdout.strip()
 
     if baseline_mode == "incremental" and inc_scope is not None and inc_scope.mutation_lines:
@@ -856,6 +916,14 @@ def run_driver(argv, env):
     else:
         sub_env.pop("MUTATION_LINES", None)
         ml_label = "MUTATION_LINES=all"
+
+    # The default run has a limit; an explicit --baseline-mode has none
+    # (docs/adr/0143 §2).
+    sub_env["LIGHTS_OUT_INIT_BASELINE"] = "1"
+    if ns.baseline_mode is None:
+        sub_env["LIGHTS_OUT_BASELINE_TIMEOUT"] = str(BASELINE_TIMEOUT_SECONDS)
+    else:
+        sub_env.pop("LIGHTS_OUT_BASELINE_TIMEOUT", None)
 
     t0 = time.monotonic()
     mb = subprocess.run(  # nosec B603 B607 - explicit sh argv list, shell=False
@@ -866,32 +934,72 @@ def run_driver(argv, env):
         check=False,
     )
     elapsed = int(time.monotonic() - t0)
-    if mb.returncode != 0:
-        raise Undraftable(
-            f"in {toolchain_where}: MUTATION_CMD could not be measured; the draft is in {target_contract} "
-            "with MUTATION_BASELINE empty, see stderr"
-        )
     last_line = next((ln.strip() for ln in reversed(mb.stdout.splitlines()) if ln.strip()), "")
     try:
         parsed = json.loads(last_line)
-        total = parsed["total"]
-        killed = parsed["killed"]
-        score = parsed["score"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise Undraftable(f"could not parse mutation baseline JSON ({exc}): {last_line!r}") from None
+    except ValueError:
+        parsed = None
+    scope = cfg.get("WORKLOAD_MUTATION_SCOPE") or "."
+    no_baseline = None
+    if mb.returncode != 0:
+        kind = parsed.get("error") if isinstance(parsed, dict) else None
+        if kind == "toolchain":
+            raise Undraftable(
+                f"in {toolchain_where}: the toolchain image did not build or start; the draft is in "
+                f"{target_contract} with MUTATION_BASELINE empty, see stderr"
+            )
+        if kind == "timeout":
+            no_baseline = (
+                f"out of time after {BASELINE_TIMEOUT_SECONDS} s; run init again with "
+                "--baseline-mode incremental, or --baseline-mode full, which has no limit"
+            )
+        elif kind == "no-mutants":
+            no_baseline = f"0 mutants in {scope}"
+        else:
+            no_baseline = (
+                "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+            )
+    else:
+        try:
+            total = parsed["total"]
+            killed = parsed["killed"]
+            score = parsed["score"]
+        except (TypeError, KeyError) as exc:
+            raise Undraftable(f"could not parse mutation baseline JSON ({exc}): {last_line!r}") from None
+        margin = _policy_margin(target_contract)
+        if float(score) <= margin:
+            # A gate passes at baseline - margin: at or below the margin it
+            # could refuse nothing (docs/adr/0143 §1).
+            no_baseline = (
+                f"a score of {score} ({killed}/{total} mutants killed) is not above MUTATION_MARGIN {margin}, "
+                "so a gate on it could refuse nothing"
+            )
 
-    try:
-        set_baseline(
-            draft,
-            str(score),
-            f"measured by ./go init on {today} at {commit}, in {toolchain_where}: {cfg['MUTATION_CMD']} "
-            f"with {ml_label}, {total} mutants, {killed} killed, {elapsed}s wall time. "
-            "Re-measure with ./go mutation-baseline when the suite or the tool changes.",
-        )
-    except Undraftable:
-        raise
-    except OSError as exc:
-        raise Undraftable(f"could not write MUTATION_BASELINE into {draft}: {exc}") from None
+    if no_baseline is not None:
+        try:
+            set_baseline(
+                draft,
+                "",
+                f"not measured: ./go init on {today} at {commit}, in {toolchain_where}, {elapsed}s: {no_baseline}. "
+                "The mutation gate refuses every change under WORKLOAD_MUTATION_SCOPE until one is measured "
+                "(docs/adr/0143 §1); ./go init or ./go mutation-baseline measures it.",
+            )
+        except OSError as exc:
+            raise Undraftable(f"could not write the provenance of MUTATION_BASELINE into {draft}: {exc}") from None
+        print(f"init: no mutation baseline: {no_baseline}", file=sys.stderr)
+    else:
+        try:
+            set_baseline(
+                draft,
+                str(score),
+                f"measured by ./go init on {today} at {commit}, in {toolchain_where}: {cfg['MUTATION_CMD']} "
+                f"with {ml_label}, {total} mutants, {killed} killed, {elapsed}s wall time. "
+                "Re-measure with ./go mutation-baseline when the suite or the tool changes.",
+            )
+        except Undraftable:
+            raise
+        except OSError as exc:
+            raise Undraftable(f"could not write MUTATION_BASELINE into {draft}: {exc}") from None
 
     wk = subprocess.run(  # nosec B603 B607 - explicit sh argv list, shell=False
         ["sh", "ci/workloads.sh", target_workload],
@@ -920,13 +1028,18 @@ def run_driver(argv, env):
             meta.append(f"branch={active_branch}")
         if commit_sha:
             meta.append(f"commit={commit_sha[:7]}")
+        where_line = f"{stack}, applied to {target_contract} ({', '.join(meta)})"
+        tail = ""
+    else:
+        where_line = f"{stack}, draft in {target_contract}"
+        tail = "; copy .lights-out/ into your repository and commit it"
+    if no_baseline is not None:
         return (
-            f"{stack}, applied to {target_contract} ({', '.join(meta)}), "
-            f"baseline {score} ({killed}/{total} mutants killed, {elapsed}s, in {toolchain_where})"
+            f"{where_line}, no mutation baseline: {no_baseline}; the mutation gate refuses every change "
+            f"under {scope} until one is measured{tail}"
         )
     return (
-        f"{stack}, draft in {target_contract}, baseline {score} ({killed}/{total} mutants killed, "
-        f"{elapsed}s, in {toolchain_where}); copy .lights-out/ into your repository and commit it"
+        f"{where_line}, baseline {score} ({killed}/{total} mutants killed, {elapsed}s, in {toolchain_where}){tail}"
     )
 
 

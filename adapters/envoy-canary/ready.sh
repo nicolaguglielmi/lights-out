@@ -67,7 +67,45 @@ while True:
         time.sleep(min(0.5, rem))
 PY
     then
-      printf 'ready: envoy-canary backend tcp:%s not ready after %ss\n' "$port" "$READY_TIMEOUT" >&2
+      # Which port does the container listen on? Every port of backend,
+      # once, from the probe container already on the plane's network: it
+      # needs nothing from the app's image, scratch included (docs/adr/0143 §6).
+      open=$(docker-compose run --rm -T --no-deps --entrypoint python3 probe - <<'PY' 2>/dev/null || true
+import selectors
+import socket
+import time
+
+found = []
+for start in range(1, 65536, 512):
+    sel = selectors.DefaultSelector()
+    for port in range(start, min(start + 512, 65536)):
+        s = socket.socket()
+        s.setblocking(False)
+        try:
+            s.connect_ex(("backend", port))
+        except OSError:
+            s.close()
+            continue
+        sel.register(s, selectors.EVENT_WRITE, port)
+    deadline = time.monotonic() + 1.0
+    while sel.get_map() and time.monotonic() < deadline:
+        for key, _ in sel.select(timeout=max(0.0, deadline - time.monotonic())):
+            if key.fileobj.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0:
+                found.append(key.data)
+            sel.unregister(key.fileobj)
+            key.fileobj.close()
+    for key in list(sel.get_map().values()):
+        key.fileobj.close()
+    sel.close()
+print(" ".join(str(p) for p in sorted(found)))
+PY
+)
+      listen=${open%% *}
+      if [ -n "$listen" ]; then
+        printf 'ready: envoy-canary backend tcp:%s not ready after %ss; the container listens on %s: set WORKLOAD_PORT=%s and WORKLOAD_HEALTH_PROBE=tcp:%s in .lights-out/workload.env and commit\n' "$port" "$READY_TIMEOUT" "$listen" "$listen" "$listen" >&2
+      else
+        printf 'ready: envoy-canary backend tcp:%s not ready after %ss; the container listens on no port the plane can reach\n' "$port" "$READY_TIMEOUT" >&2
+      fi
       exit 1
     fi
     exit 0

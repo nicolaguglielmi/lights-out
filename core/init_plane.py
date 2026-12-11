@@ -15,6 +15,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 
 DEFAULT_PORT = 8000
 DEFAULT_CANARY_VERSION = "0.2.0-canary"
@@ -172,6 +173,51 @@ def detect_stateful_deps(repo: str | os.PathLike[str], service: str | None = Non
     return [dep for dep in ("postgres", "redis", "mysql") if dep in detected]
 
 
+def _dockerfile_pairs(text: str, allow_bare: bool) -> list[tuple[str, str | None]]:
+    """NAME=value pairs of an ENV or ARG instruction; `ENV NAME value` too.
+
+    A bare NAME (ARG without a default) gives (NAME, None)."""
+    try:
+        words = shlex.split(text, posix=True)
+    except ValueError:
+        return []
+    if not words:
+        return []
+    if "=" not in words[0]:
+        if len(words) == 1:
+            return [(words[0], None)] if allow_bare else []
+        if not allow_bare:  # the legacy `ENV NAME value with spaces` form
+            return [(words[0], " ".join(words[1:]))]
+    pairs: list[tuple[str, str | None]] = []
+    for word in words:
+        name, sep, value = word.partition("=")
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            pairs.append((name, value if sep else None))
+    return pairs
+
+
+def _substitute(text: str, env: dict[str, str]) -> str | None:
+    """$VAR, ${VAR}, ${VAR:-default} from env; None when one cannot be resolved."""
+    unresolved = False
+
+    def repl(m: re.Match[str]) -> str:
+        nonlocal unresolved
+        name = m.group(1) or m.group(2) or m.group(4)
+        default = m.group(3)
+        if name in env and env[name] != "":
+            return env[name]
+        if default is not None:
+            return default
+        if name in env:
+            return ""
+        unresolved = True
+        return ""
+
+    out = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$\{([A-Za-z_][A-Za-z0-9_]*):-([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)",
+                 repl, text)
+    return None if unresolved else out
+
+
 def detect_container(repo: str | os.PathLike[str], service: str | None = None) -> dict | None:
     """Inspect Containerfile/Dockerfile (under service if set, else root); return metadata or None."""
     root = os.fspath(repo)
@@ -195,29 +241,68 @@ def detect_container(repo: str | os.PathLike[str], service: str | None = None) -
     has_runtime = False
     has_test = False
 
+    # ENV and ARG defaults per stage, inherited by a stage built FROM an
+    # earlier one; global ARGs (before the first FROM) reach a stage only
+    # through an ARG that names them (the Dockerfile reference; docs/adr/
+    # 0143 §6).
+    global_args: dict[str, str] = {}
+    stage_env: dict[str, dict[str, str]] = {}
+    env: dict[str, str] | None = None
+
     for line in lines:
-        stage_match = re.match(
-            r"^FROM\s+(?:--\S+\s+)*\S+\s+AS\s+([A-Za-z0-9._-]+)(?:\s|$)",
+        from_match = re.match(
+            r"^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+([A-Za-z0-9._-]+))?(?:\s|$)",
             line,
             re.IGNORECASE,
         )
-        if stage_match:
-            stage = stage_match.group(1).lower()
-            if stage == "runtime":
-                has_runtime = True
-            elif stage == "test":
-                has_test = True
+        if from_match:
+            parent = from_match.group(1).lower()
+            env = dict(stage_env.get(parent, {}))
+            if from_match.group(2):
+                stage = from_match.group(2).lower()
+                stage_env[stage] = env
+                if stage == "runtime":
+                    has_runtime = True
+                elif stage == "test":
+                    has_test = True
+            continue
+
+        arg_match = re.match(r"^ARG\s+(.+)$", line, re.IGNORECASE)
+        if arg_match:
+            for name, value in _dockerfile_pairs(arg_match.group(1), allow_bare=True):
+                if env is None:
+                    if value is not None:
+                        global_args[name] = _substitute(value, global_args)
+                elif name not in env:
+                    if value is not None:
+                        env[name] = _substitute(value, env)
+                    elif name in global_args:
+                        env[name] = global_args[name]
+            continue
+
+        env_match = re.match(r"^ENV\s+(.+)$", line, re.IGNORECASE)
+        if env_match and env is not None:
+            for name, value in _dockerfile_pairs(env_match.group(1), allow_bare=False):
+                if value is not None:
+                    env[name] = _substitute(value, env)
             continue
 
         if not port_explicit:
             expose_match = re.match(r"^EXPOSE\s+(.+)$", line, re.IGNORECASE)
             if expose_match:
                 for token in expose_match.group(1).split():
-                    pm = re.fullmatch(r"([1-9][0-9]*)(?:/tcp)?", token, re.IGNORECASE)
+                    resolved = _substitute(token, env or {}) if "$" in token else token
+                    if resolved is None:
+                        continue
+                    pm = re.fullmatch(r"([1-9][0-9]*)(?:/tcp)?", resolved, re.IGNORECASE)
                     if pm and 1 <= int(pm.group(1)) <= 65535:
                         port = int(pm.group(1))
                         port_explicit = True
-                        port_evidence = f"{dockerfile} EXPOSE {port}"
+                        port_evidence = (
+                            f"{dockerfile} EXPOSE {port}"
+                            if resolved == token
+                            else f"{dockerfile} EXPOSE {token}, {port} from the stage's ENV/ARG"
+                        )
                         break
                 continue
 
