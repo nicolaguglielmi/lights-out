@@ -1405,6 +1405,8 @@ Oggi il wrapper si installa con un `curl` e il light tier con `uv tool install l
   - Quando la build fallisce, `up` parla di porte occupate e non dell'errore (swagger-petstore, il cui Dockerfile vuole `target/` già costruito). 0143 §8: `up` costruisce prima e dice che un'immagine non si è costruita; lights-out costruisce l'HEAD committato e non prepara `target/` per l'utente.
   - Dal codice, non da un run: con un `origin` su GitHub `up` pretende `GITHUB_TOKEN`. 0143 §9: senza token `ready.sh` stampa una riga ed esce 0.
   - Trovati da 0143 nei log e nel codice: whoami passa init con baseline 0, un gate che non può rifiutare (0143 §1, §10); l'ambito Go manca il codice (0143 §5: il modulo).
+  - Trovati dai runner durante M100: il `.dockerignore` di go-httpbin (`.*`) toglieva `.lights-out/` dall'immagine della toolchain, che ora si costruisce dai file di git più il contratto, e il suo `.gitignore` copre il contratto (init dice `git add -f`); `workloads/minimal-java` aveva `MUTATION_BASELINE=1.0` per decisione, ma `CalcTest` era un `main()` e `mvn test` non eseguiva nessun test: ora è un test JUnit, misurato 6/6.
+  - *Secondo tabellone, 2026-12-11* ([real-repos.md](scoreboard/real-repos.md), run 48779341937): `GO: real-repos — 8/8 measured, control rolled back, 5 rolled back`. Arrivano al rollback whoami, go-httpbin, uv-docker-example, pypiserver e docker-http-https-echo, come previsto; init passa su 1 e dà una bozza senza baseline su 6; podinfo nomina 9898, swagger-petstore dice che un'immagine non si è costruita, httpbin si ferma a init.
 
 ### Dopo
 

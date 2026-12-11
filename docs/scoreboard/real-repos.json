@@ -1,11 +1,11 @@
 {
   "schema": "lights-out/real-repos/1",
   "scope": "How far lights-out gets on repositories its authors did not write, with no edit to its draft or to them. It measures lights-out's coverage, not the quality of these projects.",
-  "measured_at": "2026-12-10",
-  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/48527862309",
+  "measured_at": "2026-12-11",
+  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/48779341937",
   "lights_out": {
     "version": "1.0.0",
-    "commit": "97d80b268295024617ad11bc8aeab80b5bee4916",
+    "commit": "d5a29962018e7ca9b30702895aebe0d67a1a20e1",
     "source": "build"
   },
   "control": {
@@ -22,10 +22,10 @@
     "line": "",
     "port": 8000,
     "seconds": {
-      "init": 20,
-      "up": 61,
-      "smoke": 2,
-      "bad-commit": 76,
+      "init": 38,
+      "up": 58,
+      "smoke": 1,
+      "bad-commit": 74,
       "rollback": 2
     }
   },
@@ -39,13 +39,16 @@
         "result": "passed",
         "line": ""
       },
-      "outcome": "stopped",
-      "stage": "up",
-      "line": "publish-zot: push lights-out-backend:sha-0167a200e06d75bdf7cbdf41769ab9303ab9ab3e failed",
+      "outcome": "rolled-back",
+      "stage": null,
+      "line": "",
       "port": 80,
       "seconds": {
-        "init": 47,
-        "up": 50
+        "init": 424,
+        "up": 54,
+        "smoke": 2,
+        "bad-commit": 87,
+        "rollback": 1
       }
     },
     {
@@ -54,16 +57,16 @@
       "licence": "Apache-2.0",
       "stack": "go",
       "init": {
-        "result": "over-budget",
-        "line": "stopped after 1800 s, its budget"
+        "result": "no-baseline",
+        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
       },
       "outcome": "stopped",
       "stage": "up",
-      "line": "ready: envoy-canary backend tcp:8000 not ready after 180s",
+      "line": "ready: envoy-canary backend tcp:8000 not ready after 180s; the container listens on 9898: set WORKLOAD_PORT=9898 and WORKLOAD_HEALTH_PROBE=tcp:9898 in .lights-out/workload.env and commit",
       "port": 8000,
       "seconds": {
-        "init": 1801,
-        "up": 302
+        "init": 916,
+        "up": 307
       }
     },
     {
@@ -72,15 +75,19 @@
       "licence": "MIT",
       "stack": "go",
       "init": {
-        "result": "stopped",
-        "line": "NO-GO: init — go.mod found but no go.sum beside it: run `go mod tidy` and commit go.sum alongside go.mod"
+        "result": "no-baseline",
+        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
       },
-      "outcome": "stopped",
-      "stage": "init",
-      "line": "NO-GO: init — go.mod found but no go.sum beside it: run `go mod tidy` and commit go.sum alongside go.mod",
-      "port": null,
+      "outcome": "rolled-back",
+      "stage": null,
+      "line": "",
+      "port": 8080,
       "seconds": {
-        "init": 2
+        "init": 913,
+        "up": 68,
+        "smoke": 2,
+        "bad-commit": 76,
+        "rollback": 2
       }
     },
     {
@@ -89,18 +96,18 @@
       "licence": "MIT or Apache-2.0",
       "stack": "python",
       "init": {
-        "result": "stopped",
-        "line": "NO-GO: init — in workbench: MUTATION_CMD could not be measured; the draft is in ~/.local/state/lights-out/uv-docker-example/.lights-out with MUTATION_BASELINE empty, see stderr"
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
       },
       "outcome": "rolled-back",
       "stage": null,
       "line": "",
       "port": 8000,
       "seconds": {
-        "init": 7,
-        "up": 53,
-        "smoke": 1,
-        "bad-commit": 72,
+        "init": 4,
+        "up": 48,
+        "smoke": 2,
+        "bad-commit": 70,
         "rollback": 1
       }
     },
@@ -110,16 +117,19 @@
       "licence": "MIT and zlib",
       "stack": "python",
       "init": {
-        "result": "stopped",
-        "line": "NO-GO: init — in workbench: MUTATION_CMD could not be measured; the draft is in ~/.local/state/lights-out/pypiserver/.lights-out with MUTATION_BASELINE empty, see stderr"
+        "result": "no-baseline",
+        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
       },
-      "outcome": "stopped",
-      "stage": "up",
-      "line": "ready: envoy-canary backend tcp:8000 not ready after 180s",
-      "port": 8000,
+      "outcome": "rolled-back",
+      "stage": null,
+      "line": "",
+      "port": 8080,
       "seconds": {
-        "init": 6,
-        "up": 371
+        "init": 904,
+        "up": 208,
+        "smoke": 2,
+        "bad-commit": 74,
+        "rollback": 2
       }
     },
     {
@@ -145,15 +155,19 @@
       "licence": "MIT",
       "stack": "javascript",
       "init": {
-        "result": "stopped",
-        "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root"
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
       },
-      "outcome": "stopped",
-      "stage": "init",
-      "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root",
-      "port": null,
+      "outcome": "rolled-back",
+      "stage": null,
+      "line": "",
+      "port": 8080,
       "seconds": {
-        "init": 2
+        "init": 7,
+        "up": 61,
+        "smoke": 2,
+        "bad-commit": 69,
+        "rollback": 2
       }
     },
     {
@@ -162,15 +176,15 @@
       "licence": "Apache-2.0",
       "stack": "java",
       "init": {
-        "result": "stopped",
-        "line": "NO-GO: init — in docker.io/library/maven:3.9-eclipse-temurin-21: MUTATION_CMD could not be measured; the draft is in ~/.local/state/lights-out/swagger-petstore/.lights-out with MUTATION_BASELINE empty, see stderr"
+        "result": "no-baseline",
+        "line": "a score of 0.0 (0/78 mutants killed) is not above MUTATION_MARGIN 0.1, so a gate on it could refuse nothing"
       },
       "outcome": "stopped",
       "stage": "up",
-      "line": "lights-out: compose up failed (see above). If a port is already taken: the plane publishes 8080, 3000, 5050, 8016, 9090 and 9901 on the host (8085 and 8086 too with the emulators); ./go up and ./go demo move a busy one by themselves (docs/adr/0093), and APP_PORT, CODE_HOST_PORT, METRICS_PORT, DELIV…",
+      "line": "lights-out: an image did not build (the error is above). lights-out builds the committed HEAD: a file git does not hold, such as a build output the Dockerfile copies, is not there (docs/adr/0143 §8).",
       "port": 8080,
       "seconds": {
-        "init": 10,
+        "init": 378,
         "up": 11
       }
     }

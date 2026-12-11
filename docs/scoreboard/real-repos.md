@@ -2,22 +2,22 @@
 
 <!-- Rendered by .github/real_repos.py from real-repos.json; do not edit. -->
 
-**1 of 8 reached the automatic rollback of a bad canary; 0 of them after an init that passed.**
+**5 of 8 reached the automatic rollback of a bad canary; 1 of them after an init that passed.**
 
 How far lights-out gets on repositories its authors did not write, with no edit to its draft or to them. It measures lights-out's coverage, not the quality of these projects.
 
-Measured 2026-12-10 with lights-out 1.0.0 (built from commit 97d80b268295), in [this run](https://github.com/nicolaguglielmi/lights-out/actions/runs/48527862309).
+Measured 2026-12-11 with lights-out 1.0.0 (built from commit d5a29962018e), in [this run](https://github.com/nicolaguglielmi/lights-out/actions/runs/48779341937).
 
 | Repository | Stack | Init | After init | Port drafted | Minutes |
 |---|---|---|---|---|---|
-| [traefik/whoami](https://github.com/traefik/whoami/tree/1ce75d01b6978863647da42557a707a479da3a51) | go | passed | **stopped at up**: publish-zot: push lights-out-backend:sha-0167a200e06d75bdf7cbdf41769ab9303ab9ab3e failed | 80 | 1.6 |
-| [stefanprodan/podinfo](https://github.com/stefanprodan/podinfo/tree/1846c91c241ceee4f026ebfd90120ceff269f287) | go | **out of time**: stopped after 1800 s, its budget | **stopped at up**: ready: envoy-canary backend tcp:8000 not ready after 180s | 8000 | 35.0 |
-| [mccutchen/go-httpbin](https://github.com/mccutchen/go-httpbin/tree/8b1bc1433750404fefd2a419cda3720d3088701b) | go | **failed**: NO-GO: init — go.mod found but no go.sum beside it: run &#96;go mod tidy&#96; and commit go.sum alongside go.mod | not run: no draft to go on with |  | 0.0 |
-| [astral-sh/uv-docker-example](https://github.com/astral-sh/uv-docker-example/tree/593da3bb16d207d5d08038e53c0d0d6f615512d5) | python | **failed**: NO-GO: init — in workbench: MUTATION&#95;CMD could not be measured; the draft is in &#126;/.local/state/lights-out/uv-docker-example/.lights-out with MUTATION&#95;BASELINE empty, see stderr | rolled back | 8000 | 2.2 |
-| [pypiserver/pypiserver](https://github.com/pypiserver/pypiserver/tree/066bc8b39ae9dd8890302f10e5e0c62b07489419) | python | **failed**: NO-GO: init — in workbench: MUTATION&#95;CMD could not be measured; the draft is in &#126;/.local/state/lights-out/pypiserver/.lights-out with MUTATION&#95;BASELINE empty, see stderr | **stopped at up**: ready: envoy-canary backend tcp:8000 not ready after 180s | 8000 | 6.3 |
+| [traefik/whoami](https://github.com/traefik/whoami/tree/1ce75d01b6978863647da42557a707a479da3a51) | go | passed | rolled back | 80 | 9.5 |
+| [stefanprodan/podinfo](https://github.com/stefanprodan/podinfo/tree/1846c91c241ceee4f026ebfd90120ceff269f287) | go | **no baseline**: out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit | **stopped at up**: ready: envoy-canary backend tcp:8000 not ready after 180s; the container listens on 9898: set WORKLOAD&#95;PORT=9898 and WORKLOAD&#95;HEALTH&#95;PROBE=tcp:9898 in .lights-out/workload.env and commit | 8000 | 20.4 |
+| [mccutchen/go-httpbin](https://github.com/mccutchen/go-httpbin/tree/8b1bc1433750404fefd2a419cda3720d3088701b) | go | **no baseline**: out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit | rolled back | 8080 | 17.7 |
+| [astral-sh/uv-docker-example](https://github.com/astral-sh/uv-docker-example/tree/593da3bb16d207d5d08038e53c0d0d6f615512d5) | python | **no baseline**: the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr) | rolled back | 8000 | 2.1 |
+| [pypiserver/pypiserver](https://github.com/pypiserver/pypiserver/tree/066bc8b39ae9dd8890302f10e5e0c62b07489419) | python | **no baseline**: out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit | rolled back | 8080 | 19.8 |
 | [psf/httpbin](https://github.com/psf/httpbin/tree/f7b02ae1c6f760a26d08e0e080097e6c9b2cc923) | python | **failed**: NO-GO: init — pyproject.toml found but no uv.lock beside it: the deps gate scans a lockfile (docs/adr/0015 §5); run &#96;uv lock&#96; and commit it | not run: no draft to go on with |  | 0.0 |
-| [mendhak/docker-http-https-echo](https://github.com/mendhak/docker-http-https-echo/tree/184fd2ab87a9dfbac4d25f1260f6028df855aead) | javascript | **failed**: NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root | not run: no draft to go on with |  | 0.0 |
-| [swagger-api/swagger-petstore](https://github.com/swagger-api/swagger-petstore/tree/5cb909fc7780bc708151bce0014939acba8b212a) | java | **failed**: NO-GO: init — in docker.io/library/maven:3.9-eclipse-temurin-21: MUTATION&#95;CMD could not be measured; the draft is in &#126;/.local/state/lights-out/swagger-petstore/.lights-out with MUTATION&#95;BASELINE empty, see stderr | **stopped at up**: lights-out: compose up failed (see above). If a port is already taken: the plane publishes 8080, 3000, 5050, 8016, 9090 and 9901 on the host (8085 and 8086 too with the emulators); ./go up and ./go demo move a busy one by themselves (docs/adr/0093), and APP&#95;PORT, CODE&#95;HOST&#95;PORT, METRICS&#95;PORT, DELIV… | 8080 | 0.3 |
+| [mendhak/docker-http-https-echo](https://github.com/mendhak/docker-http-https-echo/tree/184fd2ab87a9dfbac4d25f1260f6028df855aead) | javascript | **no baseline**: the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr) | rolled back | 8080 | 2.4 |
+| [swagger-api/swagger-petstore](https://github.com/swagger-api/swagger-petstore/tree/5cb909fc7780bc708151bce0014939acba8b212a) | java | **no baseline**: a score of 0.0 (0/78 mutants killed) is not above MUTATION&#95;MARGIN 0.1, so a gate on it could refuse nothing | **stopped at up**: lights-out: an image did not build (the error is above). lights-out builds the committed HEAD: a file git does not hold, such as a build output the Dockerfile copies, is not there (docs/adr/0143 §8). | 8080 | 6.5 |
 
 ## How to read it
 
