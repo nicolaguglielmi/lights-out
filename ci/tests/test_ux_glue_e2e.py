@@ -86,6 +86,222 @@ def _extract_env_flags(argv: list[str]) -> list[str]:
     return envs
 
 
+class GoRegistryEntryWaitTests(unittest.TestCase):
+    """docs/adr/0143 §7: `./go up` writes the localhost:5050 registry entry
+    (docs/adr/0025) and, only when it has just written it, sleeps 6 s before
+    its next engine call: podman's API service exits after 5 s without a
+    connection and reads the entry when it starts again. The line it writes
+    adds what to do if another client keeps the service alive: restart it.
+
+    The fake podman logs every call with whether the entry is there when the
+    call starts, and a fake `sleep` logs itself in the same file, so the order
+    of the two is the test's evidence."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not shutil.which("git"):
+            raise unittest.SkipTest("git is required")
+        cls.base = Path(tempfile.mkdtemp(prefix="go-registry-")).resolve()
+        cls.addClassCleanup(shutil.rmtree, cls.base, True)
+        cls.ws = cls.base / "repo"
+        shutil.copytree(
+            ROOT,
+            cls.ws,
+            ignore=shutil.ignore_patterns(".git", ".crew", ".attached", ".gates-out", "__pycache__", TRANSIENT),
+        )
+        _git(cls.ws, "init", "-q")
+        _git(cls.ws, "add", "-A")
+        _git(cls.ws, "commit", "-q", "-m", "snapshot")
+        cls.tools = cls.base / "tools"
+        cls.tools.mkdir()
+        for tool in (
+            "sh", "awk", "sed", "grep", "tr", "sort", "head", "tail", "cut", "cksum", "cat", "uname", "basename",
+            "dirname", "mkdir", "rm", "mktemp", "id", "env", "wc", "stat", "date", "git", "cp", "tee", "printf",
+            "ln", "tar", "find", "xargs", "expr",
+        ):
+            found = shutil.which(tool)
+            if found:
+                (cls.tools / tool).symlink_to(found)
+
+    def setUp(self) -> None:
+        self.home = Path(tempfile.mkdtemp(prefix="home-", dir=self.base)).resolve()
+        self.events = self.home / "events.log"
+        bindir = self.home / "bin"
+        bindir.mkdir()
+        (bindir / "podman").write_text(
+            f"""#!/bin/sh
+written=no
+[ -f "$HOME/.config/containers/registries.conf.d/999-lights-out-local.conf" ] && written=yes
+[ -f "$HOME/machine-entry" ] && written=yes
+printf 'podman %s | entry=%s\\n' "$*" "$written" >> {str(self.events)!r}
+case "$*" in
+  *"machine list"*) printf '%s' "${{FAKE_MACHINE_LIST:-}}"; exit 0 ;;
+  *"machine ssh"*"test -f"*) [ -f "$HOME/machine-entry" ]; exit $? ;;
+  *"machine ssh"*"tee"*) cat > "$HOME/machine-entry"; exit 0 ;;
+  *"RemoteSocket.Path"*) printf '%s\\n' "$FAKE_SOCK"; exit 0 ;;
+  *"RemoteSocket.Exists"*) printf 'true\\n'; exit 0 ;;
+esac
+exit 0
+""",
+            encoding="utf-8",
+        )
+        (bindir / "sleep").write_text(
+            f"#!/bin/sh\nprintf 'sleep %s\\n' \"$*\" >> {str(self.events)!r}\n", encoding="utf-8"
+        )
+        for name in ("podman", "sleep"):
+            (bindir / name).chmod(0o755)
+        self.bindir = bindir
+        self.sock_path = str(self.home / "podman.sock")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(self.sock_path)
+        self.addCleanup(srv.close)
+
+    def go_up(self, **extra: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            "PATH": f"{self.bindir}:{self.tools}",
+            "HOME": str(self.home),
+            "FAKE_SOCK": self.sock_path,
+            # Not the point here: the preflight looks at this machine's memory and ports.
+            "LIGHTS_OUT_PREFLIGHT_DONE": "1",
+            **extra,
+        }
+        return subprocess.run(["sh", "./go", "up"], cwd=self.ws, env=env, capture_output=True, text=True, check=False)
+
+    def log(self) -> list[str]:
+        return self.events.read_text(encoding="utf-8").splitlines() if self.events.is_file() else []
+
+    def assert_waited_once_right_after_the_write(self, log: list[str]) -> None:
+        self.assertEqual(log.count("sleep 6"), 1, log)
+        self.assertEqual([ln for ln in log if ln.startswith("sleep")], ["sleep 6"], log)
+        first_after = next(i for i, ln in enumerate(log) if ln.startswith("podman") and ln.endswith("entry=yes"))
+        self.assertEqual(log[first_after - 1], "sleep 6", f"the first engine call after the write has no wait before it: {log}")
+
+    def test_the_entry_written_in_the_users_config_is_waited_for_once(self) -> None:
+        res = self.go_up()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(
+            (self.home / ".config/containers/registries.conf.d/999-lights-out-local.conf").is_file(), res.stderr
+        )
+        self.assert_waited_once_right_after_the_write(self.log())
+
+    def test_the_entry_written_inside_the_machine_is_waited_for_once(self) -> None:
+        res = self.go_up(FAKE_MACHINE_LIST="podman-machine-default*\n")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue((self.home / "machine-entry").is_file(), res.stderr)
+        self.assert_waited_once_right_after_the_write(self.log())
+
+    def test_a_second_up_finds_the_entry_and_does_not_wait(self) -> None:
+        first = self.go_up()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.events.unlink()
+        second = self.go_up()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertNotIn("sleep 6", self.log())
+        self.assertFalse([ln for ln in self.log() if ln.startswith("sleep")], self.log())
+        self.assertNotIn("wrote", second.stderr)
+
+    def test_an_entry_somebody_else_wrote_is_not_waited_for(self) -> None:
+        conf = self.home / ".config/containers/registries.conf.d/999-lights-out-local.conf"
+        conf.parent.mkdir(parents=True)
+        conf.write_text("# put here by someone else\n", encoding="utf-8")
+        res = self.go_up()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse([ln for ln in self.log() if ln.startswith("sleep")], self.log())
+
+    def test_the_wrote_line_says_what_to_do_if_another_client_keeps_the_service_alive(self) -> None:
+        for label, extra in (("the user's config", {}), ("the machine", {"FAKE_MACHINE_LIST": "mach*\n"})):
+            with self.subTest(label):
+                shutil.rmtree(self.home / ".config", ignore_errors=True)
+                (self.home / "machine-entry").unlink(missing_ok=True)
+                res = self.go_up(**extra)
+                wrote = [ln for ln in res.stderr.splitlines() if "wrote" in ln and "localhost:5050" in ln]
+                self.assertEqual(len(wrote), 1, res.stderr)
+                self.assertRegex(wrote[0], r"(?i)restart")
+
+
+class MakeUpBuildsThenStartsTests(unittest.TestCase):
+    """docs/adr/0143 §8: `make up` runs `compose build`, then `compose up -d`.
+    A failed build says that an image did not build, that the error is above,
+    and that lights-out builds the committed HEAD, so a file git does not hold
+    is not there. The line about ports stays for a failed start.
+
+    The compose of this test is a script that logs its arguments; the adapters'
+    readiness scripts and the publish step are left out (PLANE_ADAPTERS, MAKE),
+    since the order of the two compose calls is what is under test."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not shutil.which("make"):
+            raise unittest.SkipTest("make is required")
+        cls.base = Path(tempfile.mkdtemp(prefix="make-up-")).resolve()
+        cls.addClassCleanup(shutil.rmtree, cls.base, True)
+        cls.ws = cls.base / "repo"
+        shutil.copytree(
+            ROOT,
+            cls.ws,
+            ignore=shutil.ignore_patterns(".git", ".crew", ".attached", ".gates-out", "__pycache__", TRANSIENT),
+        )
+        (cls.ws / ".crew").mkdir()
+        (cls.ws / ".crew" / "cosign.key").write_text("not a key, only there\n", encoding="utf-8")
+        cls.log = cls.base / "compose.log"
+        cls.compose = cls.base / "compose"
+        cls.compose.write_text(
+            f"""#!/bin/sh
+printf '%s\\n' "$*" >> {str(cls.log)!r}
+case "$1" in
+  build) [ -z "${{FAKE_BUILD_FAILS:-}}" ] || {{ echo "ERROR: the build of backend failed: COPY target/ no such file" >&2; exit 1; }} ;;
+  up) [ -z "${{FAKE_UP_FAILS:-}}" ] || {{ echo "ERROR: port is already allocated" >&2; exit 1; }} ;;
+esac
+exit 0
+""",
+            encoding="utf-8",
+        )
+        cls.compose.chmod(0o755)
+
+    def make_up(self, **env: str) -> subprocess.CompletedProcess[str]:
+        self.log.unlink(missing_ok=True)
+        return subprocess.run(
+            ["make", "--no-print-directory", "up", f"COMPOSE={self.compose}", "PLANE_ADAPTERS=", "MAKE=true", "READY_TIMEOUT=1"],
+            cwd=self.ws,
+            env={**os.environ, **env},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def calls(self) -> list[list[str]]:
+        return [ln.split() for ln in self.log.read_text(encoding="utf-8").splitlines()] if self.log.is_file() else []
+
+    def test_it_builds_then_starts(self) -> None:
+        res = self.make_up()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        calls = self.calls()
+        self.assertEqual(len(calls), 2, calls)
+        self.assertEqual(calls[0][0], "build", calls)
+        self.assertEqual(calls[1][0], "up", calls)
+        self.assertIn("-d", calls[1], calls)
+        self.assertNotIn("--build", calls[1], "up builds again what build has just built")
+
+    def test_a_failed_build_says_the_image_did_not_build_and_starts_nothing(self) -> None:
+        res = self.make_up(FAKE_BUILD_FAILS="1")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertEqual([c[0] for c in self.calls()], ["build"], "something was started after a failed build")
+        self.assertIn("ERROR: the build of backend failed", res.stderr, "the engine's own error is not hidden")
+        line = " ".join(res.stderr.split()).lower()
+        self.assertIn("did not build", line)
+        self.assertIn("above", line)
+        self.assertIn("committed head", line)
+        self.assertNotIn("port is already taken", line, "a failed build is not a port conflict")
+
+    def test_a_failed_start_still_names_the_ports(self) -> None:
+        res = self.make_up(FAKE_UP_FAILS="1")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertEqual([c[0] for c in self.calls()], ["build", "up"])
+        line = " ".join(res.stderr.split())
+        self.assertIn("If a port is already taken", line)
+        self.assertNotIn("did not build", line.lower())
+
+
 class StartPlanEndToEndWiringTests(unittest.TestCase):
     """Verify ./go start output auto-wires real Makefile and ./go host resolution."""
 

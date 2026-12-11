@@ -60,57 +60,50 @@ class GoInferenceTest(unittest.TestCase):
             self.assertEqual(d["toolchain"], "docker.io/library/golang:1.24")
             self.assertIn("digest", d["toolchain_evidence"].lower())
             self.assertEqual(d["lockfiles"], "go.mod")
-            self.assertEqual(d["scope"], "pkg/")
+            # docs/adr/0143 §5: the scope is the module, whatever its layout.
+            self.assertEqual(d["scope"], ".")
             self.assertEqual(d["test_root"], "")
             self.assertEqual(d["test_paths"], "*_test.go:*/*_test.go")
             self.assertEqual(d["test_cmd"], "go test ./...")
-            self.assertIn("sast.sh pkg", d["sast_cmd"])
-            self.assertIn('mutation.sh pkg "go test ./..."', d["mutation_cmd"])
-
-    def test_go_scope_falls_back_internal_cmd_first_dir_dot(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = _write(
-                Path(tmp),
-                {
-                    "go.mod": "module example.com/demo\n\ngo 1.23\n",
-                    "go.sum": "",
-                    "internal/svc/svc.go": "package svc\n",
-                    "cmd/cli/main.go": "package main\n",
-                },
-            )
-            self.assertEqual(stacks.infer_go(repo)["scope"], "internal/")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = _write(
-                Path(tmp),
-                {
-                    "go.mod": "module example.com/demo\n\ngo 1.23\n",
-                    "go.sum": "",
-                    "onlytests/x_test.go": "package onlytests\n",
-                    "service/api.go": "package service\n",
-                },
-            )
-            self.assertEqual(stacks.infer_go(repo)["scope"], "service/")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = _write(
-                Path(tmp),
-                {
-                    "go.mod": "module example.com/demo\n\ngo 1.23\n",
-                    "go.sum": "",
-                    "main.go": "package main\nfunc main() {}\n",
-                },
-            )
-            d = stacks.infer_go(repo)
-            self.assertEqual(d["scope"], ".")
             self.assertIn("sast.sh .", d["sast_cmd"])
+            self.assertIn('mutation.sh . "go test ./..."', d["mutation_cmd"])
+
+    def test_go_scope_is_the_module_whatever_the_layout(self) -> None:
+        """docs/adr/0143 §5, the owner's decision of 2026-12-11: a Go module is
+        every package below its go.mod. It used to be pkg/, internal/, cmd/, the
+        first subdirectory, and the root last: on go-httpbin that was two test
+        helpers, with the server in httpbin/, and a change outside the scope is
+        GO by absence of subject."""
+        layouts = {
+            "code at the root and in pkg/": ("main.go", "pkg/calc/calc.go"),
+            "code at the root and in internal/": ("main.go", "internal/svc/svc.go"),
+            "code at the root and in grpc/": ("main.go", "grpc/gen/service.pb.go"),
+            "the root, internal/ helpers and the server in httpbin/": (
+                "main.go",
+                "internal/testing/assert/assert.go",
+                "httpbin/handlers.go",
+            ),
+            "pkg/ only": ("pkg/calc/calc.go",),
+            "internal/ and cmd/": ("internal/svc/svc.go", "cmd/cli/main.go"),
+            "a service/ directory and a directory of tests": ("onlytests/x_test.go", "service/api.go"),
+            "the root only": ("main.go",),
+        }
+        for label, paths in layouts.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                files = {"go.mod": "module example.com/demo\n\ngo 1.23\n", "go.sum": ""}
+                files.update({p: "package x\n" for p in paths})
+                d = stacks.infer_go(_write(Path(tmp), files))
+                self.assertEqual(d["scope"], ".")
+                self.assertIn("sast.sh .", d["sast_cmd"])
+                self.assertIn('mutation.sh . "go test ./..."', d["mutation_cmd"])
 
     def test_go_missing_sum_raises_undraftable_naming_tidy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = _write(
                 Path(tmp),
                 {
-                    "go.mod": "module example.com/demo\n\ngo 1.24\n",
+                    # docs/adr/0143 §5: with a require there is a go.sum to commit.
+                    "go.mod": "module example.com/demo\n\ngo 1.24\n\nrequire example.com/dep v1.2.3\n",
                     "main.go": "package main\nfunc main() {}\n",
                 },
             )
@@ -119,6 +112,77 @@ class GoInferenceTest(unittest.TestCase):
             msg = str(ctx.exception)
             self.assertIn("go.sum", msg)
             self.assertIn("go mod tidy", msg)
+
+    def test_go_without_a_require_and_without_a_sum_is_drafted(self) -> None:
+        """docs/adr/0143 §5: Go writes no go.sum for a module with no
+        dependencies, so `go mod tidy` could not be followed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _write(
+                Path(tmp),
+                {
+                    "go.mod": "module example.com/whoami\n\ngo 1.24\n",
+                    "main.go": "package main\nfunc main() {}\n",
+                    "grpc/service.pb.go": "package grpc\n",
+                },
+            )
+            d = stacks.infer_go(repo)
+            self.assertEqual(d["stack"], "go")
+            self.assertEqual(d["lockfiles"], "go.mod")
+            self.assertEqual(d["scope"], ".")
+            self.assertEqual(d["test_cmd"], "go test ./...")
+
+    def test_go_with_a_require_and_without_a_sum_is_refused_naming_go_sum_and_tidy(self) -> None:
+        """docs/adr/0143 §5, the single-line form and the block form: with any
+        require, the refusal stays."""
+        forms = {
+            "single line": "require example.com/dep v1.2.3\n",
+            "block": "require (\n\texample.com/a v1.0.0\n\texample.com/b v2.1.0\n)\n",
+            "block of indirect requirements": "require (\n\texample.com/a v1.0.0 // indirect\n)\n",
+            "single line with a comment": "require example.com/dep v1.2.3 // indirect\n",
+        }
+        for label, require in forms.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                repo = _write(
+                    Path(tmp),
+                    {
+                        "go.mod": f"module example.com/demo\n\ngo 1.24\n\n{require}",
+                        "main.go": "package main\nfunc main() {}\n",
+                    },
+                )
+                with self.assertRaises(init.Undraftable) as ctx:
+                    stacks.infer_go(repo)
+                msg = str(ctx.exception)
+                self.assertIn("go.sum", msg)
+                self.assertIn("go mod tidy", msg)
+
+    def test_go_a_require_with_a_sum_is_drafted(self) -> None:
+        for require in ("require example.com/dep v1.2.3\n", "require (\n\texample.com/a v1.0.0\n)\n"):
+            with self.subTest(require=require), tempfile.TemporaryDirectory() as tmp:
+                repo = _write(
+                    Path(tmp),
+                    {
+                        "go.mod": f"module example.com/demo\n\ngo 1.24\n\n{require}",
+                        "go.sum": "example.com/dep v1.2.3 h1:x=\n",
+                        "main.go": "package main\nfunc main() {}\n",
+                    },
+                )
+                self.assertEqual(stacks.infer_go(repo)["stack"], "go")
+
+    def test_go_the_word_require_outside_a_directive_is_not_a_require(self) -> None:
+        """The refusal is for a require directive: a module path or a comment
+        that holds the word is not one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _write(
+                Path(tmp),
+                {
+                    "go.mod": (
+                        "module example.com/require/demo\n\ngo 1.24\n\n"
+                        "// this module does not require anything\n"
+                    ),
+                    "main.go": "package main\nfunc main() {}\n",
+                },
+            )
+            self.assertEqual(stacks.infer_go(repo)["stack"], "go")
 
     def test_go_missing_version_directive_raises_undraftable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -210,6 +274,110 @@ class TypeScriptInferenceTest(unittest.TestCase):
             with self.assertRaises(init.Undraftable) as ctx:
                 stacks.infer_typescript(repo)
             self.assertIn("package-lock.json", str(ctx.exception))
+
+
+def _node_repo(root: Path, package: dict, files: dict[str, str], tsconfig: bool = False) -> Path:
+    base = {
+        "package.json": json.dumps(package),
+        "package-lock.json": json.dumps({"name": "demo", "lockfileVersion": 3, "packages": {}}),
+    }
+    if tsconfig:
+        base["tsconfig.json"] = "{}"
+    base.update(files)
+    return _write(root, base)
+
+
+class JavaScriptScopeTest(unittest.TestCase):
+    """docs/adr/0143 §5: JavaScript without src/ or lib/ takes the directory
+    of package.json's `main`, or of index.js, npm's default, if that file is
+    committed; otherwise the refusal stays. The scope of a module at the root
+    is `.`, as Go's; a directory's is its name and a slash, as src/'s."""
+
+    def scope_of(self, package: dict, files: dict[str, str]) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            return stacks.infer_javascript(_node_repo(Path(tmp), package, files))
+
+    def test_src_and_lib_still_come_first(self) -> None:
+        d = self.scope_of({"name": "demo", "main": "server/index.js"}, {"src/a.js": "x\n", "server/index.js": "x\n"})
+        self.assertEqual(d["scope"], "src/")
+        d = self.scope_of({"name": "demo", "main": "server/index.js"}, {"lib/a.js": "x\n", "server/index.js": "x\n"})
+        self.assertEqual(d["scope"], "lib/")
+
+    def test_main_in_a_directory_gives_that_directory(self) -> None:
+        for main in ("server/index.js", "./server/index.js"):
+            with self.subTest(main=main):
+                d = self.scope_of({"name": "demo", "main": main}, {"server/index.js": "module.exports = 1;\n"})
+                self.assertEqual(d["scope"], "server/")
+                self.assertIn("sast.sh server", d["sast_cmd"])
+                self.assertIn('mutation.sh server "', d["mutation_cmd"])
+
+    def test_main_at_the_root_gives_the_root(self) -> None:
+        for main in ("index.js", "./app.js", "app.js"):
+            with self.subTest(main=main):
+                name = main.removeprefix("./")
+                d = self.scope_of({"name": "demo", "main": main}, {name: "module.exports = 1;\n"})
+                self.assertIn(d["scope"], (".", "./"))
+                self.assertTrue(d["sast_cmd"].endswith("sast.sh ."), d["sast_cmd"])
+                self.assertIn('mutation.sh . "', d["mutation_cmd"])
+
+    def test_no_main_and_an_index_js_at_the_root_gives_the_root(self) -> None:
+        d = self.scope_of({"name": "demo"}, {"index.js": "module.exports = 1;\n"})
+        self.assertIn(d["scope"], (".", "./"))
+        self.assertTrue(d["sast_cmd"].endswith("sast.sh ."), d["sast_cmd"])
+        self.assertIn('mutation.sh . "', d["mutation_cmd"])
+
+    def test_neither_file_is_still_refused_as_before(self) -> None:
+        cases = {
+            "no main, no index.js": ({"name": "demo"}, {"README.md": "x\n"}),
+            "a main that is not there, no index.js": ({"name": "demo", "main": "server/index.js"}, {"README.md": "x\n"}),
+            "no main, an index.js in a subdirectory only": ({"name": "demo"}, {"server/index.js": "x\n"}),
+        }
+        for label, (package, files) in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                repo = _node_repo(Path(tmp), package, files)
+                with self.assertRaises(init.Undraftable) as ctx:
+                    stacks.infer_javascript(repo)
+                self.assertIn("src/", str(ctx.exception))
+                self.assertIn("lib/", str(ctx.exception))
+
+    def test_the_rest_of_the_draft_is_what_it_was(self) -> None:
+        d = self.scope_of({"name": "demo", "scripts": {"test": "node --test"}}, {"index.js": "module.exports = 1;\n"})
+        self.assertEqual(d["stack"], "javascript")
+        self.assertEqual(d["lockfiles"], "package-lock.json")
+        self.assertEqual(d["test_cmd"], "npm ci && npm test")
+
+    def test_npms_placeholder_test_script_is_not_replaced_by_another_command(self) -> None:
+        """docs/adr/0143 §5, no fix: `npm test` fails because the project says
+        it has no tests; another command would be a suite that passes on
+        nothing."""
+        placeholder = 'echo "Error: no test specified" && exit 1'
+        d = self.scope_of({"name": "demo", "scripts": {"test": placeholder}}, {"src/index.js": "module.exports = 1;\n"})
+        self.assertEqual(d["test_cmd"], "npm ci && npm test")
+        self.assertIn('"npm test"', d["mutation_cmd"])
+
+
+class TypeScriptScopeUnchangedTest(unittest.TestCase):
+    """docs/adr/0143 §5: TypeScript is unchanged, its `main` is normally build
+    output: without src/ or lib/ the refusal stays, main or index.js or not."""
+
+    def test_no_src_or_lib_is_refused_whatever_main_or_index_say(self) -> None:
+        cases = {
+            "main is build output": ({"name": "demo", "main": "dist/index.js"}, {"dist/index.js": "x\n"}),
+            "an index.js at the root": ({"name": "demo"}, {"index.js": "x\n"}),
+            "a main in a source directory": ({"name": "demo", "main": "server/index.ts"}, {"server/index.ts": "x\n"}),
+        }
+        for label, (package, files) in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                repo = _node_repo(Path(tmp), package, files, tsconfig=True)
+                with self.assertRaises(init.Undraftable) as ctx:
+                    stacks.infer_typescript(repo)
+                self.assertIn("src/", str(ctx.exception))
+                self.assertIn("lib/", str(ctx.exception))
+
+    def test_src_is_still_the_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _node_repo(Path(tmp), {"name": "demo", "main": "dist/index.js"}, {"src/a.ts": "x\n"}, tsconfig=True)
+            self.assertEqual(stacks.infer_typescript(repo)["scope"], "src/")
 
 
 class PythonFallbackInferenceTest(unittest.TestCase):

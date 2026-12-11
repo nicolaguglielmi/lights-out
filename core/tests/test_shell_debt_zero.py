@@ -242,6 +242,24 @@ class EgressAndMutationBaselineTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 1)
         self.assertIn("0 mutants in src/", err.getvalue())
 
+    def test_mutation_baseline_runs_the_command_as_given_with_no_time_limit(self) -> None:
+        """docs/adr/0143 §2: the 900 s default belongs to init, which wraps
+        MUTATION_CMD itself; `./go mutation-baseline` has no limit."""
+        env = {"WORKLOAD": ".", "MUTATION_CMD": "run-mutants", "WORKLOAD_MUTATION_SCOPE": "src/"}
+        ran: list[str] = []
+
+        def fake_sh(_script: str, *args: str, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            if "--preflight" in args:
+                return _cp(0, stdout="container")
+            ran.extend(args)
+            return _cp(0, stdout='{"total": 5, "killed": 4, "score": 0.8}\n')
+
+        with mock.patch.object(cmd_util, "run_sh", side_effect=fake_sh):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = mutation_baseline.main([], env=env)
+        self.assertEqual(rc, 0)
+        self.assertEqual(ran, ["run-mutants"])
+
 
 class LaunchpadPromotePostmortemTests(unittest.TestCase):
     """Behavior of launchpad_cmd, promote_cmd, and postmortem_cmd."""

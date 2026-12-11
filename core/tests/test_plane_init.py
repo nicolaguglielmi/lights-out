@@ -148,6 +148,110 @@ class DetectContainerTest(unittest.TestCase):
             self.assertFalse(info["has_test"])
 
 
+class ExposeVariablesTest(unittest.TestCase):
+    """docs/adr/0143 §6: `detect_container` resolves `$VAR`, `${VAR}` and
+    `${VAR:-default}` in EXPOSE from the ENV and ARG defaults of the same stage
+    and the stages it is built from, as the Dockerfile format defines. A
+    variable it cannot resolve is not a port. Manifests and compose files are
+    not read."""
+
+    def detect(self, dockerfile: str, **files: str) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Dockerfile").write_text(dockerfile, encoding="utf-8")
+            for name, text in files.items():
+                path = root / name.replace("__", "/")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            return init_plane.detect_container(root)
+
+    def assert_port(self, info: dict, port: int) -> None:
+        self.assertEqual(info["port"], port)
+        self.assertTrue(info["port_explicit"])
+        self.assertEqual(info["health_probe"], f"tcp:{port}")
+
+    def assert_not_a_port(self, info: dict) -> None:
+        self.assertEqual(info["port"], 8000)
+        self.assertFalse(info["port_explicit"])
+        self.assertEqual(info["health_probe"], "tcp:8000")
+
+    def test_env_and_arg_defaults_in_every_form_of_reference(self) -> None:
+        cases = {
+            "ENV with =, $VAR": "FROM busybox\nENV PORT=9898\nEXPOSE $PORT\n",
+            "ENV with =, ${VAR}": "FROM busybox\nENV PORT=9898\nEXPOSE ${PORT}\n",
+            "ENV with a space (the older form)": "FROM busybox\nENV PORT 9898\nEXPOSE $PORT\n",
+            "ENV in quotes": 'FROM busybox\nENV PORT="9898"\nEXPOSE ${PORT}\n',
+            "ARG with a default": "FROM busybox\nARG PORT=9898\nEXPOSE $PORT\n",
+            "ARG with a default in quotes": 'FROM busybox\nARG PORT="9898"\nEXPOSE ${PORT}\n',
+            "with a protocol": "FROM busybox\nENV PORT=9898\nEXPOSE ${PORT}/tcp\n",
+            "among other ports": "FROM busybox\nENV PORT=9898\nEXPOSE ${PORT} 9090\n",
+            "ENV among others on one line": "FROM busybox\nENV A=1 PORT=9898 B=2\nEXPOSE $PORT\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(label):
+                self.assert_port(self.detect(text), 9898)
+
+    def test_the_default_form_uses_the_default_only_when_the_variable_has_none(self) -> None:
+        self.assert_port(self.detect("FROM busybox\nEXPOSE ${PORT:-8080}\n"), 8080)
+        self.assert_port(self.detect("FROM busybox\nENV PORT=9000\nEXPOSE ${PORT:-8080}\n"), 9000)
+        self.assert_port(self.detect("FROM busybox\nARG PORT=9000\nEXPOSE ${PORT:-8080}\n"), 9000)
+
+    def test_a_later_value_replaces_an_earlier_one_and_a_later_line_is_not_seen(self) -> None:
+        self.assert_port(self.detect("FROM busybox\nENV PORT=1111\nENV PORT=9898\nEXPOSE $PORT\n"), 9898)
+        self.assert_not_a_port(self.detect("FROM busybox\nEXPOSE $PORT\nENV PORT=9898\n"))
+
+    def test_a_stage_sees_the_environment_of_the_stages_it_is_built_from(self) -> None:
+        text = "FROM busybox AS base\nENV PORT=9898\nFROM base AS runtime\nEXPOSE $PORT\n"
+        info = self.detect(text)
+        self.assert_port(info, 9898)
+        self.assertTrue(info["has_runtime"])
+
+    def test_a_stage_it_is_not_built_from_does_not_count(self) -> None:
+        text = "FROM busybox AS build\nENV PORT=1111\nFROM busybox AS runtime\nEXPOSE $PORT\n"
+        self.assert_not_a_port(self.detect(text))
+        text = "FROM busybox AS build\nENV PORT=1111\nFROM busybox AS runtime\nENV PORT=3333\nEXPOSE $PORT\n"
+        self.assert_port(self.detect(text), 3333)
+
+    def test_a_variable_it_cannot_resolve_is_not_a_port(self) -> None:
+        cases = {
+            "undefined": "FROM busybox\nEXPOSE $PORT\n",
+            "undefined, braces": "FROM busybox\nEXPOSE ${PORT}\n",
+            "an ARG with no default": "FROM busybox\nARG PORT\nEXPOSE $PORT\n",
+            "a value that is not a number": "FROM busybox\nENV PORT=http\nEXPOSE $PORT\n",
+            "a value out of range": "FROM busybox\nENV PORT=70000\nEXPOSE $PORT\n",
+            "a value of zero": "FROM busybox\nENV PORT=0\nEXPOSE $PORT\n",
+            "a value that is another variable, unresolved": "FROM busybox\nENV PORT=$OTHER\nEXPOSE $PORT\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(label):
+                self.assert_not_a_port(self.detect(text))
+
+    def test_a_literal_port_is_still_a_port_and_the_first_one_counts(self) -> None:
+        self.assert_port(self.detect("FROM busybox\nENV PORT=9898\nEXPOSE 7000\nEXPOSE $PORT\n"), 7000)
+
+    def test_manifests_and_compose_files_are_not_read(self) -> None:
+        info = self.detect(
+            "FROM busybox\nCMD [\"app\"]\n",
+            **{
+                "docker-compose.yml": 'services:\n  app:\n    ports:\n      - "5000:5000"\n',
+                "k8s__deploy.yaml": "spec:\n  containers:\n    - ports:\n        - containerPort: 7000\n",
+                "compose.yaml": 'services:\n  app:\n    ports: ["6000:6000"]\n',
+            },
+        )
+        self.assert_not_a_port(info)
+
+    def test_the_resolved_port_is_what_the_plane_half_is_drafted_with(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "contract"
+            root.mkdir()
+            (root / "Dockerfile").write_text("FROM busybox\nENV PORT=9898\nEXPOSE ${PORT}\n", encoding="utf-8")
+            info = init_plane.detect_container(root)
+            keys = init_plane.draft_plane(root, out, info, {})
+            self.assertEqual(keys["WORKLOAD_PORT"][0], "9898")
+            self.assertEqual(keys["WORKLOAD_HEALTH_PROBE"][0], "tcp:9898")
+
+
 class DraftPlaneTest(unittest.TestCase):
     def test_writes_all_plane_files_and_returns_inferred_keys(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

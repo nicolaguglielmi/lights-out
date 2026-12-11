@@ -187,6 +187,19 @@ exit 0
             encoding="utf-8",
         )
         script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        # A `sleep` that does not wait, logged in the same file after the
+        # engine calls around it (docs/adr/0143 §7: the wrapper waits once, 6 s,
+        # after writing the registry entry); it shows as the call ["sleep", "6"].
+        nap = bindir / "sleep"
+        nap.write_text(
+            f"""#!/bin/sh
+printf 'sleep\\0' >> {str(log)!r}
+for a do printf '%s\\0' "$a" >> {str(log)!r}; done
+printf '\\0' >> {str(log)!r}
+""",
+            encoding="utf-8",
+        )
+        nap.chmod(nap.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         return bindir, log
 
     def _run_wrapper(self, args: list[str], bindir: Path | None = None,
@@ -582,6 +595,71 @@ class WrapperLocalRegistryTests(WrapperPlaneBase):
                 for engine, engine_log in (("docker", log_d), ("podman", log_p)):
                     self.assertEqual(self._ssh_calls(engine_log), [], f"docker engine, yet {engine} machine ssh was called")
                     self.assertFalse(self._stdin_log(engine).exists(), f"docker engine, yet {engine} was piped the entry")
+
+    def _calls_of_up(self, extra_env=None, bindir=None, log=None):
+        if bindir is None:
+            bindir, log = self._make_fake_engine("podman")
+        res = self._run_wrapper(["up"], bindir=bindir, extra_env=extra_env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return res, _read_calls(log)
+
+    @staticmethod
+    def _waits(calls):
+        return [i for i, c in enumerate(calls) if c[0] == "sleep"]
+
+    def test_up_waits_6_seconds_once_after_writing_the_entry_in_the_users_config(self):
+        """docs/adr/0143 §7: only when the file has just been written, sleep 6 s
+        before the next engine call. podman's API service exits after 5 s
+        without a connection and reads the entry when it starts again."""
+        res, calls = self._calls_of_up()
+        self.assertTrue(self._home_conf().is_file(), res.stderr)
+        waits = self._waits(calls)
+        self.assertEqual([calls[i] for i in waits], [["sleep", "6"]], calls)
+        listed = [i for i, c in enumerate(calls) if c[:2] == ["machine", "list"]]
+        self.assertTrue(listed, calls)
+        self.assertEqual(waits[0], listed[-1] + 1, f"an engine call came between the write and the wait: {calls}")
+        self.assertTrue(any(c[0] == "run" for c in calls[waits[0] + 1:]), "no engine call after the wait")
+
+    def test_up_waits_6_seconds_once_after_writing_the_entry_inside_the_machine(self):
+        res, calls = self._calls_of_up(
+            {"FAKE_MACHINE_LIST": "podman-machine-default*\n", "FAKE_MACHINE_CONF_PRESENT": "false"}
+        )
+        waits = self._waits(calls)
+        self.assertEqual([calls[i] for i in waits], [["sleep", "6"]], calls)
+        wrote = [i for i, c in enumerate(calls) if c[:2] == ["machine", "ssh"] and "tee" in c]
+        self.assertEqual(len(wrote), 1, calls)
+        self.assertEqual(waits[0], wrote[0] + 1, f"the wait is not the next thing after the write: {calls}")
+        self.assertTrue(any(c[0] == "run" for c in calls[waits[0] + 1:]), "no engine call after the wait")
+
+    def test_up_does_not_wait_when_the_entry_was_already_there(self):
+        conf = self._home_conf()
+        conf.parent.mkdir(parents=True)
+        conf.write_text("# put here by someone else\n", encoding="utf-8")
+        _, calls = self._calls_of_up()
+        self.assertEqual(self._waits(calls), [], calls)
+        _, calls = self._calls_of_up({"FAKE_MACHINE_LIST": "podman-machine-default*\n"})
+        self.assertEqual(self._waits(calls), [], "the machine already had the entry (the fake's default)")
+
+    def test_a_second_up_does_not_wait_again(self):
+        bindir, log = self._make_fake_engine("podman")
+        _, first = self._calls_of_up(bindir=bindir, log=log)
+        self.assertEqual(len(self._waits(first)), 1)
+        log.unlink()
+        _, second = self._calls_of_up(bindir=bindir, log=log)
+        self.assertEqual(self._waits(second), [], second)
+
+    def test_the_wrote_line_says_what_to_do_if_another_client_keeps_the_service_alive(self):
+        """docs/adr/0143 §7: restart it."""
+        for label, extra in (
+            ("the user's config", {}),
+            ("the machine", {"FAKE_MACHINE_LIST": "mach*\n", "FAKE_MACHINE_CONF_PRESENT": "false"}),
+        ):
+            with self.subTest(label):
+                shutil.rmtree(self.tmp / ".config", ignore_errors=True)
+                res, _ = self._calls_of_up(extra)
+                wrote = [ln for ln in res.stderr.splitlines() if "wrote" in ln and "localhost:5050" in ln]
+                self.assertEqual(len(wrote), 1, res.stderr)
+                self.assertRegex(wrote[0], r"(?i)restart")
 
     def test_podman_commands_other_than_up_never_write_the_entry(self):
         bindir, log = self._make_fake_engine("podman")

@@ -253,6 +253,29 @@ class SelectIncrementalScopeTest(unittest.TestCase):
         self.assertNotIn("conftest.py", lines)
         self.assertNotIn("uv.lock", lines)
 
+    def test_scope_dot_is_the_whole_module_root_and_subdirectories(self) -> None:
+        """docs/adr/0143 §5: a Go module's scope is `.`; its incremental
+        baseline must pick files at the root and below, as paths without a
+        `./`, and leave tests and the module file out."""
+        repo = Repo(self)
+        repo.commit(
+            {
+                "go.mod": "module example.com/demo\n\ngo 1.24\n",
+                "main.go": "package main\nfunc main() {}\n",
+                "main_test.go": "package main\n",
+                "internal/svc/svc.go": "package svc\nfunc Run() {}\n",
+                "README.md": "# demo\n",
+            },
+            "initial",
+        )
+        repo.commit({"internal/svc/svc.go": "package svc\nfunc Run() {}\n// more\n"}, "touch svc")
+        for scope in (".", "./"):
+            with self.subTest(scope=scope):
+                lines, prov = init_apply.select_incremental_scope(repo.dir, scope, max_files=5)
+                groups = sorted(g.split("=", 1)[0] for g in lines.split())
+                self.assertEqual(groups, ["internal/svc/svc.go", "main.go"], lines)
+                self.assertTrue(prov.startswith("incremental: top "), prov)
+
     def test_falls_back_to_lexical_source_paths_and_handles_multiple_languages(self) -> None:
         repo = Repo(self)
         # Single initial commit + uncommitted source file + non-source/test exclusions.

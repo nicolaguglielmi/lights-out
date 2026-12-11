@@ -287,6 +287,161 @@ class ReadyTcpProbeTests(ProbeImageWithOwnEntrypointBase):
         self.assertNotEqual(res.stderr.strip(), "", "a timeout must say why on stderr")
 
 
+# What the probe's python3 sees of the network, for the tests below: only the
+# ports in FAKE_ONLY_PORTS accept (the machine this runs on has services of its
+# own, which a scan of every port would find), and the ports tried are written
+# to FAKE_TRIED_LOG when the process ends.
+PORT_GUARD = """
+import atexit
+
+_only = {int(p) for p in os.environ.get("FAKE_ONLY_PORTS", "").split(",") if p}
+_tried = set()
+_connect = socket.socket.connect
+_connect_ex = socket.socket.connect_ex
+
+
+def _port(address):
+    return address[1] if isinstance(address, tuple) and len(address) >= 2 else None
+
+
+def _connect_guarded(self, address):
+    port = _port(address)
+    if port is not None:
+        _tried.add(port)
+        if _only and port not in _only:
+            raise ConnectionRefusedError(111, "Connection refused")
+    return _connect(self, address)
+
+
+def _connect_ex_guarded(self, address):
+    port = _port(address)
+    if port is not None:
+        _tried.add(port)
+        if _only and port not in _only:
+            return 111
+    return _connect_ex(self, address)
+
+
+socket.socket.connect = _connect_guarded
+socket.socket.connect_ex = _connect_ex_guarded
+
+
+def _dump():
+    path = os.environ.get("FAKE_TRIED_LOG")
+    if path and _tried:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(" ".join(str(p) for p in sorted(_tried)) + "\\n")
+
+
+atexit.register(_dump)
+"""
+
+
+class ReadyTcpProbeNamesThePortTests(ProbeImageWithOwnEntrypointBase):
+    """docs/adr/0143 §6: when the TCP probe runs out of time, the probe
+    container, already on the plane's network, tries every port of `backend`
+    once, and ready.sh ends with one of
+
+      ...tcp:8000 not ready after 180s; the container listens on 9898: set
+        WORKLOAD_PORT=9898 and WORKLOAD_HEALTH_PROBE=tcp:9898 in
+        .lights-out/workload.env and commit
+      ...; the container listens on no port the plane can reach
+
+    It needs nothing from the image, so it works on `scratch`: the probe is the
+    plane's own image run with its python3, as the tests above have it. `up`
+    never switches port by itself: the contract is what was committed."""
+
+    ENVOY_ADMIN = "http://envoy-admin.test:9901"
+
+    def setUp(self) -> None:
+        super().setUp()
+        with open(self.site / "sitecustomize.py", "a", encoding="utf-8") as fh:
+            fh.write(PORT_GUARD)
+        self.tried_log = self.tmp / "tried.log"
+
+    def _ready(self, probe: str, only: list[int], **extra: str) -> subprocess.CompletedProcess[str]:
+        env = {
+            "WORKLOAD_HEALTH_PROBE": probe,
+            "ENVOY_ADMIN_URL": self.ENVOY_ADMIN,
+            "READY_TIMEOUT": "1",
+            "FAKE_ONLY_PORTS": ",".join(str(p) for p in only),
+            "FAKE_TRIED_LOG": str(self.tried_log),
+            **extra,
+        }
+        return self._sh(READY, [], env)
+
+    def _unlisted_port(self, other: int) -> int:
+        port = _free_port()
+        while port == other:
+            port = _free_port()
+        return port
+
+    def _tried(self) -> set[int]:
+        tried: set[int] = set()
+        if self.tried_log.is_file():
+            for line in self.tried_log.read_text(encoding="utf-8").splitlines():
+                tried.update(int(p) for p in line.split())
+        return tried
+
+    def test_it_names_the_port_the_container_listens_on(self) -> None:
+        listener = self._listener()
+        wrong = self._unlisted_port(listener.port)
+        res = self._ready(f"tcp:{wrong}", [listener.port])
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertEqual(res.stdout, "")
+        self.assertEqual(len(res.stderr.splitlines()), 1, res.stderr)
+        want = (
+            f"tcp:{wrong} not ready after 1s; the container listens on {listener.port}: "
+            f"set WORKLOAD_PORT={listener.port} and WORKLOAD_HEALTH_PROBE=tcp:{listener.port} in "
+        )
+        self.assertIn(want, res.stderr)
+        self.assertRegex(res.stderr, r" in \S*workload\.env and commit\n$")
+
+    def test_the_bare_tcp_probe_names_8000_as_the_one_it_waited_for(self) -> None:
+        listener = self._listener()
+        res = self._ready("tcp", [listener.port])
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertIn(
+            f"tcp:8000 not ready after 1s; the container listens on {listener.port}: "
+            f"set WORKLOAD_PORT={listener.port} and WORKLOAD_HEALTH_PROBE=tcp:{listener.port} in ",
+            res.stderr,
+        )
+
+    def test_a_container_that_listens_on_no_port_the_plane_can_reach(self) -> None:
+        wrong = _free_port()
+        elsewhere = self._unlisted_port(wrong)
+        res = self._ready(f"tcp:{wrong}", [elsewhere])
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertEqual(res.stdout, "")
+        self.assertEqual(len(res.stderr.splitlines()), 1, res.stderr)
+        self.assertIn(
+            f"tcp:{wrong} not ready after 1s; the container listens on no port the plane can reach",
+            res.stderr,
+        )
+        self.assertNotIn("WORKLOAD_PORT=", res.stderr)
+
+    def test_every_port_of_backend_is_tried(self) -> None:
+        listener = self._listener()
+        wrong = self._unlisted_port(listener.port)
+        self._ready(f"tcp:{wrong}", [listener.port])
+        tried = self._tried()
+        missing = [p for p in range(1, 65536) if p not in tried]
+        self.assertEqual(missing[:5], [], f"{len(missing)} ports were never tried")
+
+    def test_a_probe_that_connects_says_nothing_and_scans_nothing(self) -> None:
+        listener = self._listener()
+        res = self._ready(f"tcp:{listener.port}", [listener.port])
+        self.assertEqual((res.returncode, res.stdout, res.stderr), (0, "", ""))
+        self.assertLess(len(self._tried()), 100, "a probe that connected still went through every port")
+
+    def test_the_admin_not_ready_is_still_the_admins_line(self) -> None:
+        self._script("curl", "#!/bin/sh\nexit 22\n")
+        res = self._ready(f"tcp:{_free_port()}", [])
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("envoy-canary admin not ready after 1s", res.stderr)
+        self.assertNotIn("the container listens", res.stderr)
+
+
 class DeployProbeTests(ProbeImageWithOwnEntrypointBase):
     """deploy.sh <version> <image>: starts backend-canary, then probes it from the `probe` service."""
 

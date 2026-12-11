@@ -20,6 +20,9 @@ Not asserted: a range that names a minor of the workbench's Node (`~24.1`,
 
 import io
 import os
+import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +33,7 @@ from unittest import mock
 
 import fnmatch
 
+from core import contract_spec
 from core.init import (JAVASCRIPT_TEST_PATHS, PYTHON_TEST_PATHS, Undraftable, infer_python, main as init_main,
                        node_admits, python_admits, render_workload_env, run_driver)
 from core.tests.gitrepo import Repo
@@ -551,6 +555,456 @@ class InitApplyAndIncrementalCliTest(unittest.TestCase):
                 summary = run_driver(["--workspace"], env)
             self.assertIn("workspace", summary)
             self.assertIn("2 service(s)", summary)
+
+
+# --- docs/adr/0143 §4: pytest where the project declares it ----------------
+
+
+def _pytest_repo(test, pyproject_tail, lock_has_pytest=True):
+    """A python repository whose pyproject.toml ends with PYPROJECT_TAIL."""
+    tmp = tempfile.TemporaryDirectory()
+    test.addCleanup(tmp.cleanup)
+    root = tmp.name
+    os.makedirs(os.path.join(root, "demo"))
+    os.makedirs(os.path.join(root, "tests"))
+    with open(os.path.join(root, "demo", "__init__.py"), "w", encoding="utf-8") as fh:
+        fh.write("")
+    with open(os.path.join(root, "pyproject.toml"), "w", encoding="utf-8") as fh:
+        fh.write('[project]\nname = "demo"\nversion = "0.1.0"\nrequires-python = ">=3.13"\n' + pyproject_tail)
+    packages = '[[package]]\nname = "demo"\n' + ('\n[[package]]\nname = "pytest"\n' if lock_has_pytest else "")
+    with open(os.path.join(root, "uv.lock"), "w", encoding="utf-8") as fh:
+        fh.write("version = 1\n\n" + packages)
+    return root
+
+
+class PytestWhereTheProjectDeclaresItTest(unittest.TestCase):
+    """docs/adr/0143 §4: `uv run` installs only the default groups. When
+    pytest is not in project.dependencies or a default group (`dev`, or
+    tool.uv.default-groups) but is in another dependency group or in an extra,
+    the drafted commands are `uv run --locked --group <g> pytest ...` or
+    `--extra <e>`; the mutant command gets the same flag. Otherwise the command
+    is the plain one."""
+
+    PLAIN = "uv run --locked pytest"
+
+    def draft(self, tail, **kw):
+        return infer_python(_pytest_repo(self, tail, **kw))
+
+    def assert_plain(self, d):
+        self.assertTrue(d["test_cmd"].startswith(self.PLAIN + " "), d["test_cmd"])
+        self.assertNotIn("--group", d["test_cmd"])
+        self.assertNotIn("--extra", d["test_cmd"])
+        self.assertIn(self.PLAIN + " ", d["mutation_cmd"])
+        self.assertNotIn("--group", d["mutation_cmd"])
+        self.assertNotIn("--extra", d["mutation_cmd"])
+
+    def assert_flag(self, d, flag):
+        want = f"uv run --locked {flag} pytest"
+        self.assertTrue(d["test_cmd"].startswith(want + " "), d["test_cmd"])
+        self.assertIn(want + " ", d["mutation_cmd"], "the mutant command has the same flag")
+        self.assertIn("-x", d["mutation_cmd"].split(want, 1)[1], "and still stops at the first failure per mutant")
+
+    def test_pytest_only_in_a_group_that_is_not_a_default_one_gets_group(self):
+        d = self.draft('dependencies = []\n\n[dependency-groups]\ntest = ["pytest>=8"]\n')
+        self.assert_flag(d, "--group test")
+
+    def test_the_group_is_whatever_it_is_called(self):
+        d = self.draft('dependencies = []\n\n[dependency-groups]\nlint = ["ruff"]\ntests = ["pytest"]\n')
+        self.assert_flag(d, "--group tests")
+
+    def test_pytest_only_in_an_extra_gets_extra(self):
+        d = self.draft('dependencies = []\n\n[project.optional-dependencies]\ntesting = ["pytest>=8"]\n')
+        self.assert_flag(d, "--extra testing")
+
+    def test_pytest_in_the_dependencies_is_the_plain_command(self):
+        self.assert_plain(self.draft('dependencies = ["pytest>=8"]\n'))
+
+    def test_pytest_in_the_dev_group_is_the_plain_command(self):
+        self.assert_plain(self.draft('dependencies = []\n\n[dependency-groups]\ndev = ["pytest"]\n'))
+
+    def test_pytest_in_a_group_named_by_default_groups_is_the_plain_command(self):
+        tail = 'dependencies = []\n\n[dependency-groups]\ntest = ["pytest"]\n\n[tool.uv]\ndefault-groups = ["test"]\n'
+        self.assert_plain(self.draft(tail))
+
+    def test_pytest_in_the_dependencies_and_in_another_group_is_the_plain_command(self):
+        self.assert_plain(self.draft('dependencies = ["pytest"]\n\n[dependency-groups]\ntest = ["pytest"]\n'))
+
+    def test_a_lock_that_has_pytest_the_project_never_declares_is_the_plain_command(self):
+        self.assert_plain(self.draft('dependencies = ["requests"]\n'))
+
+    def test_a_package_whose_name_starts_with_pytest_is_not_pytest(self):
+        tail = 'dependencies = ["pytest-cov"]\n\n[dependency-groups]\ntest = ["pytest"]\n'
+        self.assert_flag(self.draft(tail), "--group test")
+
+    def test_the_forms_a_requirement_is_written_in(self):
+        for spec in ("pytest", "pytest>=8", "pytest >= 8", "pytest[extra]>=8", 'pytest>=8; python_version >= "3.9"'):
+            with self.subTest(spec=spec):
+                tail = "dependencies = []\n\n[dependency-groups]\ntest = ['''" + spec + "''']\n"
+                self.assert_flag(self.draft(tail), "--group test")
+
+    def test_a_lock_without_pytest_is_still_unittest_whatever_the_groups_say(self):
+        d = self.draft('dependencies = []\n\n[dependency-groups]\ntest = ["pytest"]\n', lock_has_pytest=False)
+        self.assertEqual(d["test_cmd"], "uv run --locked python3 -m unittest discover -s tests -q")
+        self.assertNotIn("--group", d["test_cmd"])
+
+
+class PythonRefusalsThatStayTest(unittest.TestCase):
+    def test_a_pyproject_without_uv_lock_is_refused_naming_the_command(self):
+        """docs/adr/0143 §5, no fix: the deps gate needs pinned versions
+        (ADR 0015 §5), and the refusal names the command."""
+        root = _pytest_repo(self, 'dependencies = ["requests"]\n')
+        os.remove(os.path.join(root, "uv.lock"))
+        with self.assertRaises(Undraftable) as ctx:
+            infer_python(root)
+        self.assertIn("uv.lock", str(ctx.exception))
+        self.assertIn("uv lock", str(ctx.exception))
+
+
+# --- docs/adr/0143 §1, §2: init without a baseline ---------------------------
+
+
+def _python_repo(test):
+    repo = Repo(test)
+    repo.commit(
+        {
+            "pyproject.toml": (
+                '[project]\nname = "demo"\nversion = "0.1.0"\n'
+                'requires-python = ">=3.13"\ndependencies = []\n'
+            ),
+            "uv.lock": 'version = 1\n\n[[package]]\nname = "demo"\n\n[[package]]\nname = "pytest"\n',
+            "demo/__init__.py": "def one():\n    return 1\n",
+            "tests/test_demo.py": "def test_ok():\n    assert True\n",
+        },
+        "initial",
+    )
+    return repo
+
+
+def _go_repo(test):
+    repo = Repo(test)
+    repo.commit(
+        {"go.mod": "module example.com/demo\n\ngo 1.24\n", "go.sum": "", "main.go": "package main\nfunc main() {}\n"},
+        "initial",
+    )
+    return repo
+
+
+def _done(returncode=0, stdout="", stderr=""):
+    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def _scored(score, total=20):
+    killed = round(total * score)
+    return _done(0, f'{{"total": {total}, "killed": {killed}, "survived": {total - killed}, "score": {score}}}\n')
+
+
+def _margin():
+    """The platform's MUTATION_MARGIN, the number a score must be above."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    with open(os.path.join(root, "policy", "merge.env"), encoding="utf-8") as fh:
+        return float(re.search(r"^MUTATION_MARGIN=([0-9.]+)$", fh.read(), re.M).group(1))
+
+
+_REAL_RUN = subprocess.run
+
+
+class _Host:
+    """Everything run_driver shells out to, but git: the toolchain preflight,
+    the history scan, the baseline run and the contract check. A test gives
+    the baseline run's answer; nothing is run, nothing needs an engine."""
+
+    def __init__(self, baseline, workloads=None, real_preflight=False):
+        self.baseline = baseline
+        self.workloads = workloads or _done(0, "GO: workloads\n")
+        self.real_preflight = real_preflight
+        self.baseline_envs = []
+        self.contract_checks = 0
+
+    def __call__(self, argv, *args, **kwargs):
+        if argv[:2] == ["git", "-C"]:
+            return _REAL_RUN(argv, *args, **kwargs)
+        if argv[-2:] == ["core.gates.toolchain", "preflight"]:
+            if self.real_preflight:
+                return _REAL_RUN(argv, *args, **kwargs)
+            return _done(0, "workbench\n")
+        if argv[:2] == ["sh", "core/history-findings.sh"]:
+            return _done()
+        if argv[:2] == ["sh", "core/mutation-baseline.sh"]:
+            self.baseline_envs.append(dict(kwargs.get("env") or {}))
+            return self.baseline(self.baseline_envs[-1]) if callable(self.baseline) else self.baseline
+        if argv[:2] == ["sh", "ci/workloads.sh"]:
+            self.contract_checks += 1
+            return self.workloads
+        raise AssertionError(f"unexpected subprocess.run: {argv}")
+
+
+class _Run:
+    def __init__(self, rc, out, err, repo, contract, host):
+        self.rc, self.out, self.err, self.repo, self.contract, self.host = rc, out, err, repo, contract, host
+
+    @property
+    def workload_env(self):
+        with open(os.path.join(self.contract, "workload.env"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def provenance(self):
+        """The comment lines directly above MUTATION_BASELINE, one string."""
+        _, blocks = parse(self.workload_env)
+        return "\n".join(blocks["MUTATION_BASELINE"])
+
+
+class InitWithoutABaselineBase(unittest.TestCase):
+    def drive(self, argv=(), baseline=None, repo=None, apply=False, **host_kw):
+        """init's `--run`, the way the shell gate calls it, from this checkout."""
+        repo = repo or _python_repo(self)
+        if apply:
+            contract = os.path.join(repo.dir, ".lights-out")
+        else:
+            contract = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, contract, True)
+        host = _Host(baseline if baseline is not None else _scored(0.5), **host_kw)
+        environ = {k: v for k, v in os.environ.items() if k not in ("DOCKER_HOST", "INIT_SERVICE")}
+        environ.update(WORKLOAD=repo.dir, WORKLOAD_CONTRACT=contract, WORKLOAD_ATTACHED="1")
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("core.init.subprocess.run", side_effect=host), \
+                mock.patch.dict(os.environ, environ, clear=True), \
+                redirect_stdout(out), redirect_stderr(err):
+            rc = init_main(["--run", *argv])
+        return _Run(rc, out.getvalue(), err.getvalue(), repo, contract, host)
+
+
+class InitWithoutABaselineTest(InitWithoutABaselineBase):
+    """docs/adr/0143 §1: when the toolchain started but gave no usable
+    baseline, init leaves MUTATION_BASELINE empty, writes the reason in its
+    provenance comment, runs the contract check and exits 0 with
+
+        GO: init — <stack>, draft in <path>, no mutation baseline: <reason>;
+        the mutation gate refuses every change under <scope> until one is
+        measured; copy ...
+
+    (`GO: init — ` is ci/lib.sh's verdict putting its name in front of the
+    one line core.init prints.) The reasons: the suite does not pass or runs
+    no test, the run failed, no mutants, out of time (§2), or a score not
+    above MUTATION_MARGIN, which could refuse nothing."""
+
+    def cases(self):
+        """Label -> (what core/mutation-baseline.sh answered, a word the
+        reason must hold). The script exits with MUTATION_CMD's own status
+        (124 from `timeout`) and prints the runner's JSON line when it ran
+        (assumed, see the gaps in the report: today it exits 1 for all)."""
+        margin = _margin()
+        return {
+            "the run failed (the suite does not pass, or runs no test)": (_done(1, "", "mutation.sh: the unmutated test suite does not pass\n"), ""),
+            "the run failed, another status": (_done(2, "", "mutation.sh: cosmic-ray exited 2\n"), ""),
+            "out of time, with a partial score on stdout": (
+                _done(124, '{"total": 5, "killed": 4, "survived": 1, "score": 0.8123}\n'),
+                "--baseline-mode incremental",
+            ),
+            "a score of zero": (_scored(0.0), "MUTATION_MARGIN"),
+            "a score under the margin": (_scored(round(margin / 2, 3)), "MUTATION_MARGIN"),
+            "a score at the margin": (_scored(margin), "MUTATION_MARGIN"),
+        }
+
+    def test_every_reason_exits_0_with_one_line_that_says_there_is_no_baseline(self):
+        for label, (baseline, _) in self.cases().items():
+            with self.subTest(label):
+                r = self.drive(baseline=baseline)
+                self.assertEqual(r.rc, 0, r.out)
+                self.assertEqual(len(r.out.splitlines()), 1, r.out)
+                self.assertTrue(r.out.startswith("python, draft in "), r.out)
+                self.assertIn(r.contract, r.out.split(",")[1], "the line names where the draft is")
+                self.assertRegex(r.out, r"no mutation baseline: [^;]+;")
+
+    def test_the_line_says_the_mutation_gate_refuses_every_change_under_the_scope(self):
+        r = self.drive(baseline=_done(1))
+        self.assertRegex(r.out, r"the mutation gate refuses every change under `?demo/`? until one is measured")
+
+    def test_the_baseline_stays_empty_and_the_reason_is_in_its_provenance_comment(self):
+        for label, (baseline, marker) in self.cases().items():
+            with self.subTest(label):
+                r = self.drive(baseline=baseline)
+                self.assertEqual(r.rc, 0, r.out)
+                values, _ = parse(r.workload_env)
+                self.assertEqual(set(values), KEYS)
+                self.assertEqual(values["MUTATION_BASELINE"], "")
+                comments = [ln for ln in r.provenance().splitlines() if ln.startswith("# Provenance,")]
+                self.assertTrue(comments, r.provenance())
+                wanted = ("--baseline-mode incremental", "--baseline-mode full") if marker.startswith("--") else (marker,)
+                for want in wanted:
+                    self.assertIn(want.lower(), "\n".join(comments).lower())
+
+    def test_a_timeout_names_the_two_ways_on_in_the_line_too(self):
+        baseline, _ = self.cases()["out of time, with a partial score on stdout"]
+        r = self.drive(baseline=baseline)
+        self.assertIn("--baseline-mode incremental", r.out)
+        self.assertIn("--baseline-mode full", r.out)
+
+    def test_a_low_score_names_the_margin_in_the_line_too(self):
+        r = self.drive(baseline=_scored(0.0))
+        self.assertIn("MUTATION_MARGIN", r.out)
+
+    def test_no_partial_score_is_ever_written(self):
+        baseline, _ = self.cases()["out of time, with a partial score on stdout"]
+        r = self.drive(baseline=baseline)
+        self.assertNotIn("0.8123", r.workload_env)
+        self.assertNotIn("0.8123", r.out)
+
+    def test_the_contract_check_still_runs_and_its_verdict_still_counts(self):
+        r = self.drive(baseline=_done(1))
+        self.assertEqual(r.host.contract_checks, 1)
+        r = self.drive(baseline=_done(1), workloads=_done(1, "NO-GO: workloads — TEST_CMD is empty\n"))
+        self.assertEqual(r.rc, 1)
+        self.assertIn("contract check", r.out)
+        self.assertNotIn("no mutation baseline", r.out)
+
+    def test_the_draft_is_a_contract_the_check_accepts(self):
+        """The check accepts an empty MUTATION_BASELINE (ADR 0143, Context)."""
+        r = self.drive(baseline=_done(124))
+        got = contract_spec.validate_workload_env_text(r.workload_env)
+        self.assertEqual(got["errors"], [])
+        self.assertTrue(got["valid"])
+
+    def test_the_other_keys_are_still_what_init_inferred(self):
+        r = self.drive(baseline=_done(1))
+        values, _ = parse(r.workload_env)
+        self.assertEqual(values["WORKLOAD_MUTATION_SCOPE"], "demo/")
+        self.assertEqual(values["TOOLCHAIN_IMAGE"], "workbench")
+        self.assertTrue(values["MUTATION_CMD"])
+
+    def test_a_score_above_the_margin_is_a_baseline_as_before(self):
+        usable = round(_margin() + 0.05, 2)
+        for score in (0.5, usable):
+            with self.subTest(score=score):
+                r = self.drive(baseline=_scored(score))
+                self.assertEqual(r.rc, 0, r.out)
+                self.assertNotIn("no mutation baseline", r.out)
+                self.assertIn(f"baseline {score} (", r.out)
+                values, _ = parse(r.workload_env)
+                self.assertEqual(values["MUTATION_BASELINE"], str(score))
+
+    def test_with_apply_and_commit_the_contract_is_committed_with_the_empty_baseline(self):
+        r = self.drive(["--apply", "--branch", "lo/init", "--commit"], baseline=_done(124), apply=True)
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual(len(r.out.splitlines()), 1)
+        self.assertIn("no mutation baseline", r.out)
+        self.assertEqual(r.repo.git("rev-parse", "--abbrev-ref", "HEAD"), "lo/init")
+        committed = r.repo.git("show", "HEAD:.lights-out/workload.env")
+        values, blocks = parse(committed)
+        self.assertEqual(values["MUTATION_BASELINE"], "")
+        self.assertIn("--baseline-mode incremental", "\n".join(blocks["MUTATION_BASELINE"]))
+        paths = r.repo.git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines()
+        self.assertTrue(paths and all(p.startswith(".lights-out/") for p in paths), paths)
+
+
+class InitStillRefusesTest(InitWithoutABaselineBase):
+    """docs/adr/0143 §1, still NO-GO: a repository init cannot draft, no
+    engine socket (and that refusal names `--engine`), a toolchain image that
+    does not build (exit 125), a draft that fails the contract check."""
+
+    def test_a_repository_init_cannot_draft(self):
+        repo = Repo(self)
+        repo.commit({"README.md": "# nothing to draft\n"}, "initial")
+        r = self.drive(repo=repo)
+        self.assertEqual(r.rc, 1)
+        self.assertIn("no stack found", r.out)
+        self.assertEqual(r.host.baseline_envs, [], "no baseline was measured")
+        self.assertEqual(r.host.contract_checks, 0)
+
+    def test_a_python_project_with_no_lock_is_still_refused(self):
+        repo = Repo(self)
+        repo.commit({"pyproject.toml": '[project]\nname = "demo"\n', "demo/__init__.py": ""}, "initial")
+        r = self.drive(repo=repo)
+        self.assertEqual(r.rc, 1)
+        self.assertIn("uv.lock", r.out)
+
+    def test_no_engine_socket_is_refused_and_the_refusal_names_engine(self):
+        r = self.drive(repo=_go_repo(self), real_preflight=True)
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertIn("engine socket", r.out)
+        self.assertIn("--engine", r.out)
+        self.assertEqual(len(r.out.splitlines()), 1)
+        self.assertEqual(r.host.baseline_envs, [], "nothing was measured without the engine")
+
+    def test_a_toolchain_image_that_does_not_build_is_refused(self):
+        r = self.drive(baseline=_done(125, "", "toolchain: the image build on docker.io/library/golang:1.24 failed\n"))
+        self.assertEqual(r.rc, 1)
+        self.assertNotIn("no mutation baseline", r.out)
+        self.assertEqual(len(r.out.splitlines()), 1)
+
+
+# --- docs/adr/0143 §2: the default baseline stops after 900 s ---------------
+
+
+def _limit_seen_by(cmd):
+    """CMD, run by a shell with a `timeout` of this test's own first on PATH
+    that records its argument vector (one word a line) instead of running
+    anything: the words, or None when CMD never called `timeout`."""
+    tmp = tempfile.mkdtemp()
+    try:
+        os.makedirs(os.path.join(tmp, "bin"))
+        fake = os.path.join(tmp, "bin", "timeout")
+        with open(fake, "w", encoding="utf-8") as fh:
+            fh.write(f'#!/bin/sh\nfor a do printf "%s\\n" "$a"; done > {tmp}/words\nexit 124\n')
+        os.chmod(fake, 0o755)
+        subprocess.run(["sh", "-c", cmd], cwd=tmp, env={"PATH": os.path.join(tmp, "bin") + os.pathsep + os.environ["PATH"]},
+                       capture_output=True, text=True, check=False)
+        try:
+            with open(os.path.join(tmp, "words"), encoding="utf-8") as fh:
+                return fh.read().split("\n")[:-1]
+        except FileNotFoundError:
+            return None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+class DefaultBaselineHasATimeLimitTest(InitWithoutABaselineBase):
+    """docs/adr/0143 §2: init runs MUTATION_CMD under `timeout`, inside the
+    toolchain, so nothing is left running; the default stops after 900 s (the
+    owner's decision of 2026-12-11), and `--baseline-mode full`, given
+    explicitly, has no limit. The command the contract keeps is never the
+    wrapped one."""
+
+    def measured_cmd(self, argv=()):
+        r = self.drive(argv, baseline=_scored(0.5))
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual(len(r.host.baseline_envs), 1)
+        values, _ = parse(r.workload_env)
+        return r.host.baseline_envs[0]["MUTATION_CMD"], values["MUTATION_CMD"]
+
+    def test_the_default_wraps_the_command_in_a_timeout_of_900(self):
+        run, contract = self.measured_cmd()
+        words = _limit_seen_by(run)
+        self.assertIsNotNone(words, f"the command run for the baseline never calls timeout: {run!r}")
+        durations = [i for i, w in enumerate(words) if re.fullmatch(r"900s?", w)]
+        self.assertTrue(durations, f"timeout was not given 900 s: {words}")
+        rest = words[durations[0] + 1:]
+        self.assertTrue(
+            rest == shlex.split(contract) or (rest[-2:-1] == ["-c"] and rest[-1] == contract),
+            f"timeout does not wrap the contract's MUTATION_CMD {contract!r}: {rest}",
+        )
+
+    def test_an_explicit_baseline_mode_full_has_no_limit(self):
+        run, _ = self.measured_cmd(["--baseline-mode", "full"])
+        self.assertIsNone(_limit_seen_by(run), f"timeout is called by {run!r}")
+
+    def test_the_contract_never_keeps_the_wrapped_command(self):
+        for argv in ((), ("--baseline-mode", "full")):
+            with self.subTest(argv=argv):
+                _, contract = self.measured_cmd(argv)
+                self.assertNotIn("timeout", contract)
+
+    def test_the_toolchain_is_the_one_the_contract_names(self):
+        r = self.drive(baseline=_scored(0.5))
+        self.assertEqual(r.host.baseline_envs[0]["TOOLCHAIN_IMAGE"], "workbench")
+
+    def test_a_run_that_ends_at_the_limit_leaves_the_key_empty_and_names_the_ways_on(self):
+        r = self.drive(baseline=_done(124))
+        values, blocks = parse(r.workload_env)
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual(values["MUTATION_BASELINE"], "")
+        text = "\n".join(blocks["MUTATION_BASELINE"])
+        self.assertIn("--baseline-mode incremental", text)
+        self.assertIn("--baseline-mode full", text)
 
 
 if __name__ == "__main__":

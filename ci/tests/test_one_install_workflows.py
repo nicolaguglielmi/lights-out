@@ -70,3 +70,36 @@ class ReleaseNotesAndDocsTests(unittest.TestCase):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("uv tool install lights-out-gates", text, rel)
             self.assertIn("curl ", text, rel)
+
+
+class WrapperCanaryWorkflowTests(unittest.TestCase):
+    """docs/adr/0143 §9: `wrapper-canary` gets a github.com `origin` and no
+    token, to prove that a repository of the user's whose remote is GitHub
+    reaches the rollback without a token (attach writes CODE_HOST=github, and
+    `up` used to fail at the code host's `ready.sh`)."""
+
+    def setUp(self):
+        doc = yaml.safe_load((ROOT / ".github/workflows/stranger.yml").read_text(encoding="utf-8"))
+        self.job = doc["jobs"]["wrapper-canary"]
+        self.steps = self.job.get("steps") or []
+
+    def test_the_users_repository_has_a_github_origin(self):
+        run_text = "\n".join(str(step.get("run", "")) for step in self.steps)
+        self.assertRegex(run_text, r"remote\s+add\s+origin\s+\S*github\.com[/:]\S+", "no github.com origin is added")
+
+    def test_the_origin_is_added_before_init_and_up(self):
+        runs = [str(step.get("run", "")) for step in self.steps]
+        added = next((i for i, text in enumerate(runs) if "remote add origin" in text), None)
+        self.assertIsNotNone(added, "no step adds an origin")
+        started = next(i for i, text in enumerate(runs) if "lights-out up" in text)
+        self.assertLessEqual(added, started)
+        if added == started:
+            text = runs[added]
+            self.assertLess(text.index("remote add origin"), text.index("lights-out up"))
+
+    def test_no_token_for_the_code_host_is_given_to_the_job(self):
+        envs = [self.job.get("env") or {}] + [step.get("env") or {} for step in self.steps]
+        for env in envs:
+            self.assertNotIn("GITHUB_TOKEN", env)
+        run_text = "\n".join(str(step.get("run", "")) for step in self.steps)
+        self.assertNotRegex(run_text, r"GITHUB_TOKEN\s*=", "the user's repository is given a token in .env")

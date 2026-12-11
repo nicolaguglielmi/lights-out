@@ -426,6 +426,123 @@ exit 1
             srv.server_close()
 
 
+class ReadyWithoutATokenTests(unittest.TestCase):
+    """docs/adr/0143 §9: a GitHub or GitLab `origin` no longer stops `up`.
+    Attach writes CODE_HOST=github to .crew/remote.env, `up` starts the whole
+    plane and then ran `adapters/github/ready.sh`, which refused for lack of
+    GITHUB_TOKEN. With no token, `ready.sh` (github, and gitlab in remote mode)
+    now prints one line, that tickets and pull requests will need it, and exits
+    0 with no network call. A token that is refused still fails. Every other
+    verb still refuses without one."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="ready-no-token-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.rec = self.tmp / "rec"
+        self.rec.mkdir()
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        # Recorders for the two network tools: what they were asked, then the
+        # answer this test gives them (the HTTP status curl prints, or nothing).
+        for tool in ("curl", "git"):
+            _make_executable(
+                self.bin / tool,
+                f"""#!/bin/sh
+tool=$(basename "$0")
+{{ printf '%s' "$tool"; for a in "$@"; do printf ' [%s]' "$a"; done; printf '\\n'; }} >> {str(self.rec)!r}/$tool.argv
+cat >/dev/null
+[ -z "${{FAKE_HTTP_CODE:-}}" ] || printf '%s' "$FAKE_HTTP_CODE"
+exit "${{FAKE_EXIT:-1}}"
+""",
+            )
+
+    def ready(self, host: str, **extra: str) -> subprocess.CompletedProcess[str]:
+        env = {"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "READY_TIMEOUT": "1", "HOME": str(self.tmp)}
+        env.update(extra)
+        return subprocess.run(
+            ["sh", str(ROOT / "adapters" / host / "ready.sh")],
+            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=60,
+        )
+
+    def calls(self) -> list[str]:
+        return sorted(p.name for p in self.rec.iterdir())
+
+    def assert_goes_on(self, res: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(res.returncode, 0, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        lines = (res.stdout + res.stderr).splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        said = lines[0].lower()
+        for word in ("token", "ticket", "pull request"):
+            self.assertIn(word, said, lines[0])
+        self.assertEqual(self.calls(), [], "a network tool was called")
+
+    def test_github_without_a_token_says_so_once_and_goes_on(self) -> None:
+        for label, env in (("empty", {"GITHUB_TOKEN": ""}), ("unset", {})):
+            with self.subTest(label):
+                self.assert_goes_on(self.ready("github", GITHUB_REPO="o/r", **env))
+
+    def test_gitlab_in_remote_mode_without_a_token_says_so_once_and_goes_on(self) -> None:
+        for label, env in (("empty", {"GITLAB_TOKEN": ""}), ("unset", {})):
+            with self.subTest(label):
+                self.assert_goes_on(
+                    self.ready("gitlab", GITLAB_URL="https://gitlab.com", GITLAB_PROJECT_PATH="group/repo", **env)
+                )
+
+    def test_a_token_that_is_refused_still_fails(self) -> None:
+        res = self.ready("github", GITHUB_REPO="o/r", GITHUB_TOKEN="dummy-gh-token", FAKE_HTTP_CODE="401", FAKE_EXIT="0")
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertIn("401", res.stderr)
+        self.assertIn("curl.argv", self.calls())
+        self.rec_clear()
+        res = self.ready(
+            "gitlab", GITLAB_URL="https://gitlab.com", GITLAB_PROJECT_PATH="group/repo", GITLAB_TOKEN="dummy-gl-token"
+        )
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertIn("curl.argv", self.calls())
+
+    def rec_clear(self) -> None:
+        for p in self.rec.iterdir():
+            p.unlink()
+
+    def test_the_local_gitlab_of_the_conformance_is_still_asked(self) -> None:
+        res = self.ready("gitlab")
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertIn("curl.argv", self.calls(), "the local mode did not probe its instance")
+
+    def test_a_token_but_no_repository_still_refuses_naming_env(self) -> None:
+        res = self.ready("github", GITHUB_TOKEN="dummy-gh-token")
+        self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+        self.assertIn(".env", res.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_every_other_github_verb_still_refuses_without_a_token(self) -> None:
+        sha = "0" * 40
+        wl = str(self.tmp)
+        pr_json = self.tmp / "pr.json"
+        pr_json.write_text('{"title":"t","body":"b"}\n', encoding="utf-8")
+        verbs = {
+            "push": [wl, "ticket/0001"],
+            "open-pr": ["ticket/0001", str(pr_json)],
+            "status": [sha, "success", "gates", "one line"],
+            "await": [sha, "gates"],
+            "pr": ["7"],
+            "merge": ["7", sha],
+        }
+        for verb, args in verbs.items():
+            with self.subTest(verb=verb):
+                res = subprocess.run(
+                    ["sh", str(ROOT / "adapters" / "github" / f"{verb}.sh"), *args],
+                    env={"PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "GITHUB_REPO": "o/r",
+                         "WORKLOAD_ATTACHED": "1", "AWAIT_TIMEOUT": "1", "READY_TIMEOUT": "1", "HOME": str(self.tmp)},
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=60,
+                )
+                self.assertEqual(res.returncode, 1, f"stdout: {res.stdout!r} stderr: {res.stderr!r}")
+                self.assertEqual(res.stdout, "")
+                self.assertEqual(len(res.stderr.splitlines()), 1, res.stderr)
+                self.assertIn(".env", res.stderr)
+                self.assertEqual(self.calls(), [], f"{verb} made a network call")
+
+
 class MakefilePrecedenceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="remote-make-")).resolve()
