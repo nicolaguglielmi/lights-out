@@ -30,6 +30,8 @@ Two repositories cannot reach the rollback unedited. swagger-petstore's Dockerfi
 
 3. **python3 in the throwaway toolchain image.** Seven stacks' runners need it (java, kotlin, dotnet, php, ruby, rust, swift), and the Maven image init drafts has none. When the contract's `runners/` holds a `.py` file, the generated Containerfile installs python3 with apt, before `COPY`, if the image lacks it. Without apt or root the build goes on, and the runner says python3 is missing, as today.
 
+   The image is built from what git tracks or would track, plus the contract directory, in a copy, and not from the workload's root. A repository's own `.dockerignore` is for its app's image: go-httpbin's `.*` dropped `.lights-out/` from the toolchain's, and the mutation run found no runner (the board's first run, 2026-12-11). When git's `.gitignore` also covers the contract, init's line says to commit it with `git add -f .lights-out`.
+
 4. **pytest where the project declares it.** If `pytest` is not in `project.dependencies` or a default group (`dev`, or `tool.uv.default-groups`), but is in another dependency group or an extra, the drafted commands are `uv run --locked --group <g> pytest …` or `--extra <e>`. `uv run` installs only the default groups.
 
 5. **What init refuses.**
@@ -72,7 +74,7 @@ Two repositories cannot reach the rollback unedited. swagger-petstore's Dockerfi
 - Scope `.` makes Go baselines slower, so more of them will end at the time limit, and a documentation change runs the suite once to find no mutant.
 - Contracts already committed keep their scope, runners and baseline, a baseline of 0 included.
 - On an image without python3, the gates run on that image plus its distribution's python3, and need the network the first time.
-- `workloads/minimal-java` commits `MUTATION_BASELINE=1.0` as a decision, on an image where its runner cannot start. M100 measures it.
+- `workloads/minimal-java` committed `MUTATION_BASELINE=1.0` as a decision, on an image where its runner could not start. Measured by M100 on a runner, it was 0/6: `CalcTest` was a `main()`, so `mvn test` ran no test. It is now a JUnit 5 test with the boundary cases, and it measures 6/6 killed, score 1.0.
 - §7 rests on a race seen on Linux. A podman machine was not tested.
 - Golden rule: `./go demo` still needs no key and no account. It goes through §7 (6 s, once per machine) and §8.
 

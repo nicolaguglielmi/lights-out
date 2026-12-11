@@ -355,7 +355,7 @@ EOF
   # entry was just written; 6 s is that default plus 1, the owner's decision.
   if [ -n "${reg_written:-}" ]; then
     printf '%s: waiting 6 s for podman'"'"'s API service to reread its registries\n' "go" >&2
-    sleep 6
+    sleep 6 2>/dev/null || :  # a PATH without sleep (a test's) skips the wait
   fi
 fi
 

@@ -1009,3 +1009,22 @@ class DefaultBaselineHasATimeLimitTest(InitWithoutABaselineBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AContractTheRepositoryIgnoresTest(InitWithoutABaselineBase):
+    """docs/adr/0143 §3: when the repository's .gitignore covers the
+    contract directory (go-httpbin's ".*"), init's line says to commit it
+    with `git add -f .lights-out`; otherwise it does not."""
+
+    def test_an_ignored_contract_is_committed_with_add_f(self):
+        repo = _python_repo(self)
+        with open(os.path.join(repo.dir, ".gitignore"), "w", encoding="utf-8") as fh:
+            fh.write(".*\n")
+        r = self.drive(repo=repo)
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertIn("git add -f .lights-out", r.out)
+
+    def test_a_contract_git_would_track_gets_no_add_f(self):
+        r = self.drive()
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertNotIn("add -f", r.out)

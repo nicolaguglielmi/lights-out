@@ -51,7 +51,7 @@ import sys
 import tempfile
 import zlib
 
-from core.gates import DEVNULL, NoGo, proc
+from core.gates import DEVNULL, PIPE, NoGo, proc
 
 PROJECT = "lo-toolchain"
 IMAGE_REF = r"[a-z0-9]([a-z0-9._/-]*[a-z0-9])?(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?"
@@ -175,10 +175,42 @@ def say(line):
     print("toolchain: " + line, file=sys.stderr, flush=True)
 
 
+def build_context(workload, contract, dest):
+    """The image's build context: what git tracks or would track under the
+    workload, plus the contract directory, copied into DEST. A repository's
+    own .dockerignore (".*", say) is for its app's image: it must not drop
+    the runners from the toolchain's (docs/adr/0143 §3). Not a git work
+    tree: the workload's root, as before."""
+    workload = os.path.realpath(workload)
+    got = proc(["git", "-C", workload, "ls-files", "-z", "-c", "-o", "--exclude-standard"],
+               stdout=PIPE, stderr=DEVNULL)
+    if got.returncode != 0:
+        return workload
+    paths = [p for p in got.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    rel = os.path.relpath(os.path.realpath(contract), workload) if contract else ""
+    if rel and rel != "." and not rel.startswith(".."):
+        for root, _, files in os.walk(os.path.join(workload, rel)):
+            paths += [os.path.relpath(os.path.join(root, f), workload) for f in files]
+    for path in dict.fromkeys(paths):
+        if path in (".dockerignore", ".containerignore"):
+            continue
+        src, dst = os.path.join(workload, path), os.path.join(dest, path)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.islink(src):
+            os.symlink(os.readlink(src), dst)
+        elif os.path.isdir(src):  # a submodule
+            shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+        elif os.path.isfile(src):
+            shutil.copy2(src, dst)
+    return dest
+
+
 def image_run(ref, cmd, env, stdout):
     tc = tempfile.mkdtemp()
     try:
-        cf, yaml = image_files(ref, os.path.realpath(env["WORKLOAD"]), tc + "/Containerfile",
+        workload = os.path.realpath(env["WORKLOAD"])
+        context = build_context(workload, env.get("WORKLOAD_CONTRACT", ""), os.path.join(tc, "context"))
+        cf, yaml = image_files(ref, context, tc + "/Containerfile",
                                env.get("WORKLOAD_TEST_ROOT", ""), env.get("MUTATION_LINES", ""),
                                python3=runners_need_python(env.get("WORKLOAD_CONTRACT", "")))
         for name, text in (("Containerfile", cf), ("compose.yaml", yaml)):

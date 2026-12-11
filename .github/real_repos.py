@@ -276,8 +276,8 @@ def git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), *args], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 
-def commit_all(repo: Path, path: str, message: str) -> None:
-    git(repo, "add", path)
+def commit_all(repo: Path, path: str, message: str, force: bool = False) -> None:
+    git(repo, "add", *(["-f"] if force else []), path)
     git(repo, "commit", "-q", "--no-verify", "-m", message)
 
 
@@ -362,7 +362,9 @@ def measure(entry: dict | None, repo: Path, state: Path, host) -> dict:
     port = contract_port((draft / "workload.env").read_text(encoding="utf-8"))
     row["port"] = port
     dockerfile, target = build_of((draft / "compose.yaml").read_text(encoding="utf-8"))
-    commit_all(repo, ".lights-out", "add lights-out contract")
+    # init's line says `git add -f` when the repository ignores .lights-out
+    # (a ".*" in its .gitignore, as go-httpbin has; ADR 0143 §5).
+    commit_all(repo, ".lights-out", "add lights-out contract", force=True)
 
     for stage in ("up", "smoke"):
         answer = plane(stage, stage)

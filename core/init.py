@@ -1036,6 +1036,15 @@ def run_driver(argv, env):
     else:
         where_line = f"{stack}, draft in {target_contract}"
         tail = "; copy .lights-out/ into your repository and commit it"
+        # A .gitignore with ".*" ignores the contract too: say how to commit
+        # it rather than leave git's refusal to be found (docs/adr/0143 §5).
+        ignored = subprocess.run(  # nosec B603 B607 - explicit git argv list, shell=False
+            ["git", "-C", target_workload, "check-ignore", "-q", ".lights-out/workload.env"],
+            capture_output=True,
+            check=False,
+        )
+        if ignored.returncode == 0:
+            tail += " with git add -f .lights-out, since this repository's .gitignore ignores it"
     if no_baseline is not None:
         return (
             f"{where_line}, no mutation baseline: {no_baseline}; the mutation gate refuses every change "

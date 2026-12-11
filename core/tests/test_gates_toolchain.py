@@ -469,3 +469,43 @@ class CommandLine(Tmp):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BuildContext(Tmp):
+    """docs/adr/0143 §3: the toolchain image is built from what git tracks or
+    would track under the workload, plus the contract directory, and never
+    from the repository's own .dockerignore or .containerignore."""
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.wl, *args], check=True, capture_output=True)
+
+    def write(self, rel, text="x\n"):
+        path = os.path.join(self.wl, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def files(self, root):
+        return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+
+    def test_tracked_and_trackable_files_and_the_contract_even_when_ignored(self):
+        self.git("init", "-q")
+        self.write(".gitignore", ".*\nbuild/\n")
+        self.write(".dockerignore", ".*\n")
+        self.write("main.go")
+        self.write("new.go")
+        self.write("build/out.bin")
+        self.write(".contract/runners/mutate.py")
+        self.git("add", "-f", ".gitignore", ".dockerignore", "main.go")
+        ctx = toolchain.build_context(self.wl, self.wl + "/.contract", os.path.join(self.dir, "ctx"))
+        got = self.files(ctx)
+        self.assertIn(".contract/runners/mutate.py", got)
+        self.assertIn("main.go", got)
+        self.assertIn("new.go", got, "a file git would track is in the image")
+        self.assertNotIn("build/out.bin", got, "a file git ignores is not")
+        self.assertNotIn(".dockerignore", got, "the app's ignore file does not reach the toolchain build")
+
+    def test_not_a_git_work_tree_is_built_from_the_workload_as_before(self):
+        self.write("main.go")
+        self.assertEqual(toolchain.build_context(self.wl, self.wl + "/.contract", os.path.join(self.dir, "ctx")),
+                         os.path.realpath(self.wl))
