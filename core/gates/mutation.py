@@ -168,7 +168,11 @@ def judge(argv, env=None, run=toolchain, policy=effective_policy):
         # An attached repository's contract lives under the workload: with
         # scope "." the commit that brings the baseline would otherwise be
         # judged for not having one (docs/adr/0143 §1).
-        spec = [scope, ":(exclude).lights-out"] if env.get("WORKLOAD_ATTACHED") else [scope]
+        spec = [scope]
+        if env.get("WORKLOAD_ATTACHED") and env.get("WORKLOAD_CONTRACT"):
+            rel = os.path.relpath(os.path.realpath(env["WORKLOAD_CONTRACT"]), os.path.realpath(workload))
+            if rel != "." and not rel.startswith(".."):
+                spec.append(f":(exclude){rel}")
         got = git(workload, "diff", "-U0", old, head, "--", *spec)
         if got.returncode != 0:
             raise NoGo(f"could not read the diff for {base}..{head}")
@@ -194,8 +198,8 @@ def judge(argv, env=None, run=toolchain, policy=effective_policy):
         raise NoGo(failed)
     baseline = policy_value(effective, "MUTATION_BASELINE")
     if not baseline:
-        raise NoGo("MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs "
-                   "(docs/adr/0143 §1)")
+        # docs/adr/0143 §1: the way out, on the line.
+        raise NoGo("MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs")
     try:
         baseline_f, margin_f = float(baseline), float(policy_value(effective, "MUTATION_MARGIN"))
     except ValueError:

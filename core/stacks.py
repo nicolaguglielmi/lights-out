@@ -432,7 +432,7 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
             src = posixpath.dirname(entry) or "."
             src_evidence = (
                 f"package.json main = {main!r}" if main else "package.json names no main: npm's default, index.js"
-            ) + f"; the runners leave out tests, node_modules and .lights-out"
+            ) + f"; the runners leave out tests, node_modules and the contract directory"
     if src is None:
         raise init.Undraftable(
             f"no {stack_name} source directory found: looked for src/ and lib/ at the root"

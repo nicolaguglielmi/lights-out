@@ -78,7 +78,10 @@ if (lines && lines !== "all") {
   }
   // A changed file that is not JavaScript is not a mutant (a README under
   // scope ".", docs/adr/0143 §5): its range never reaches Stryker.
-  mutate = mutate.filter((m) => /\.(c|m)?js:/.test(m));
+  // Nor is a test file, node_modules or the contract, the files the glob
+  // form below leaves out.
+  const notOurs = /(^|\/)(node_modules|\.lights-out|test|tests|__tests__)\/|[.\-_](test|spec)\.[^/]*:/;
+  mutate = mutate.filter((m) => /\.(c|m)?js:/.test(m) && !notOurs.test(m.replace(/^\.\//, "")));
 } else {
   const base = src === "." ? "" : `${src}/`;
   mutate = [`${base}**/*.js`, `${base}**/*.mjs`, `${base}**/*.cjs`,

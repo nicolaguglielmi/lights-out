@@ -112,7 +112,8 @@ def preflight(env):
         raise NoGo("in %s: the engine socket is not available and %s" % (where, {
             "workbench": "TOOLCHAIN_ISOLATE=1 needs the engine",
             "compose": "the compose form needs the engine; run with podman or docker up, or set TOOLCHAIN_IMAGE=workbench",
-            "image": "an image needs the engine; run with podman or docker up, or set TOOLCHAIN_IMAGE=workbench",
+            "image": "an image needs the engine; run with podman or docker up, or set TOOLCHAIN_IMAGE=workbench "
+                     "(with the lights-out wrapper: init --engine, docs/adr/0143 §1)",
         }[kind]))
     if kind == "compose" and not os.path.isfile(os.path.join(need(env, "WORKLOAD_CONTRACT"), "compose.yaml")):
         raise NoGo("in %s: %s has no compose.yaml; the compose form needs the plane half of the contract "

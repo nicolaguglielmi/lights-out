@@ -335,7 +335,7 @@ EOF
     if ! podman machine ssh "$machine" -- test -f "$reg_conf" 2>/dev/null; then
       podman machine ssh "$machine" -- sudo tee "$reg_conf" >/dev/null < "$reg_tmp" \
         || die "could not write $reg_conf inside podman machine '$machine'. Run once yourself: podman machine ssh -- 'printf \"[[registry]]\\nlocation = \\\"localhost:5050\\\"\\ninsecure = true\\n\" | sudo tee $reg_conf'"
-      printf 'go: wrote %s inside podman machine %s — localhost:5050 (Zot) is an insecure registry for podman (docs/adr/0025)\n' "$reg_conf" "$machine" >&2
+      printf 'go: wrote %s inside podman machine %s — localhost:5050 (Zot) is an insecure registry for podman (docs/adr/0025); a podman service kept running by another client does not read it: restart that service\n' "$reg_conf" "$machine" >&2
       reg_written=1
     fi
   else
@@ -343,7 +343,7 @@ EOF
     if [ ! -f "$user_conf" ]; then
       mkdir -p "$(dirname "$user_conf")"
       cp "$reg_tmp" "$user_conf"
-      printf 'go: wrote %s — localhost:5050 (Zot) is an insecure registry for podman (docs/adr/0025)\n' "$user_conf" >&2
+      printf 'go: wrote %s — localhost:5050 (Zot) is an insecure registry for podman (docs/adr/0025); a podman service kept running by another client does not read it: restart that service\n' "$user_conf" >&2
       reg_written=1
     fi
   fi
@@ -354,7 +354,7 @@ EOF
   # push fails with an empty 500 (docs/adr/0143 §7). Once, only when the
   # entry was just written; 6 s is that default plus 1, the owner's decision.
   if [ -n "${reg_written:-}" ]; then
-    printf '%s: waiting 6 s for podman'"'"'s API service to reread its registries (if something keeps it running, restart it)\n' "go" >&2
+    printf '%s: waiting 6 s for podman'"'"'s API service to reread its registries\n' "go" >&2
     sleep 6
   fi
 fi

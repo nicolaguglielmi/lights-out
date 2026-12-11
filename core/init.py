@@ -23,6 +23,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import subprocess  # nosec B404 - invokes git and platform helpers with explicit argv lists only
 import sys
@@ -905,8 +906,6 @@ def run_driver(argv, env):
         if pre.stderr:
             sys.stderr.write(pre.stderr)
         why = pre.stdout.strip() or "the toolchain preflight failed; see stderr"
-        if "engine socket is not available" in why:
-            why += "; with the lights-out wrapper, run init --engine (docs/adr/0108)"
         raise Undraftable(why)
     toolchain_where = pre.stdout.strip()
 
@@ -919,11 +918,11 @@ def run_driver(argv, env):
 
     # The default run has a limit; an explicit --baseline-mode has none
     # (docs/adr/0143 §2).
+    # It runs inside the toolchain, so nothing is left running.
     sub_env["LIGHTS_OUT_INIT_BASELINE"] = "1"
-    if ns.baseline_mode is None:
-        sub_env["LIGHTS_OUT_BASELINE_TIMEOUT"] = str(BASELINE_TIMEOUT_SECONDS)
-    else:
-        sub_env.pop("LIGHTS_OUT_BASELINE_TIMEOUT", None)
+    limited = ns.baseline_mode is None
+    if limited:
+        sub_env["MUTATION_CMD"] = f"timeout {BASELINE_TIMEOUT_SECONDS} sh -c {shlex.quote(cfg['MUTATION_CMD'])}"
 
     t0 = time.monotonic()
     mb = subprocess.run(  # nosec B603 B607 - explicit sh argv list, shell=False
@@ -943,6 +942,10 @@ def run_driver(argv, env):
     no_baseline = None
     if mb.returncode != 0:
         kind = parsed.get("error") if isinstance(parsed, dict) else None
+        if mb.returncode == 125:
+            kind = "toolchain"
+        elif limited and (mb.returncode == 124 or elapsed >= BASELINE_TIMEOUT_SECONDS):
+            kind = "timeout"  # busybox's timeout may not exit 124: the clock decides too
         if kind == "toolchain":
             raise Undraftable(
                 f"in {toolchain_where}: the toolchain image did not build or start; the draft is in "

@@ -71,22 +71,32 @@ PY
       # once, from the probe container already on the plane's network: it
       # needs nothing from the app's image, scratch included (docs/adr/0143 §6).
       open=$(docker-compose run --rm -T --no-deps --entrypoint python3 probe - <<'PY' 2>/dev/null || true
+import errno
 import selectors
 import socket
 import time
 
+# Resolve once: 65535 lookups of the name would take longer than the scan.
+family, _, _, _, address = socket.getaddrinfo("backend", None, type=socket.SOCK_STREAM)[0]
+host = address[0]
 found = []
 for start in range(1, 65536, 512):
     sel = selectors.DefaultSelector()
     for port in range(start, min(start + 512, 65536)):
-        s = socket.socket()
+        s = socket.socket(family, socket.SOCK_STREAM)
         s.setblocking(False)
         try:
-            s.connect_ex(("backend", port))
+            rc = s.connect_ex((host, port))
         except OSError:
             s.close()
             continue
-        sel.register(s, selectors.EVENT_WRITE, port)
+        if rc == 0:
+            found.append(port)
+            s.close()
+        elif rc in (errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EAGAIN):
+            sel.register(s, selectors.EVENT_WRITE, port)
+        else:
+            s.close()
     deadline = time.monotonic() + 1.0
     while sel.get_map() and time.monotonic() < deadline:
         for key, _ in sel.select(timeout=max(0.0, deadline - time.monotonic())):
@@ -101,8 +111,11 @@ print(" ".join(str(p) for p in sorted(found)))
 PY
 )
       listen=${open%% *}
+      contract_dir=${WORKLOAD_CONTRACT:-contract}
+      contract_dir=${contract_dir%/}
+      contract_dir=${contract_dir##*/}
       if [ -n "$listen" ]; then
-        printf 'ready: envoy-canary backend tcp:%s not ready after %ss; the container listens on %s: set WORKLOAD_PORT=%s and WORKLOAD_HEALTH_PROBE=tcp:%s in .lights-out/workload.env and commit\n' "$port" "$READY_TIMEOUT" "$listen" "$listen" "$listen" >&2
+        printf 'ready: envoy-canary backend tcp:%s not ready after %ss; the container listens on %s: set WORKLOAD_PORT=%s and WORKLOAD_HEALTH_PROBE=tcp:%s in %s/workload.env and commit\n' "$port" "$READY_TIMEOUT" "$listen" "$listen" "$listen" "$contract_dir" >&2
       else
         printf 'ready: envoy-canary backend tcp:%s not ready after %ss; the container listens on no port the plane can reach\n' "$port" "$READY_TIMEOUT" >&2
       fi

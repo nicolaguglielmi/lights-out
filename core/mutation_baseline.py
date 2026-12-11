@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import sys
 import time
 from typing import Sequence
@@ -47,15 +46,6 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     if pre.returncode != 0:
         cmd_util.nogo(_GATE, where or "the toolchain preflight failed; see stderr")
 
-    # ./go init's default run stops after LIGHTS_OUT_BASELINE_TIMEOUT
-    # seconds, inside the toolchain, so nothing is left running (docs/adr/
-    # 0143 §2). ./go mutation-baseline sets none and has no limit.
-    limit = cur_env.get("LIGHTS_OUT_BASELINE_TIMEOUT", "")
-    if limit:
-        if not limit.isdigit() or int(limit) <= 0:
-            _fail(f"LIGHTS_OUT_BASELINE_TIMEOUT={limit!r} is not a positive number of seconds")
-        mutation_cmd = f"timeout {int(limit)} sh -c {shlex.quote(mutation_cmd)}"
-
     sys.stderr.write(f"mutation-baseline: {mutation_cmd} over {scope}, in {where}\n")
     sys.stderr.flush()
 
@@ -66,13 +56,16 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     proc = cmd_util.run_sh("core/toolchain-run.sh", mutation_cmd, env=run_env, capture_stdout=True)
     elapsed = int(time.time()) - t0
 
-    if proc.returncode == 125:
-        _KIND["kind"] = "toolchain"
-        _fail(f"in {where}: the toolchain itself failed (exit 125); nothing measured")
-    # GNU timeout exits 124; busybox's may exit 143: the clock decides.
-    if limit and (proc.returncode == 124 or elapsed >= int(limit)):
-        _KIND["kind"] = "timeout"
-        _fail(f"in {where}: out of time after {int(limit)} s; nothing measured")
+    # 124 (timeout, ./go init's limit) and 125 (the toolchain) pass through:
+    # init tells them apart from a run that failed (docs/adr/0143 §1, §2).
+    if proc.returncode in (124, 125):
+        _KIND["kind"] = "timeout" if proc.returncode == 124 else "toolchain"
+        sys.stderr.write(f"{_GATE}: in {where}: MUTATION_CMD exited {proc.returncode}; nothing measured\n")
+        if os.environ.get("LIGHTS_OUT_INIT_BASELINE") == "1":
+            sys.stdout.write(json.dumps({"error": _KIND["kind"], "reason": f"exit {proc.returncode}"}) + "\n")
+        sys.stdout.flush()
+        sys.stderr.flush()
+        raise SystemExit(proc.returncode)
     if proc.returncode != 0:
         _fail(f"in {where}: MUTATION_CMD failed (exit {proc.returncode}); nothing measured")
 
