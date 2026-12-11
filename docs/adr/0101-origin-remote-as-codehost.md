@@ -1,5 +1,6 @@
 # 0101 — Repository `origin` remote as CodeHost
 
+- Amended by ADR 0143 (2026-12-11): with a GitHub or GitLab `origin` and no token, `ready.sh` no longer fails, so `up` is not stopped.
 - **Date**: 2026-11-24
 - Status: accepted
 - **Milestone**: M68

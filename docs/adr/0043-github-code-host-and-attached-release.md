@@ -2,6 +2,7 @@
 
 - Status: accepted (amendments listed under "Amends")
 - Amended 2026-11-08 (main red at 373da51 in `ci`, green on rerun): `ready.sh` and `await.sh` read their deadline after a call, never before the first, so every run asks at least once. Read first, with `ci/codehost.sh`'s `READY_TIMEOUT=1`, a wall-clock second that turned between `start=$(date +%s)` and the loop test left `ready` with no call, and the recorder check said it proved nothing. The recorders now include a `date` that moves one second at every read, so that race happens on every run, and a self-test plants the old loop shape (§3, §5).
+- Amended by ADR 0143 (2026-12-11): `adapters/github/ready.sh` with no `GITHUB_TOKEN` prints one line and exits 0 with no network call; a token that is refused still fails.
 - Date: 2026-11-04
 - Milestone: M21
 

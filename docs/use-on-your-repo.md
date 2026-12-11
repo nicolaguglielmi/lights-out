@@ -70,7 +70,9 @@ Known limits today, before you start:
   is real"). Attach only a repository you would run on this machine.
 - **The 300 s budget holds for small suites only.** Init measures the whole
   scope. The bundled app's whole-package run took 792 s, so init on a
-  codebase that size would miss the budget on the baseline alone.
+  codebase that size would miss the budget on the baseline alone. The
+  default baseline run stops after 900 s and leaves the key empty (section
+  1, "What init infers").
 - **A first commit is judged whole.** `./go gates` with no range judges the
   last commit, and on a repository with one commit that is the whole tree.
   `deps` judges every lockfile whole, so an advisory already in a fresh
@@ -81,12 +83,17 @@ Known limits today, before you start:
   service port (`WORKLOAD_PORT`, `EXPOSE`) and health probe, and drafts
   `compose.yaml`, `flags/flags.json`, `smoke.sh` and `load.sh` without
   clobbering existing plane files ([ADR 0100](adr/0100-init-drafts-the-plane-half.md)).
+  The port is read from the Dockerfile alone: `EXPOSE`, with `$VAR`,
+  `${VAR}` and `${VAR:-default}` resolved from the `ENV` and `ARG` defaults
+  of the same stage and the stages it builds from. A variable it cannot
+  resolve is not a port ([ADR 0143](adr/0143-real-repository-fixes.md) §6).
   Otherwise it drafts the gates half only; review and customize `smoke.sh`,
   `load.sh` and any database migrations or app flags before production rollout.
 - **Eleven stacks supported.** Init infers Python (`uv.lock` with `pytest` or
   stdlib `unittest`, `poetry.lock`, or pinned `requirements.txt`), JavaScript
   (`package-lock.json`), TypeScript (`tsconfig.json`), Go (`go.mod` +
-  `go.sum`) ([ADR 0102](adr/0102-more-stacks-go-typescript-python-fallbacks.md))
+  `go.sum`, which a go.mod with no `require` does not need)
+  ([ADR 0102](adr/0102-more-stacks-go-typescript-python-fallbacks.md))
   and seven more (`stacks/` lists them: dotnet, java, kotlin, php, ruby, rust,
   swift), verified on 36 synthetic shapes by `./go corpus` ([ADR 0106](adr/0106-unknown-repository-corpus.md)).
   Real repositories are harder: [the board](scoreboard/real-repos.md) shows
@@ -262,6 +269,11 @@ refuses both.
   throwaway image is built from it through the engine, with your repository
   copied in. Nothing of the host is mounted, and the judged code cannot write
   into the clone. This form needs the socket. Pin the reference by digest.
+  When your `.lights-out/runners/` holds a `.py` file, the throwaway image
+  installs `python3` with apt if the image has none (the Maven image has
+  none). Without apt or root the build goes on, and the runner says that
+  `python3` is missing. The first build needs the network
+  ([ADR 0143](adr/0143-real-repository-fixes.md) §3).
 
 Where a gate ran goes on its GO line: `GO: test — in workbench`,
 `GO: test — in compose:backend-test`, or `GO: test — in
@@ -271,6 +283,12 @@ NO-GO that names the socket. It never falls back to the workbench.
 ### What init infers, and from what
 
 - **The stack & monorepo root.** Set `INIT_SERVICE=<subdir>` to target a sub-service inside a monorepo (ambiguous multi-service roots refuse cleanly until `INIT_SERVICE=` is set; [ADR 0110](adr/0110-stateful-monorepo-rust-java-and-js-managers.md)). Under the selected root, `init` infers Python (`uv.lock`, `poetry.lock`, or pinned `requirements.txt`), JavaScript (`package.json` with `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`), TypeScript (`tsconfig.json`), Go (`go.mod` + `go.sum`), Rust (`Cargo.toml` + `Cargo.lock`), or Java (Maven/Gradle with lockfiles/wrappers; `workloads/minimal-rust/`, `workloads/minimal-java/`). Missing lockfiles or binary `bun.lockb` fail closed naming the exact fix.
+- **The scope for Go and JavaScript.** For Go it is `.`: the module, every
+  package below `go.mod`. For JavaScript without `src/` or `lib/` it is the
+  directory of `package.json`'s `main`, or of `index.js` if that file is
+  committed; otherwise init refuses. With scope `.` the runners leave out
+  tests, `node_modules` and `.lights-out/`
+  ([ADR 0143](adr/0143-real-repository-fixes.md) §5).
 - **`WORKLOAD_LOCKFILES`.** Lockfiles discovered at the root or under `INIT_SERVICE`.
 - **`WORKLOAD_MUTATION_SCOPE`, `WORKLOAD_TEST_ROOT`, `TEST_CMD`, `TOOLCHAIN_IMAGE`.** Derived from the stack and monorepo sub-service path (`TEST_CMD` supports `pnpm`, `yarn`, `bun`, `cargo test`, `mvn test`, `gradle test`, Go, pytest, unittest, npm, node). Where a runtime range exceeds the workbench's default toolchains, `init` names an image tag to pin by digest before committing.
 - **Plane hints (`core/init_plane.py`).** When `Containerfile` or `Dockerfile` exists (under `INIT_SERVICE` or root), `init` also detects `postgres`, `redis`, and `mysql` hints from non-comment lines in `.env.example` / compose files and emits commented `crew-*`, `x-crew-worker`, and `migrate` snippets in `compose.yaml`, `SMOKE_AUTH_HEADER` support in `smoke.sh` and `load.sh`, and commented `crew-egress.txt.example`.
@@ -280,9 +298,23 @@ NO-GO that names the socket. It never falls back to the workbench.
   runner copied before ADR 0072 does not, and keeps the whole-tree verdict
   until `./go init` refreshes it.
 - **`MUTATION_BASELINE`.** Init runs `MUTATION_CMD` once over the whole scope,
-  on the same toolchain, and writes the score. A failed run is a NO-GO that
-  names the command, and it leaves the key empty. Every mutation gate refuses
-  an empty baseline.
+  on the same toolchain, and writes the score. The default run stops after
+  900 s, inside the toolchain, and no partial score is written.
+  When the toolchain started but gave no usable baseline, init still hands
+  over the draft and exits 0 with the key empty. The reason goes in the
+  provenance comment and on the line: `GO: init — <stack>, draft in <path>,
+  no mutation baseline: <reason>; the mutation gate refuses every change
+  under <scope> until one is measured`. The reasons are: the suite does not
+  pass or runs no test, the run failed, no mutants, out of time, or a score
+  not above `MUTATION_MARGIN`, which could refuse nothing. With scope `.`,
+  even a change to the README is refused. The gate's own line says
+  `MUTATION_BASELINE is empty: no baseline was measured; run init again once
+  the suite runs`. To get one: run init again once the suite runs; use
+  `--baseline-mode incremental`; or use `--baseline-mode full`, which has no
+  limit. `./go mutation-baseline` has no limit either. Still a NO-GO: a
+  repository init cannot draft, no engine socket, a toolchain image that
+  does not build, a draft that fails the contract check
+  ([ADR 0143](adr/0143-real-repository-fixes.md) §1, §2).
 - **The plane keys.** Empty in a draft. A repository that already has a
   committed `.lights-out/` keeps its three plane values, and init says so on
   stderr.
@@ -478,6 +510,24 @@ the baseline is whatever you have today, not a target. Then:
 ./go demo-rollback
 ./go demo-gates
 ```
+
+`./go up` builds the images first, then starts the plane. lights-out builds
+the committed `HEAD` of your repository, so a file git does not hold, such
+as a `target/` directory your `.gitignore` excludes, is not there. When the
+build fails, `up` says that an image did not build and that the error is
+above. When the start fails, it names the ports.
+
+When the probe on `WORKLOAD_PORT` times out, `up` tries every port of the
+container once and names the one that answers, for example `the container
+listens on 9898: set WORKLOAD_PORT=9898 and WORKLOAD_HEALTH_PROBE=tcp:9898
+in .lights-out/workload.env and commit`, or says that it listens on no port
+the plane can reach. It never switches port by itself: the contract is what
+you committed ([ADR 0143](adr/0143-real-repository-fixes.md) §6, §8).
+
+A GitHub or GitLab `origin` with no token no longer stops `up`. The code
+host's `ready.sh` prints one line, that tickets and pull requests will need
+`GITHUB_TOKEN`, and exits 0 without a network call. A token that is refused
+still fails, and every other verb still asks for one (ADR 0143 §9).
 
 These are the steps `./go demo-seam` runs for `workloads/minimal/`. When the
 last two answer GO, a failing canary of your code rolls itself back, and your

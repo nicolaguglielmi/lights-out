@@ -1,6 +1,7 @@
 # ADR 0142 — A corpus of real repositories, run weekly, and the board that says where each one stops
 
 - Status: accepted
+- Amended by ADR 0143 (2026-12-11): `init` gets a fourth board result, `no-baseline` (exit 0, empty `MUTATION_BASELINE`), shown with its reason and not counted as an `init` that passed.
 - Date: 2026-12-10
 - Milestone: M99
 - Builds on: [ADR 0140](0140-wrapper-canary-from-the-users-repo.md) (the wrapper's canary and its live job), [ADR 0100](0100-init-drafts-the-plane-half.md) (the drafted plane half), [ADR 0098](0098-verify-from-the-proxy.md) (the SLO read at the proxy), [ADR 0108](0108-start-plan-wiring-wrapper-engine-gates-and-promote-clarity.md) (`--engine`), [ADR 0106](0106-unknown-repository-corpus.md) (the synthetic corpus, unchanged), [ADR 0088](0088-the-provider-scoreboard.md) (a board's conventions, another subject)
