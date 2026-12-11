@@ -295,6 +295,36 @@ has run many of them in parallel batches since the amendment above. Their
 records (ADR 0062) make the order they end in irrelevant; on a NO-GO make
 starts no new check, as before. The budgets stay as they are.
 
+*Amended 2026-12-11:* the stranger demo drifted back to the budget's
+edge: 508, 577, 577 and 614 s in runs 48495690829, 47822201381,
+48527862387 and 48520596150 (the last over the 600 s), with `core-tests`
+at 373 to 535 s and the plane's stages waiting up to 22 s for it. The two
+slowest tests, at 176 to 253 s each, ran the whole `ci/package.sh` on the
+unchanged tree, which the `package` check had already judged in the
+same `./go ci`: `test_ci_package_passes_and_catches_engine_flag_defect`
+(`ci/tests/test_ux_glue_e2e.py`), which planted no defect at all, and
+`test_ci_package_passes_and_catches_socket_boundary_defects`
+(`ci/tests/test_wrapper_plane_e2e.py`). Each now plants its defect in a
+copy, a wrapper whose `--engine` opts into nothing and one that mounts a
+socket on the read-only commands, and wants the one NO-GO line naming it:
+about 5 s each on this Mac's host. That the real tree passes stays the
+`package` check's verdict, judged once. With that alone the next stranger
+run took 519 s (run 48756123287, `core-tests` 383 s, no wait for the
+checks): the critical path is now the ticket stage, slowed by the checks
+beside it. So two more tests stop re-running whole checks on the same
+tree: the SDK adapter's (`ci/tests/test_unleash_and_agy_sdk.py`) ran
+`hooks` and `harness-shape`, the EventBus one
+(`ci/tests/test_polyglot_corpus_e2e.py`) ran `outside`, together 50 to
+65 s on those runners; each now checks that its check is in `CI_CHECKS`,
+and the EventBus one that `outside`'s fixed GO line names it. The target
+is the provenance rule of this section, the slowest green run plus 20%
+within 600 s: 500 s at most. After both, five runs of the stranger demo
+on 5b79aab (run 48761206015, attempts 1 to 5): 568, 530, 538, 553 and
+533 s, every one green, `core-tests` 316 to 405 s and no wait for the
+checks in any. The target is not met: the slowest is 568 s, and what
+remains is the plane's own stages beside the checks, not the checks'
+verdict. The budgets stay as they are.
+
 ## Tests, from this ADR
 
 `ci/first-run.sh`, a `./go ci` check, runs `core/preflight.sh` and

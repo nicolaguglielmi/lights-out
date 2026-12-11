@@ -25,9 +25,13 @@ resolves && exit 0
 [ -d "$repo/.git/objects" ] || exit 1
 [ -n "$(find "$repo/.git/objects" -type f 2>/dev/null | head -n 1)" ] || exit 1
 printf '[lights-out] git does not resolve HEAD in the repository yet (a podman machine shows a file git just replaced a few seconds late); waiting up to %ss\n' "$secs" >&2
-end=$(( $(date +%s) + secs ))
-while [ "$(date +%s)" -lt "$end" ]; do
+# One check after each full second slept, <seconds> of them: never less
+# than <seconds> in all. Whole seconds of `date +%s` could end the wait up
+# to a second early, when it started late in a second.
+n=0
+while [ "$n" -lt "$secs" ]; do
   sleep 1
   resolves && exit 0
+  n=$((n + 1))
 done
 exit 1

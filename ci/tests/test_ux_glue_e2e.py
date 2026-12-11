@@ -876,7 +876,10 @@ exit 0
         self.assertTrue((self.out / "gates" / "summary.md").is_file())
         self.assertTrue(dc_log.is_file(), "docker-compose was not invoked during gates --engine")
 
-    def test_ci_package_passes_and_catches_engine_flag_defect(self) -> None:
+    def test_ci_package_catches_engine_flag_defect(self) -> None:
+        # That ci/package.sh passes on this tree is the `package` check's own
+        # verdict, in the same `./go ci` (docs/adr/0093 §6, amended
+        # 2026-12-11). Here: a wrapper whose --engine opts into nothing.
         if not shutil.which("shellcheck"):
             self.fail("shellcheck not on PATH")
         try:
@@ -884,9 +887,16 @@ exit 0
         except ImportError:
             self.fail("PyYAML not installed")
 
-        res = subprocess.run(["sh", "ci/package.sh"], cwd=ROOT, capture_output=True, text=True, check=False)
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertEqual(res.stdout.strip(), "GO: package")
+        lo = self.img_root / "lights-out"
+        text = lo.read_text(encoding="utf-8")
+        mutated = text.replace('[ "$a" != --engine ] || engine_gates=1', ":", 1)
+        self.assertNotEqual(mutated, text)
+        lo.write_text(mutated, encoding="utf-8")
+        bad = subprocess.run(["sh", "ci/package.sh"], cwd=self.img_root, capture_output=True, text=True, check=False)
+        self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+        self.assertEqual(len(bad.stdout.splitlines()), 1, bad.stdout)
+        self.assertRegex(bad.stdout, r"^NO-GO: package — wrapper: engine-gates '[a-z-]+ --engine' did not mount the engine socket\n$")
+        self.assertIn("engine-gates 'gates --engine' did not pass LIGHTS_OUT_ENGINE_GATES=1", bad.stderr)
 
 
 if __name__ == "__main__":

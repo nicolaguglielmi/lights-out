@@ -318,9 +318,14 @@ class EntrypointWorkloadE2ETests(unittest.TestCase):
 
 
 class CiPackageBehavioralTests(unittest.TestCase):
-    """Verify ci/package.sh passes in workbench and catches socket-boundary defects."""
+    """Verify ci/package.sh catches socket-boundary defects.
 
-    def test_ci_package_passes_and_catches_socket_boundary_defects(self):
+    That it passes on this tree is the `package` check's own verdict, in the
+    same `./go ci` (docs/adr/0093 §6, amended 2026-12-11): run here again, it
+    was the slowest test of the suite.
+    """
+
+    def test_ci_package_catches_socket_boundary_defects(self):
         if not shutil.which("shellcheck"):
             self.fail("shellcheck not on PATH")
         try:
@@ -328,11 +333,7 @@ class CiPackageBehavioralTests(unittest.TestCase):
         except ImportError:
             self.fail("PyYAML not installed")
 
-        res = subprocess.run(["sh", "ci/package.sh"], cwd=ROOT, capture_output=True, text=True, check=False)
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertEqual(res.stdout.strip(), "GO: package")
-
-        # Plant a socket leak onto `gates` in a temporary repo copy and prove ci/package.sh fails NO-GO
+        # Plant a socket leak onto the read-only commands in a temporary repo copy and prove ci/package.sh fails NO-GO
         tmp = Path(tempfile.mkdtemp(prefix="pkg-defect-")).resolve()
         self.addCleanup(shutil.rmtree, tmp, True)
         copy_root = tmp / "repo"
@@ -351,7 +352,9 @@ class CiPackageBehavioralTests(unittest.TestCase):
         lo.write_text(mutated, encoding="utf-8")
         bad = subprocess.run(["sh", "ci/package.sh"], cwd=copy_root, capture_output=True, text=True, check=False)
         self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
-        self.assertIn("NO-GO: package —", bad.stdout)
+        self.assertEqual(len(bad.stdout.splitlines()), 1, bad.stdout)
+        self.assertRegex(bad.stdout, r"^NO-GO: package — wrapper: read-only '[a-z-]+' mounted a socket\n$")
+        self.assertIn("read-only 'gates' mounted a socket", bad.stderr)
 
 
 if __name__ == "__main__":

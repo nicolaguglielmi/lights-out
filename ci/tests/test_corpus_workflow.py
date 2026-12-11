@@ -57,8 +57,10 @@ class CorpusCheckContractTest(unittest.TestCase):
             self.assertEqual(report["contract_rel"], ".lights-out")
             self.assertEqual(report["passed"], report["total"])
             self.assertGreaterEqual(report["total"], 22)
-            # Expanded from 12 to 24 shapes (ADR 0110); allow CPU headroom under parallel container runs.
-            self.assertLess(report["duration_ms"], 20000)
+            # duration_ms is reported, not bounded here: a wall-clock limit measured
+            # the runner's load, not the check (ADR 0110 §6, amended 2026-12-11).
+            self.assertIsInstance(report["duration_ms"], int)
+            self.assertGreaterEqual(report["duration_ms"], 0)
             by_name = {item["name"]: item for item in report["shapes"]}
             for required in (
                 "rust-crate-lib",

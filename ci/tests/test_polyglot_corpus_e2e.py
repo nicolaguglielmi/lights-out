@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -198,20 +199,18 @@ class OutsideFileEventBusE2ETest(unittest.TestCase):
                 self.assertEqual(ack.returncode, 0, ack.stderr)
                 self.assertEqual(ack.stdout, "")
 
-    def test_ci_outside_sh_passes_with_eventbus_included(self) -> None:
-        if not shutil.which("jq"):
-            self.fail("jq not installed outside workbench")
-        proc = subprocess.run(
-            ["sh", "ci/outside.sh"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        line = proc.stdout.strip()
-        self.assertTrue(line.startswith("GO: outside — "), line)
-        self.assertIn("EventBus", line)
+    def test_ci_outside_sh_includes_the_eventbus(self) -> None:
+        # That ci/outside.sh passes on this tree is the `outside` check's own
+        # verdict in the same ./go ci, not run a second time here (docs/adr/
+        # 0093 §6, amended 2026-12-11). Its GO line is fixed text: it names
+        # the EventBus, and the check admits, links and refuses file-eventbus.
+        text = (ROOT / "ci" / "outside.sh").read_text(encoding="utf-8")
+        go_lines = [ln for ln in text.splitlines() if ln.startswith("go_with ")]
+        self.assertEqual(len(go_lines), 1, go_lines)
+        self.assertIn("EventBus", go_lines[0])
+        self.assertIn('admitted "file-eventbus after register"', text)
+        self.assertIn('refused "eventbus one changed byte"', text)
+        self.assertIn(" outside ", " " + re.search(r"^CI_CHECKS\s*:=\s*(.+)$", (ROOT / "Makefile").read_text(encoding="utf-8"), re.M).group(1) + " ")
 
 
 if __name__ == "__main__":

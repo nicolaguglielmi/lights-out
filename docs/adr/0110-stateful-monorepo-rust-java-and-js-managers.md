@@ -103,6 +103,15 @@ Shared JS/TS inference checks lockfiles in service directory (or workspace root 
 - `workloads/minimal-rust/` (`Cargo.toml`, `Cargo.lock`, `src/lib.rs`, `tests/calc_test.rs`) and `workloads/minimal-java/` (`pom.xml`, `Containerfile`, `src/main/java/...`, `src/test/java/...`) provide complete valid `.lights-out/` contracts passing `ci/workloads.sh`, `ci/shell.sh`, and `osv-scanner 2.6.0`.
 - `core/corpus.py` adds synthetic shapes for Rust, Java Maven, Java Gradle, JS `pnpm`, TS `yarn`, `INIT_SERVICE` monorepo, stateful compose + auth smoke + egress example (positive), comment-only `.env.example` (negative stateful check), and negative refusals for missing `Cargo.lock`, missing `gradle.lockfile`, binary `bun.lockb`, and ambiguous workspace monorepos — keeping cold `./go corpus` fast (< 10s).
 
+*Amended 2026-12-11:* the "< 10s" above had no provenance, and the test
+that held it (`ci/tests/test_corpus_workflow.py`) asserted `duration_ms`
+under 10,000, then under 20,000 the same day for headroom. On busy
+runners the test took 21.4, 28.0 and 44.7 s while the `corpus` check
+beside it, in the same `./go ci`, took 5 to 6 s (`[ci] corpus: <n> s`,
+stranger run 48513933473): the limit measured the runner's load, not the
+check. The test no longer bounds the time; it checks that the report
+carries it. The check's own time stays on stderr in every `./go ci`.
+
 ## Alternatives rejected
 
 - **Passing `-L build.gradle` or `-L bun.lockb` to `osv-scanner 2.6.0`**: Empirically exits `127` (`could not determine extractor suitable to this file`), breaking `gates/deps.sh`. Requiring supported lockfiles (`gradle.lockfile` / `gradle/verification-metadata.xml` and text `bun.lock`) keeps `core/gates/deps.py` untouched and surfaces actionable fix commands.
