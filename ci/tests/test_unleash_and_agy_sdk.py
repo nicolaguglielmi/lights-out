@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -19,6 +20,8 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# The checks `./go ci` runs, from the Makefile, padded so " name " matches a whole word.
+CI_CHECKS = " " + re.search(r"^CI_CHECKS\s*:=\s*(.+)$", (REPO_ROOT / "Makefile").read_text(encoding="utf-8"), re.M).group(1).strip() + " "
 SYNTH_UNLEASH_TOKEN = "unleash-" + "synthetic" + "-tok"
 SYNTH_GEMINI_KEY = "AIza" + "Synth" + "AgySdk0001"
 
@@ -458,13 +461,15 @@ class AntigravitySdkAdapterTest(unittest.TestCase):
         ticket.write_text("Ticket 0042: test antigravity-sdk harness.\n", encoding="utf-8")
         return ws, base, ticket, hashlib.sha256(ticket.read_bytes()).hexdigest()
 
-    def test_no_cli_container_files_and_ci_checks_pass(self):
+    def test_no_cli_container_files(self):
+        # That ci/harness-shape.sh and ci/hooks.sh pass on this tree, the SDK
+        # adapter in it, is those checks' own verdict in the same ./go ci,
+        # not run a second time here (docs/adr/0093 §6, amended 2026-12-11).
         adapter_dir = REPO_ROOT / "adapters" / "antigravity-sdk"
         for forbidden in ("Containerfile", "package.json", "package-lock.json", "release.env"):
             self.assertFalse((adapter_dir / forbidden).exists(), f"{forbidden} would misclassify SDK as container CLI")
-        for script in ("ci/harness-shape.sh", "ci/hooks.sh"):
-            proc = subprocess.run(["sh", script], cwd=REPO_ROOT, capture_output=True, text=True, check=False)
-            self.assertEqual(proc.returncode, 0, f"{script}: {proc.stdout}\n{proc.stderr}")
+        for check in ("harness-shape", "hooks"):
+            self.assertIn(f" {check} ", CI_CHECKS, f"{check} is not a ./go ci check, so nothing judges the tree with it")
 
     def test_missing_sdk_package_fails_loudly_without_hidden_mocks(self):
         with tempfile.TemporaryDirectory() as tmp:

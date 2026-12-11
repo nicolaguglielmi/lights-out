@@ -308,7 +308,17 @@ same `./go ci`: `test_ci_package_passes_and_catches_engine_flag_defect`
 copy, a wrapper whose `--engine` opts into nothing and one that mounts a
 socket on the read-only commands, and wants the one NO-GO line naming it:
 about 5 s each on this Mac's host. That the real tree passes stays the
-`package` check's verdict, judged once. The budgets stay as they are.
+`package` check's verdict, judged once. With that alone the next stranger
+run took 519 s (run 48756123287, `core-tests` 383 s, no wait for the
+checks): the critical path is now the ticket stage, slowed by the checks
+beside it. So two more tests stop re-running whole checks on the same
+tree: the SDK adapter's (`ci/tests/test_unleash_and_agy_sdk.py`) ran
+`hooks` and `harness-shape`, the EventBus one
+(`ci/tests/test_polyglot_corpus_e2e.py`) ran `outside`, together 50 to
+65 s on those runners; each now checks that its check is in `CI_CHECKS`,
+and the EventBus one that `outside`'s fixed GO line names it. The target
+is the provenance rule of this section, the slowest green run plus 20%
+within 600 s: 500 s at most. The budgets stay as they are.
 
 ## Tests, from this ADR
 
