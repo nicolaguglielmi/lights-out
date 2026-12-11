@@ -318,7 +318,12 @@ tree: the SDK adapter's (`ci/tests/test_unleash_and_agy_sdk.py`) ran
 65 s on those runners; each now checks that its check is in `CI_CHECKS`,
 and the EventBus one that `outside`'s fixed GO line names it. The target
 is the provenance rule of this section, the slowest green run plus 20%
-within 600 s: 500 s at most. The budgets stay as they are.
+within 600 s: 500 s at most. After both, five runs of the stranger demo
+on 5b79aab (run 48761206015, attempts 1 to 5): 568, 530, 538, 553 and
+533 s, every one green, `core-tests` 316 to 405 s and no wait for the
+checks in any. The target is not met: the slowest is 568 s, and what
+remains is the plane's own stages beside the checks, not the checks'
+verdict. The budgets stay as they are.
 
 ## Tests, from this ADR
 
