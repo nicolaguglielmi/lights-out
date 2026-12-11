@@ -527,7 +527,10 @@ def default_shapes() -> list[Shape]:
             kind="negative",
             expected_error_tokens=("go.mod", "go.sum", "go mod tidy"),
             files={
-                "go.mod": "module example.com/missing-sum\n\ngo 1.24\n",
+                # A require, so a go.sum should exist: without one, go mod tidy has
+                # something to do (docs/adr/0143 §5; a go.mod with no require needs
+                # no go.sum and is drafted).
+                "go.mod": "module example.com/missing-sum\n\ngo 1.24\n\nrequire example.com/dep v1.2.3\n",
                 "main.go": "package main\nfunc main() {}\n",
             },
         ),

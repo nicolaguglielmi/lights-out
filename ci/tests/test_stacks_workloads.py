@@ -42,8 +42,10 @@ class StackRunnersAndWorkloadsTest(unittest.TestCase):
             go_out = base / "go-out"
             self.assertEqual(init.write_draft(str(go_repo), str(go_out), str(ROOT / "stacks"), "2026-11-24", "abc"), "go")
             wenv = (go_out / "workload.env").read_text()
-            self.assertIn("SAST_CMD=sh .lights-out/runners/sast.sh pkg\n", wenv)
-            self.assertIn('MUTATION_CMD=sh .lights-out/runners/mutation.sh pkg "go test ./..."\n', wenv)
+            # docs/adr/0143 §5: a Go module is every package below its go.mod, so
+            # the scope is the module, pkg/ or not.
+            self.assertIn("SAST_CMD=sh .lights-out/runners/sast.sh .\n", wenv)
+            self.assertIn('MUTATION_CMD=sh .lights-out/runners/mutation.sh . "go test ./..."\n', wenv)
             self.assertTrue((go_out / "runners" / "mutate.go").is_file())
 
             ts_repo = base / "ts-repo"

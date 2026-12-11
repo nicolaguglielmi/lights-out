@@ -114,6 +114,15 @@ class Preflight(Tmp):
             self.assertIn("set TOOLCHAIN_IMAGE=workbench", no.exception.reason)
             self.assertEqual(toolchain.preflight(self.env(TOOLCHAIN_IMAGE=value, DOCKER_HOST="unix://" + self.sock)), value)
 
+    def test_an_image_without_a_socket_says_how_init_gets_one(self):
+        """docs/adr/0143 §1: the socket refusal now names `--engine`, which
+        stays opt-in (ADR 0108)."""
+        with self.assertRaises(NoGo) as no:
+            toolchain.preflight(self.env(TOOLCHAIN_IMAGE="node:24"))
+        self.assertIn("--engine", no.exception.reason)
+        self.assertIn("the engine socket is not available", no.exception.reason)
+        self.assertNotIn("\n", no.exception.reason)
+
     def test_compose_needs_the_plane_half_of_the_contract(self):
         with self.assertRaises(NoGo) as no:
             toolchain.preflight(self.env(TOOLCHAIN_IMAGE="compose:x", DOCKER_HOST="unix://" + self.sock))
@@ -224,6 +233,178 @@ class Run(Tmp):
     def test_a_bad_form_at_run_time_is_125(self):
         rc, _ = self.run_cmd("true", TOOLCHAIN_IMAGE="node 24")
         self.assertEqual(rc, 125)
+
+
+CAPTURING_COMPOSE = """#!/bin/sh
+printf '%s\\n' "$*" >> "$FAKE_LOG"
+prev=
+for a do
+  [ "$prev" = -f ] && file=$a
+  prev=$a
+done
+case " $* " in
+  *" build "*)
+    for df in $(sed -n 's/^ *dockerfile: *//p' "$file"); do cp "$df" "$FAKE_CONTAINERFILE"; done
+    echo built ;;
+  *" run "*) echo "ran in the engine"; exit "${FAKE_RUN_RC:-0}" ;;
+esac
+"""
+
+# What a Containerfile's RUN lines need to be run by a test: no python3, no
+# apt of the host's, an `id` that says what the test says.
+SANDBOX_TOOLS = ("sh", "cat", "grep", "sed", "tr", "cut", "head", "tail", "uname", "mkdir", "rm", "env", "dirname",
+                 "basename", "awk", "printf", "echo", "true", "false", "tee", "sort", "wc", "ls", "touch", "cp", "mv",
+                 "chmod", "test", "[", "expr", "sleep", "date", "find", "xargs", "which", "command")
+
+
+class Python3InTheThrowawayImage(Tmp):
+    """docs/adr/0143 §3: seven stacks' runners need python3 and the Maven
+    image init drafts has none. When the contract's runners/ holds a .py file,
+    the generated Containerfile installs python3 with apt, before COPY, if the
+    image lacks it. Without apt or root the build goes on, and the runner says
+    python3 is missing, as today."""
+
+    IMAGE = "docker.io/library/maven:3.9-eclipse-temurin-21"
+
+    def setUp(self):
+        super().setUp()
+        self.cwd = os.getcwd()
+        self.addCleanup(os.chdir, self.cwd)
+        self.bin = self.dir + "/bin"
+        os.makedirs(self.bin)
+        with open(self.bin + "/docker-compose", "w") as fh:
+            fh.write(CAPTURING_COMPOSE)
+        os.chmod(self.bin + "/docker-compose", 0o755)
+        self.log = self.dir + "/compose.log"
+        self.caller = self.dir + "/caller"
+        os.makedirs(self.caller)
+        os.chdir(self.caller)
+
+    def run_cmd(self, cmd, **kw):
+        env = self.env(PATH=self.bin + ":" + os.environ["PATH"], FAKE_LOG=self.log, **kw)
+        with open(self.dir + "/out", "w") as fh:
+            return toolchain.run(cmd, env, stdout=fh), None
+
+    def containerfile(self, runners, image=None):
+        """The Containerfile the build was given, with RUNNERS (name -> text,
+        or None for no runners/) in the contract."""
+        d = self.wl + "/.contract/runners"
+        shutil.rmtree(d, True)
+        if runners is not None:
+            os.makedirs(d)
+            for name, text in runners.items():
+                with open(os.path.join(d, name), "w") as fh:
+                    fh.write(text)
+        seen = self.dir + "/Containerfile.seen"
+        rc, _ = self.run_cmd("true", TOOLCHAIN_IMAGE=image or self.IMAGE, FAKE_CONTAINERFILE=seen)
+        self.assertEqual(rc, 0)
+        with open(seen) as fh:
+            return fh.read()
+
+    @staticmethod
+    def instructions(text):
+        """[(KEYWORD, rest)] of a Containerfile, continuation lines joined."""
+        joined = text.replace("\\\n", " ")
+        out = []
+        for line in joined.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                word, _, rest = line.partition(" ")
+                out.append((word.upper(), rest.strip()))
+        return out
+
+    def runs_before_copy(self, text):
+        found = []
+        for word, rest in self.instructions(text):
+            if word == "COPY":
+                return found
+            if word == "RUN":
+                found.append(rest)
+        self.fail("no COPY in the Containerfile:\n" + text)
+
+    def sandbox(self, python3=False, apt=True, apt_fails=False, uid="0"):
+        """A PATH of basic tools and only what the test grants; its apt log."""
+        box = tempfile.mkdtemp(dir=self.dir)
+        for tool in SANDBOX_TOOLS:
+            found = shutil.which(tool)
+            if found:
+                os.symlink(found, os.path.join(box, tool))
+        fakes = {"id": 'echo "$FAKE_UID"\n', "whoami": 'echo root\n'}
+        if python3:
+            fakes["python3"] = "exit 0\n"
+        if apt:
+            fakes["apt-get"] = fakes["apt"] = 'printf "%s %s\\n" "$(basename "$0")" "$*" >> "$APT_LOG"\n[ -z "$APT_FAILS" ] || exit 100\n'
+        for name, body in fakes.items():
+            with open(os.path.join(box, name), "w") as fh:
+                fh.write("#!/bin/sh\n" + body)
+            os.chmod(os.path.join(box, name), 0o755)
+        log = box + ".apt"
+        return box, log, {"PATH": box, "APT_LOG": log, "APT_FAILS": "1" if apt_fails else "", "FAKE_UID": uid,
+                          "HOME": box}
+
+    def execute(self, text, **grants):
+        box, log, env = self.sandbox(**grants)
+        status = []
+        for body in self.runs_before_copy(text):
+            got = subprocess.run(["/bin/sh", "-c", body], env=env, cwd=box, capture_output=True, text=True)
+            status.append(got.returncode)
+        calls = open(log).read().splitlines() if os.path.exists(log) else []
+        return status, calls
+
+    def test_a_python_runner_gets_python3_installed_before_copy(self):
+        for runner in ("score.py", "select.py"):
+            with self.subTest(runner=runner):
+                text = self.containerfile({"mutation.sh": "echo\n", runner: "print()\n"})
+                kinds = [w for w, _ in self.instructions(text)]
+                self.assertEqual(kinds[0], "FROM")
+                self.assertIn("RUN", kinds[:kinds.index("COPY")], text)
+                self.assertTrue(text.startswith("FROM %s\n" % self.IMAGE), text)
+                self.assertIn("COPY . /work", text)
+                self.assertIn("WORKDIR /work", text)
+
+    def test_the_run_installs_python3_with_apt_when_the_image_lacks_it(self):
+        text = self.containerfile({"score.py": "print()\n"})
+        status, calls = self.execute(text, python3=False, apt=True)
+        self.assertTrue(status and all(rc == 0 for rc in status), (status, text))
+        self.assertTrue(any(" install " in " %s " % c and "python3" in c for c in calls), (calls, text))
+
+    def test_it_installs_nothing_when_the_image_has_python3(self):
+        text = self.containerfile({"score.py": "print()\n"})
+        status, calls = self.execute(text, python3=True, apt=True)
+        self.assertTrue(status and all(rc == 0 for rc in status), (status, text))
+        self.assertEqual(calls, [], "apt was called on an image that has python3")
+
+    def test_without_apt_the_build_goes_on(self):
+        text = self.containerfile({"score.py": "print()\n"})
+        status, _ = self.execute(text, python3=False, apt=False)
+        self.assertTrue(status and all(rc == 0 for rc in status), (status, text))
+
+    def test_when_apt_fails_the_build_goes_on(self):
+        text = self.containerfile({"score.py": "print()\n"})
+        status, calls = self.execute(text, python3=False, apt=True, apt_fails=True)
+        self.assertTrue(status and all(rc == 0 for rc in status), (status, text))
+        self.assertTrue(calls, "apt was never tried")
+
+    def test_without_root_the_build_goes_on(self):
+        text = self.containerfile({"score.py": "print()\n"})
+        status, _ = self.execute(text, python3=False, apt=True, uid="1000")
+        self.assertTrue(status and all(rc == 0 for rc in status), (status, text))
+
+    def test_no_python_runner_no_change_to_the_image(self):
+        for runners in (None, {}, {"mutation.sh": "echo\n", "sast.sh": "echo\n"}, {"mutate.go": "package main\n"}):
+            with self.subTest(runners=runners):
+                text = self.containerfile(runners)
+                self.assertEqual(text, "FROM %s\nCOPY . /work\nWORKDIR /work\n" % self.IMAGE)
+
+    def test_it_is_the_image_form_that_changes_not_the_compose_form(self):
+        """The compose form builds the contract's own service: its Containerfile is the project's."""
+        d = self.wl + "/.contract/runners"
+        os.makedirs(d, exist_ok=True)
+        with open(d + "/score.py", "w") as fh:
+            fh.write("print()\n")
+        rc, _ = self.run_cmd("true", TOOLCHAIN_IMAGE="compose:backend-test", FAKE_CONTAINERFILE=self.dir + "/none")
+        self.assertEqual(rc, 0)
+        self.assertFalse(os.path.exists(self.dir + "/none"), "the compose form was given a Containerfile of lights-out's")
 
 
 class ImageFiles(unittest.TestCase):

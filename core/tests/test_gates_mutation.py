@@ -21,6 +21,9 @@ from core.tests.gitrepo import Repo
 
 SRC = "".join(f"line {i}\n" for i in range(1, 11))
 
+# docs/adr/0143 §1, quoted: what the gate says when init measured no baseline.
+NO_BASELINE = "MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs"
+
 
 def edit(text, changes):
     """TEXT with line numbers in CHANGES replaced."""
@@ -147,8 +150,57 @@ class MutationTest(unittest.TestCase):
         head = self.repo.commit({"svc/pkg/a.py": edit(SRC, {1: "x"})})
         self.assertEqual(self.gate(head, pol=lambda e, o: "MUTATION_MARGIN: no provenance")[1],
                          "MUTATION_MARGIN: no provenance")
-        self.assertEqual(self.gate(head, pol=policy(""))[1], "MUTATION_BASELINE is empty")
+        # docs/adr/0143 §1: the verdict is the same, the line gains the way out.
+        self.assertEqual(self.gate(head, pol=policy(""))[1], NO_BASELINE)
         self.assertIn("not a number", self.gate(head, pol=policy("x"))[1])
+
+    def test_an_empty_baseline_still_passes_a_range_with_nothing_under_the_scope(self):
+        """docs/adr/0143 Context: GO, nothing run, when the range adds or
+        changes no line in the scope; the verdict only changes in its words."""
+        head = self.repo.commit({"svc/other/c.py": edit(SRC, {1: "q"})})
+        self.assertEqual(self.gate(head, pol=policy("")), ("GO", "in workbench, nothing ran"))
+        self.assertEqual(self.runner.calls, [])
+
+    def test_with_scope_dot_even_a_readme_change_is_refused_without_a_baseline(self):
+        """docs/adr/0143 Consequences: with scope `.` and no baseline, even a
+        change to the README is refused, because the gate looks at paths, not
+        languages."""
+        base = self.repo.commit({"README.md": "one\n"})
+        head = self.repo.commit({"README.md": "two\n"})
+        at_root = dict(WORKLOAD=self.repo.dir, WORKLOAD_MUTATION_SCOPE=".")
+        self.assertEqual(self.gate(head, base=base, pol=policy(""), **at_root)[:2], ("NO-GO", NO_BASELINE))
+        self.assertEqual(self.gate(head, base=base, **at_root), ("GO", "in workbench"))
+        self.assertEqual(self.lines(), "README.md=1-1")
+
+    def user_repo_env(self):
+        """An attached repository: WORKLOAD is its root and the contract is
+        a directory of it, named only by WORKLOAD_CONTRACT (the name here is
+        nothing the gate could have in its code)."""
+        return dict(WORKLOAD=self.repo.dir, WORKLOAD_MUTATION_SCOPE=".", WORKLOAD_ATTACHED="1",
+                    WORKLOAD_CONTRACT=os.path.join(self.repo.dir, "the-contract"))
+
+    def test_on_an_attached_repository_the_contract_directory_is_not_in_the_diff(self):
+        """docs/adr/0143 §1: otherwise, with scope `.`, the change that brings
+        the baseline would be refused for not having one."""
+        base = self.repo.commit({"pkg/a.py": SRC})
+        head = self.repo.commit({"the-contract/workload.env": "MUTATION_BASELINE=0.5\n",
+                                 "the-contract/runners/score.py": SRC})
+        got = self.gate(head, base=base, pol=lambda e, o: "the policy was read", **self.user_repo_env())
+        self.assertEqual(got, ("GO", "in workbench, nothing ran"))
+        self.assertEqual(self.runner.calls, [])
+
+    def test_on_an_attached_repository_the_rest_of_a_range_is_still_mutated(self):
+        base = self.repo.commit({"pkg/a.py": SRC, "the-contract/runners/score.py": SRC})
+        head = self.repo.commit({"pkg/a.py": edit(SRC, {2: "x"}),
+                                 "the-contract/runners/score.py": edit(SRC, {1: "y", 5: "z"})})
+        self.assertEqual(self.gate(head, base=base, **self.user_repo_env()), ("GO", "in workbench"))
+        self.assertEqual(self.lines(), "pkg/a.py=2-2")
+
+    def test_the_change_that_brings_the_baseline_is_not_refused_for_not_having_one(self):
+        base = self.repo.commit({"pkg/a.py": SRC, "the-contract/workload.env": "MUTATION_BASELINE=\n"})
+        head = self.repo.commit({"the-contract/workload.env": "MUTATION_BASELINE=0.5\n"})
+        got = self.gate(head, base=base, pol=policy(""), **self.user_repo_env())
+        self.assertEqual(got[0], "GO", got)
 
     def test_judged_lines_are_not_mutated_again(self):
         judged = self.repo.commit({"svc/pkg/a.py": edit(SRC, {2: "x", 3: "y"})})

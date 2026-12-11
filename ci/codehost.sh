@@ -22,7 +22,11 @@
 #       the token is in no argv and no GIT_CONFIG_* value, reaches curl only
 #       on stdin as `-H @-`, and is on no verb's stdout or stderr; with the
 #       token empty or unset, or the repository unset, every verb refuses
-#       in one stderr line naming .env and makes no curl or git call. A
+#       in one stderr line naming .env and makes no curl or git call, ready
+#       alone excepted for the token (docs/adr/0143 §9): with none it says
+#       in one line that tickets and pull requests will need it, makes no
+#       call and exits 0, so that `up` goes on; a repository unset is still
+#       a refusal, and a token that is refused still fails. A
 #       token copied into another variable first is caught here, not by a
 #       grep. The verbs also see a `date` whose clock moves one second
 #       between any two reads: a polling verb (await, ready) must call the
@@ -304,6 +308,15 @@ recorder_flaw() {  # ROOT VERBS: the verbs of ROOT's adapters/github/ to run
       d=$w/$mode/$v
       vcall "$root" "$d" "$v"
       [ -z "$(ls -A "$d/rec")" ] || { printf '%s with %s: made a curl or git call' "$v" "$mode"; return 0; }
+      if [ "$v" = ready ] && [ "$mode" != norepo ]; then
+        [ "$vrc" -eq 0 ] || { printf 'ready with %s: exit %s, want 0: no token is not a reason to stop `up`' "$mode" "$vrc"; return 0; }
+        [ "$(cat "$d/out" "$d/err" | awk 'END{print NR}')" -eq 1 ] || { printf 'ready with %s: not exactly one line' "$mode"; return 0; }
+        said=$(cat "$d/out" "$d/err")
+        for word in token ticket 'pull request'; do
+          printf '%s' "$said" | grep -qi "$word" || { printf 'ready with %s: the line does not say %s' "$mode" "$word"; return 0; }
+        done
+        continue
+      fi
       [ "$vrc" -eq 1 ] || { printf '%s with %s: exit %s, want 1' "$v" "$mode" "$vrc"; return 0; }
       [ "$(awk 'END{print NR}' "$d/err")" -eq 1 ] || { printf '%s with %s: stderr is not exactly one line' "$v" "$mode"; return 0; }
       grep -q '\.env' "$d/err" || { printf '%s with %s: the refusal does not name .env' "$v" "$mode"; return 0; }
@@ -521,6 +534,42 @@ exit 1
 DEFECT
   expect "a $pv.sh that reads its deadline before its first call" "$pv: no curl call" "$(recorder_flaw "$bad" "$pv")"
 done
+
+# ready.sh with no token (docs/adr/0143 §9). Each defect calls the API with the
+# token, as it should, and does something else when there is none.
+ready_head='#!/bin/sh
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+'
+ready_call='. "$here/adapters/github/env.sh"
+tmp=$(mktemp)
+github_api GET "/repos/$GITHUB_REPO" "$tmp" >/dev/null
+exit 0
+'
+fresh
+control_ready='if [ -z "${GITHUB_TOKEN:-}" ]; then
+  printf "ready: github: no GITHUB_TOKEN; tickets and pull requests will need it\n" >&2
+  exit 0
+fi
+'
+printf '%s%s%s' "$ready_head" "$control_ready" "$ready_call" > "$gh/ready.sh"
+control=$(recorder_flaw "$bad" "ready")
+[ -z "$control" ] || nogo "the self-test's good ready.sh is not judged good: $control"
+fresh
+printf '%s%s' "$ready_head" "$ready_call" > "$gh/ready.sh"
+expect "a ready.sh that refuses when there is no token" "ready with empty: exit 1, want 0" "$(recorder_flaw "$bad" "ready")"
+fresh
+printf '%sif [ -z "${GITHUB_TOKEN:-}" ]; then\n  exit 0\nfi\n%s' "$ready_head" "$ready_call" > "$gh/ready.sh"
+expect "a ready.sh that says nothing when there is no token" "ready with empty: not exactly one line" "$(recorder_flaw "$bad" "ready")"
+fresh
+printf '%sif [ -z "${GITHUB_TOKEN:-}" ]; then\n  printf "ready: github: all well\\n" >&2\n  exit 0\nfi\n%s' "$ready_head" "$ready_call" > "$gh/ready.sh"
+expect "a ready.sh whose line does not say what needs the token" "ready with empty: the line does not say" "$(recorder_flaw "$bad" "ready")"
+fresh
+printf '%sif [ -z "${GITHUB_TOKEN:-}" ]; then\n  curl -sS https://api.github.com/ >/dev/null || true\n  printf "ready: github: no token; tickets and pull requests will need it\\n" >&2\n  exit 0\nfi\n%s' "$ready_head" "$ready_call" > "$gh/ready.sh"
+expect "a ready.sh that calls the network when there is no token" "ready with empty: made a curl or git call" "$(recorder_flaw "$bad" "ready")"
+fresh
+printf '%s%sif [ -z "${GITHUB_REPO:-}" ]; then\n  printf "ready: github: no repository; tickets and pull requests will need it, and a token\\n" >&2\n  exit 0\nfi\n%s' "$ready_head" "$control_ready" "$ready_call" > "$gh/ready.sh"
+expect "a ready.sh that goes on when the repository is unset" "ready with norepo: exit 0, want 1" "$(recorder_flaw "$bad" "ready")"
 
 # (5) an adapter that edits git config or a remote.
 fresh

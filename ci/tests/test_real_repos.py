@@ -159,10 +159,21 @@ class MeasureCase(unittest.TestCase):
         done = subprocess.run(["git", "-C", str(self.repo), *args], capture_output=True, text=True, check=True)
         return done.stdout
 
-    def draft(self, where: str = ".lights-out", compose: str | None = COMPOSE, port: int = 8080) -> bytes:
+    def draft(
+        self,
+        where: str = ".lights-out",
+        compose: str | None = COMPOSE,
+        port: int = 8080,
+        baseline: str = "0.5",
+        provenance: str = "",
+    ) -> bytes:
+        """A draft as init leaves it. Its MUTATION_BASELINE is a score unless
+        the test says otherwise (docs/adr/0143 §10: init can now exit 0 with it
+        empty, and the driver tells the two apart by it)."""
         d = self.state / where
         d.mkdir(parents=True, exist_ok=True)
-        (d / "workload.env").write_text(f"WORKLOAD_PORT={port}\n")
+        note = f"# Provenance, measurement: {provenance}\n" if provenance else ""
+        (d / "workload.env").write_text(f"WORKLOAD_PORT={port}\n{note}MUTATION_BASELINE={baseline}\n")
         body = b""
         if compose is not None:
             body = compose.encode() + b"# drafted \xc3\xa9\r\n"
@@ -418,6 +429,86 @@ class MeasureTest(MeasureCase):
                 self.assertTrue(rr.infrastructure(err))
 
 
+NO_BASELINE_REASON = "the suite does not pass"
+NO_BASELINE_LINE = (
+    f"GO: init — python, draft in ~/state, no mutation baseline: {NO_BASELINE_REASON}; "
+    "the mutation gate refuses every change under demo/ until one is measured; "
+    "copy .lights-out/ into your repository and commit it"
+)
+
+
+class NoBaselineTest(MeasureCase):
+    """docs/adr/0143 §10: `init` gets a fourth result, `no-baseline`: exit 0
+    with an empty MUTATION_BASELINE. It is shown with its reason and is not
+    counted as an init that passed, so §1 cannot raise that number. The
+    infrastructure patterns are also applied to it, since an outage can now
+    hide behind an exit 0."""
+
+    def no_baseline(self, err: str = ""):
+        def init():
+            self.draft(baseline="", provenance=f"no baseline: {NO_BASELINE_REASON}")
+            return ans(0, NO_BASELINE_LINE + "\n", err)
+
+        return init
+
+    def tearDown_state(self) -> None:
+        """A fresh state and repository for a sub-test (as MeasureTest has it)."""
+        self.setUp()
+
+    def test_there_are_four_results(self) -> None:
+        self.assertEqual(set(rr.INIT_RESULTS), {"passed", "stopped", "over-budget", "no-baseline"})
+        self.assertEqual(len(rr.INIT_RESULTS), len(set(rr.INIT_RESULTS)))
+
+    def test_exit_0_with_an_empty_baseline_is_no_baseline_with_its_reason_and_goes_on(self) -> None:
+        row, host = self.measure(init=self.no_baseline())
+        self.assertEqual(row["init"]["result"], "no-baseline")
+        self.assertIn(NO_BASELINE_REASON, row["init"]["line"])
+        self.assertEqual((row["outcome"], row["stage"]), ("rolled-back", None))
+        self.assertIn(("up",), host.events)
+        self.assertEqual(rr.row_flaw(row, ENTRIES[0]), "")
+        self.assertTrue((self.repo / ".lights-out/compose.yaml").is_file(), "the draft is committed as it is")
+
+    def test_exit_0_with_a_score_is_still_passed(self) -> None:
+        row, _ = self.measure()
+        self.assertEqual(row["init"], {"result": "passed", "line": ""})
+
+    def test_it_is_not_an_init_that_passed(self) -> None:
+        row, _ = self.measure(init=self.no_baseline())
+        self.assertFalse(rr.passed_all(row))
+        row, _ = self.measure()
+        self.assertTrue(rr.passed_all(row))
+
+    def test_a_stage_after_it_can_still_stop_and_the_row_keeps_both(self) -> None:
+        row, host = self.measure(init=self.no_baseline(), up=ans(1, err="ready: backend did not answer\n"), smoke=None, release=None)
+        self.assertEqual(row["init"]["result"], "no-baseline")
+        self.assertEqual((row["outcome"], row["stage"]), ("stopped", "up"))
+        self.assertEqual(rr.row_flaw(row, ENTRIES[0]), "")
+
+    def test_the_infrastructure_patterns_apply_to_it(self) -> None:
+        for name, err in INFRA.items():
+            with self.subTest(name):
+                self.tearDown_state()
+                with self.assertRaises(rr.Unmeasured):
+                    self.measure(init=self.no_baseline(err=err + "\n"), up=None, smoke=None, release=None)
+
+    def test_an_init_that_passed_is_still_not_judged_by_its_stderr(self) -> None:
+        """What an exit 0 with a baseline says on stderr is not an outage (as for every stage)."""
+        for name, err in INFRA.items():
+            with self.subTest(name):
+                self.tearDown_state()
+
+                def init(err=err):
+                    self.draft()
+                    return ans(0, "", err + "\n")
+
+                row, _ = self.measure(init=init)
+                self.assertEqual(row["init"]["result"], "passed")
+
+    def test_no_baseline_with_nothing_on_stderr_is_data(self) -> None:
+        row, _ = self.measure(init=self.no_baseline(err="init: stack python: package demo/\n"))
+        self.assertEqual(row["init"]["result"], "no-baseline")
+
+
 # --- the Dockerfile edit --------------------------------------------------
 
 
@@ -624,6 +715,9 @@ class BoardTest(BoardCase):
             "stopped": stopped(CONTROL_ENTRY, "smoke", port=8000),
             "init failed, rolled back": good(CONTROL_ENTRY, port=8000, init={"result": "stopped", "line": "NO-GO: init — x"}),
             "over budget": good(CONTROL_ENTRY, outcome="over-budget", stage="up", line="out of time", port=8000),
+            "init without a baseline, rolled back": good(
+                CONTROL_ENTRY, port=8000, init={"result": "no-baseline", "line": "no mutation baseline: x"}
+            ),
         }.items():
             with self.subTest(name):
                 self.put([good(e) for e in ENTRIES], control=control)
@@ -703,6 +797,52 @@ class BoardTest(BoardCase):
         self.put(rows)
         rc, _ = self.board()
         self.assertEqual(rc, 1)
+        self.no_files()
+
+
+def no_baseline_row(entry: dict, **over) -> dict:
+    return good(entry, init={"result": "no-baseline", "line": f"no mutation baseline: {NO_BASELINE_REASON}"}, **over)
+
+
+class NoBaselineBoardTest(BoardCase):
+    """docs/adr/0143 §10: shown with its reason, not counted as an init that passed."""
+
+    def test_a_board_with_one_is_written_and_shows_the_reason(self) -> None:
+        self.put([no_baseline_row(ENTRIES[0])] + [good(e) for e in ENTRIES[1:]])
+        rc, line = self.board()
+        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back"))
+        page = (self.out / "real-repos.md").read_text()
+        self.assertIn(NO_BASELINE_REASON, page)
+        board = json.loads((self.out / "real-repos.json").read_text())
+        self.assertEqual(board["rows"][0]["init"]["result"], "no-baseline")
+        self.assertEqual((self.out / "real-repos.md").read_text(), rr.render(board))
+
+    def test_it_is_not_counted_among_the_inits_that_passed(self) -> None:
+        self.put([no_baseline_row(e) for e in ENTRIES[:3]] + [good(e) for e in ENTRIES[3:]])
+        self.assertEqual(self.board()[0], 0)
+        page = (self.out / "real-repos.md").read_text()
+        self.assertIn("8 of 8 reached the automatic rollback of a bad canary; 5 of them after an init that passed.", page)
+
+    def test_a_control_with_no_baseline_is_not_a_control_that_passed(self) -> None:
+        self.put([good(e) for e in ENTRIES], control=no_baseline_row(CONTROL_ENTRY, port=8000))
+        rc, line = self.board()
+        self.assertEqual(rc, 1)
+        self.assertTrue(line.startswith("NO-GO: real-repos — "))
+        self.assertIn("control", line)
+        self.assertNotIn("refused", line, "the row is a valid row, only not a pass")
+        self.no_files()
+
+    def test_a_row_with_it_and_a_stop_is_a_row(self) -> None:
+        self.put([no_baseline_row(ENTRIES[0], outcome="stopped", stage="up", line="NO-GO: up — it stopped here")]
+                 + [good(e) for e in ENTRIES[1:]])
+        rc, line = self.board()
+        self.assertEqual(rc, 0, line)
+
+    def test_a_result_that_is_none_of_the_four_is_still_refused(self) -> None:
+        self.put([good(ENTRIES[0], init={"result": "no baseline", "line": ""})] + [good(e) for e in ENTRIES[1:]])
+        rc, line = self.board()
+        self.assertEqual(rc, 1)
+        self.assertIn("init is malformed", line)
         self.no_files()
 
 
