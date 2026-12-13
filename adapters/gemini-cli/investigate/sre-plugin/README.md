@@ -17,8 +17,9 @@ is a setup lights-out does instead with its own viewer identity, and
 `postmortem-generator` would be a second author of the post mortem that
 ops-triage files.
 
-`SHA256SUMS` is checked when the image is built. To move the pin, copy
-the two files and `LICENSE` again at the new commit, update `PIN` and
-`SHA256SUMS`, read the diff of each `SKILL.md` as a prompt change, and
+The sums in `PIN` (docs/adr/0144 §3's format) are checked when the image
+is built. To move the pin, copy
+the two files and `LICENSE` again at the new commit, update `PIN`'s
+header and sums, read the diff of each `SKILL.md` as a prompt change, and
 run `./go harness-conformance CONFORMANCE_HARNESS=gemini-cli`
 (docs/adr/0141 §10).

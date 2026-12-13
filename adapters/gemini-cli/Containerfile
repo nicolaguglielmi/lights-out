@@ -54,7 +54,7 @@ ENTRYPOINT ["/usr/local/bin/crew-entrypoint"]
 # The read-only investigation on Google Cloud (docs/adr/0141 §2, §5): the
 # same CLI and hooks, plus the Google Cloud CLI copied from Google's own
 # image, pinned by its index digest (595.0.0-slim, looked up 2026-12-13),
-# the two sre-plugin skills checked against SHA256SUMS, and the recording
+# the two sre-plugin skills checked against their PIN, and the recording
 # shim as the only `gcloud` on PATH; the real binary stays off PATH under
 # /opt/google-cloud-sdk, a path the guard denies. Built only by
 # `./go investigate` and the conformance suite (compose service
@@ -67,7 +67,7 @@ COPY investigate/sre-plugin/ /opt/sre-plugin/
 COPY investigate/gcloud /usr/local/bin/gcloud
 COPY investigate-entrypoint.sh /usr/local/bin/crew-investigate
 RUN set -eu; \
-    cd /opt/sre-plugin && sha256sum -c SHA256SUMS; \
+    cd /opt/sre-plugin && sed '1,/^$/d' PIN | sha256sum -c --strict; \
     chmod 0755 /usr/local/bin/gcloud /usr/local/bin/crew-investigate; \
     CLOUDSDK_CONFIG=/tmp/gcloud-build /opt/google-cloud-sdk/bin/gcloud --version; \
     rm -rf /tmp/gcloud-build

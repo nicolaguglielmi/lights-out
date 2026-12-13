@@ -1,8 +1,13 @@
-# The upstream this directory copies, unmodified (docs/adr/0141 §2, §10).
-# SHA256SUMS beside this file is checked by `sha256sum -c` when the
-# investigate image is built; a bump is its own commit (ADR 0141 §10).
-REPO=https://github.com/GoogleCloudPlatform/sre-plugin
-COMMIT=1af0c19efd6854e3d818633b1d42830c4a6455bf
-TAG=0.1.25
-DATE=2026-12-04
-LICENSE=Apache-2.0
+# The upstream this directory copies, unmodified (docs/adr/0141 §2, §10),
+# in the shared pin format (docs/adr/0144 §3): the header, one blank line,
+# then the sha256 of each file relative to this directory, checked when the
+# investigate image is built. A bump is its own commit (ADR 0141 §10).
+repo=https://github.com/GoogleCloudPlatform/sre-plugin
+tag=0.1.25
+commit=1af0c19efd6854e3d818633b1d42830c4a6455bf
+date=2026-12-04
+license=Apache-2.0
+
+c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
+11ac5c2eceaa20fa0c6150d1dafa4de2de1b855f714738c99a0b6a6d7e71fab3  skills/investigation-entrypoint/SKILL.md
+43d6268ce40aa36b1cfc27b4f0a3e8bc698794d6bf2d2d4b4347cee1496541e5  skills/cloud-logging/SKILL.md

@@ -91,7 +91,7 @@ if [ "${CONFORMANCE:-}" = 1 ] && [ -n "${CONFORMANCE_GCLOUD:-}" ]; then
   set -- -v "$CONFORMANCE_GCLOUD:/opt/google-cloud-sdk/bin/gcloud:ro"
 fi
 
-source="sre-plugin@$(grep '^COMMIT=' "$here/investigate/sre-plugin/PIN" | cut -d= -f2 | cut -c1-12)"
+source="sre-plugin@$(grep '^commit=' "$here/investigate/sre-plugin/PIN" | cut -d= -f2 | cut -c1-12)"
 mkdir -p "$OUT" "$COMMANDS_DIR"
 rm -f "$OUT/stop"
 input_sha256=$(sha256sum "$INCIDENT_FILE" | cut -d' ' -f1)
