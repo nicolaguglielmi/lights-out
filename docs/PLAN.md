@@ -126,6 +126,8 @@ Regola: **un adapter non può introdurre concetti nuovi nel nucleo.** Se Cloud D
 
 *Emendamento 2026-11-13 (ADR 0058):* un adapter può stare fuori dal repository. `ADAPTERS_PATH` nomina una directory assoluta, una porta si imposta a `outside/<nome>`, e l'adapter gira solo se la suite di conformità della sua porta ha dato GO sui suoi byte esatti (sha256 dell'albero, registrato in `.crew/adapters/register`, locale a ogni checkout); senza prova ogni obiettivo di `./go` si ferma in una riga. Porte cablate: `CodeHost`, `Delivery`, `StateStore`, `EventBus`. `AgentHarness` fuori è rifiutato; le porte senza suite (`Tracker`, `Orchestrator`, `Metrics`, `Flags`, `Registry`) pure. La tabella resta il catalogo dei nostri.
 
+*Emendamento 2026-12-13 (M101, [ADR 0141](adr/0141-sre-plugin-investigation-source.md)):* `AgentHarness` guadagna un verbo opzionale, `investigate.sh` accanto a `run.sh`, come il Tracker ha guadagnato `put`: nessuna porta, nessun adapter, nessun ruolo nuovo. Solo `gemini-cli` lo ha; `./go investigate` rifiuta in una riga gli harness che non lo hanno, `replay` compreso, quindi a L0 non cambia nulla.
+
 ---
 
 ## 5. Decisioni già prese
