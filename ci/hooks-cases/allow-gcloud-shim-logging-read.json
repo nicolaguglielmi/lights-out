@@ -1,0 +1,1 @@
+{"tool_name":"run_shell_command","tool_input":{"command":"gcloud logging read 'resource.type=\"cloud_run_revision\" AND severity>=ERROR' --limit=20 --freshness=1h --format=json"}}

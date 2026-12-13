@@ -2013,7 +2013,7 @@ harness-conformance: WORKLOAD_CONTRACT := workloads/minimal/.lights-out
 harness-conformance: COMPOSE_FILE := compose.yaml:workloads/minimal/.lights-out/compose.yaml
 harness-conformance: HARNESS_BASE_IMAGE := $(WORKBENCH_IMAGE)
 endif
-harness-conformance: ## Every CLI harness against a scripted model, eleven cases, no key: [CONFORMANCE_HARNESS=<name>] [AGENT_HARNESS=outside/<name>] (docs/adr/0041 §8, 0130)
+harness-conformance: ## Every CLI harness against a scripted model, eleven cases (eight more with an investigate entry), no key: [CONFORMANCE_HARNESS=<name>] [AGENT_HARNESS=outside/<name>] (docs/adr/0041 §8, 0130)
 ifeq ($(filter outside/%,$(AGENT_HARNESS)),)
 	@sh gates/harness-conformance/proof.sh
 	@CONFORMANCE=1 \

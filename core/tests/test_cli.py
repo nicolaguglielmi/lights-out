@@ -31,9 +31,9 @@ SPEC = {
     "ticket": ["intake", "request", "answer", "intake-confirm", "assign", "resume", "network", "audit", "epics",
                "spec-split"],
     "release": ["up", "down", "smoke", "deploy", "promote", "evidence", "provenance", "production-readiness"],
-    "ops": ["watch", "alert-webhook", "triage", "auto-incident", "incident", "postmortem", "dora", "spend", "top",
-            "charts-conformance", "metrics-conformance", "orchestrator-conformance", "m24-check", "demo-loop",
-            "reviewer-eval", "portfolio"],
+    "ops": ["watch", "alert-webhook", "triage", "auto-incident", "incident", "postmortem", "investigate", "dora",
+            "spend", "top", "charts-conformance", "metrics-conformance", "orchestrator-conformance", "m24-check",
+            "demo-loop", "reviewer-eval", "portfolio"],
     "config": ["start", "next", "cloud-setup", "scoreboard", "agents", "tracker-conformance", "console-build",
                "jury", "live-preflight", "thresholds"],
 }
@@ -125,7 +125,7 @@ class GrammarTests(unittest.TestCase):
         self.assertEqual(
             clone_only,
             {"corpus", "agents", "tracker-conformance", "charts-conformance", "metrics-conformance",
-             "orchestrator-conformance", "console-build"},
+             "orchestrator-conformance", "console-build", "investigate"},
         )
 
 
@@ -187,6 +187,15 @@ class FlagTranslationTests(unittest.TestCase):
             cli.parse(["ops", "orchestrator-conformance", "--orchestrator", "inproc"]).tail,
             ["ORCHESTRATOR=inproc"],
         )
+
+    def test_investigate_takes_the_incident_and_the_token_file(self):
+        # ADR 0141 §7 and "Done when": ./go investigate INCIDENT=<file> and
+        # INVESTIGATE_TOKEN_FILE=<file>; the profile is a key, as for triage.
+        plan = cli.parse(["ops", "investigate", "--incident", "i.json", "--investigate-token-file", ".crew/tok",
+                          "--profile", "l2"])
+        self.assertEqual(plan.command.flat, "investigate")
+        self.assertEqual(plan.tail, ["INCIDENT=i.json", "INVESTIGATE_TOKEN_FILE=.crew/tok", "PROFILE=l2"])
+        self.assertEqual(cli.parse(["investigate", "INCIDENT=i.json"]).tail, ["INCIDENT=i.json"])
 
     def test_engine_is_kept_for_the_gate_tier(self):
         for flat in ("gates", "adr-check", "migration-safety"):

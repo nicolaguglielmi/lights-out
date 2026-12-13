@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # gates-harness-conformance: every CLI harness's entry requirement (docs/adr/
-# 0041 §8), against a scripted model, no key: eleven cases per harness, the
+# 0041 §8), against a scripted model, no key: eleven cases per harness, and the eight
+# of docs/adr/0141 §9 (11a to 11h) for one with an investigate entry, the
 # first disagreement a NO-GO naming the harness and the case. The suite is
 # core/gates/harness.py (docs/adr/0084, amendment A1): its docstring is the
 # spec, the cases and the provider pairing are tables there, the harnesses

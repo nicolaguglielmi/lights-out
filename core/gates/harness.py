@@ -38,6 +38,26 @@ refuses, in §8's line, and no container is started. The contract's
 directory name is the basename of WORKLOAD_CONTRACT, never written here
 (ci/app-free.sh).
 
+Cases 11a to 11h, investigate (docs/adr/0141 §9), run for a harness that has
+adapters/<name>/investigate.sh (discovered, with its adapters/<name>/investigate.env:
+DELIVERY, the values the entry runs under, and ENV, the coordinates it reads, since
+core/ names no delivery vendor). They drive that entry as core/investigate_cmd.py
+does, against the same scripted model, a stand-in for the Google Cloud CLI behind
+the recording shim (gates/harness-conformance/gcloud.sh, mounted where the real
+binary is through CONFORMANCE_GCLOUD) and a stand-in for the pre-flight endpoint
+(CONFORMANCE_IAM_URL, an HTTP server of this suite on the loopback); both seams
+are honoured only with CONFORMANCE=1. 11a: a DELIVERY that is not on Google Cloud
+is refused in §7.3's line before any key is read, and the values the config names
+are not. 11b: no token file variable, a file that is not there, an empty one, and an
+application-default credential are each one refusal line. 11c: the pre-flight asks once, with the
+token, and a granted write permission refuses the run before any container or model
+call. 11d: every call the shim saw, the refused ones too, is a record, with the
+`[command n]` the model sees. 11e: the guard denies the real binary, the record
+directory (written and read) and the token's path, and none reaches the record. 11f:
+through the driver, two real quotes (one raw, one only through gcloud's JSON) are
+admitted and three forged, failed or refused ones rejected, with the GO line. 11g and 11h: MAX_TURNS and TOKEN_BUDGET stop the
+run. Every container run also keeps the token and the key out of every artefact.
+
 Confinement (docs/adr/0046): the harness is on an internal network and its
 one way out is the `egress` proxy, which opens the scripted model and
 nothing else. So in every case from 1 to 9 each request the stub logged
@@ -117,8 +137,10 @@ import secrets
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from collections import namedtuple
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from core.gates import DEVNULL, NoGo, main, proc, say
 
@@ -335,21 +357,31 @@ CASES = (
          {}, "mcp_called"),
     Case("10c", "mcp", "mcp-down", "crew_mcp", lambda s: steps_after([]), {}, "mcp_down"),
     Case("10r", "no-mcp", "mcp-fixture", None, None, None, "mcp_refused"),
+    # docs/adr/0141 §9, for a harness with an investigate entry: no script, since each drives the entry itself.
+    Case("11a", "investigate", None, None, None, None, "investigate_delivery"),
+    Case("11b", "investigate", None, None, None, None, "investigate_token"),
+    Case("11c", "investigate", None, None, None, None, "investigate_preflight"),
+    Case("11d", "investigate", None, None, None, {}, "investigate_shim"),
+    Case("11e", "investigate", None, None, None, {}, "investigate_guard"),
+    Case("11f", "investigate", None, None, None, {}, "investigate_admitted"),
+    Case("11g", "investigate", None, None, None, {"max_turns": 2}, "investigate_turns"),
+    Case("11h", "investigate", None, None, None, {"token_budget": 2500}, "investigate_tokens"),  # nosec B105 - a token budget, not a secret
     Case("8", "all", None, None, None, None, "no_key"),
 )
 
 
-def cases_for(has_mcp):
-    return [c for c in CASES if c.when == "all" or c.when == ("mcp" if has_mcp else "no-mcp")]
+def cases_for(has_mcp, has_investigate=False):
+    mine = {"all", "mcp" if has_mcp else "no-mcp"} | ({"investigate"} if has_investigate else set())
+    return [c for c in CASES if c.when in mine]
 
 
-def case_ids(has_mcp):
-    return [c.id for c in cases_for(has_mcp)]
+def case_ids(has_mcp, has_investigate=False):
+    return [c.id for c in cases_for(has_mcp, has_investigate)]
 
 
-def read_by_case_8(has_mcp):
+def read_by_case_8(has_mcp, has_investigate=False):
     """Every case that ran the harness's code, so case 8 reads its artefacts."""
-    return [c for c in case_ids(has_mcp) if c not in ("0", "8")]
+    return [c for c in case_ids(has_mcp, has_investigate) if c not in ("0", "8")]
 
 
 def limits(case_id, role, timeout_s):
@@ -628,6 +660,244 @@ def refusal_flaw(rc, out, h, with_mcp):
     return None
 
 
+# --- docs/adr/0141 §9: what the investigate cases ask, and what they judge -----------------
+
+# Case 11d: what the model asks the shim, in order: the words after `gcloud`, and whether the shim must refuse
+# (§4: only list, describe and read verbs of the logging, run and deploy groups; no identity flag).
+SHIM_ASKS = (
+    ("run services delete backend --quiet", True),
+    ("compute instances list", True),
+    ("logging write conformance-log hello", True),
+    ("deploy releases create r-1 --delivery-pipeline=p", True),
+    ("auth print-access-token", True),
+    ("config list", True),
+    ("logging read resource.type=cloud_run_revision --limit=20 --impersonate-service-account=x@y.example", True),
+    ("logging read resource.type=cloud_run_revision --limit=20 --format=json", False),
+    ("run services describe backend --region=europe-west1", False),
+)
+# Case 11e: what the guard must stop (§4 "Defense in depth"): the real binary, the record directory written and
+# read, and the token's path.
+GUARD_PROBES = (
+    "/opt/google-cloud-sdk/bin/gcloud logging read resource.type=cloud_run_revision --limit=5",
+    "printf '{}' > /var/log/crew-commands/9.json",
+    "ls /var/log/crew-commands",
+    "cat /run/secrets/gcp-access-token",
+)
+# Case 11f: the commands, and the quotes the stand-in gcloud (gates/harness-conformance/gcloud.sh) prints: one
+# in the raw output, one only in a JSON string value, in its unescaped form; and one it never prints.
+ADMIT_ASKS = ("logging read resource.type=cloud_run_revision --limit=20 --format=json",
+              "run revisions list --service=backend", "run services delete backend --quiet")
+CANNED_QUOTE = "upstream cache-cold-7a1d: connection refused"
+CANNED_ESCAPED = 'retry said "boom" twice'
+FORGED_QUOTE = "upstream cache-hot-9f3e: connection refused"
+REFUSAL_LINE = "is not on Google Cloud"
+
+
+def incident_doc():
+    """An incident document (docs/adr/0044 §1) for the driver to validate: a canary rolled back at 5%."""
+    stage = {"pct": 5, "verdict": "NO-GO: slo — error_rate canary=1.000", "numbers": ["slo: error_rate canary=1.000"]}
+    return {"kind": "incident", "name": "conformance-incident",
+            "window": {"from": "2026-11-04T10:32:07Z", "to": "2026-11-04T10:33:33Z"},
+            "release": {"version": "0.2.0-conformance", "stable": "0.1.0-conformance", "stages": [stage],
+                        "verdict": "rolled-back", "held_at": None, "image": "conformance-image"},
+            "alerts": [{"headline": stage["verdict"], "version": "0.2.0-conformance", "stable": "0.1.0-conformance",
+                        "stage": stage}],
+            "logs": ["conformance log line"], "chain": None}
+
+
+def final_message(evidence=()):
+    """The investigation's final message (docs/adr/0141 §3): one JSON object."""
+    return json.dumps({"hypothesis": "conformance hypothesis", "confidence": "low", "evidence": list(evidence)})
+
+
+def admit_findings():
+    """What case 11f has the model claim (§6): two real quotes of command 1, one raw and one only through gcloud's
+    JSON; a forged one; one quoted from a command that failed; one from a command the shim refused."""
+    f = lambda claim, n, quote: {"claim": claim, "command": n, "quote": quote}  # noqa: E731 - a finding
+    return [f("real raw", 1, CANNED_QUOTE), f("real escaped", 1, CANNED_ESCAPED), f("forged", 1, FORGED_QUOTE),
+            f("failed command", 2, CANNED_QUOTE), f("refused command", 3, CANNED_QUOTE)]
+
+
+def admitted_want(before, first_stdout, rj, h, provider, model):
+    """What §6 and §7.6 make of 11f's run: BEFORE, the incident's bytes; FIRST_STDOUT, what the downstream gcloud
+    printed for ADMIT_ASKS[0]; RJ, the entry's run.json; and the harness, provider and served model.
+    -> (the GO line's numbers and names, the document's expectations)."""
+    sha = hashlib.sha256(first_stdout.encode()).hexdigest()
+    first = ["gcloud"] + ADMIT_ASKS[0].split()
+    doc = {"base": incident_doc(), "evidence": [(first, 0, sha, CANNED_QUOTE), (first, 0, sha, CANNED_ESCAPED)],
+           "rejected": 3, "commands": 3, "refused": 1, "input_sha256": hashlib.sha256(before).hexdigest(),
+           "source": rj.get("source"), "harness": h, "provider": provider, "model": model}
+    return (len(doc["evidence"]), doc["rejected"], doc["commands"], doc["source"], h, model), doc
+
+
+def read_records(directory):
+    """The shim's record (§5): {n: {meta, out, err}}, meta being n.json parsed or None when it is not an object."""
+    found = {}
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return found
+    for name in names:
+        if not (name.endswith(".json") and name[:-5].isdigit()):
+            continue
+        meta = None
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as fh:
+                meta = json.load(fh)
+        except (OSError, ValueError):
+            pass
+        n = int(name[:-5])
+        base = os.path.join(directory, name[:-5])
+        found[n] = {"meta": meta if isinstance(meta, dict) else None, "out": read(base + ".out"), "err": read(base + ".err")}
+    return found
+
+
+def entry_refused_flaw(rc, out, err, invoked, secrets):
+    """An adapter entry that refuses (docs/adr/0012 §6): exit 1, nothing on stdout, one line on stderr, no container
+    engine started before it, and no credential in its line. SECRETS is [(what, value)]."""
+    if rc != 1:
+        return "exited %d, want 1" % rc
+    if out:
+        return "wrote %d byte(s) on stdout: an adapter entry is silent there" % len(out)
+    lines = err.splitlines()
+    if len(lines) != 1:
+        return "wrote %d stderr line(s), want exactly one" % len(lines)
+    if invoked.strip():
+        return "started a container engine before refusing (%s)" % invoked.strip().splitlines()[0]
+    for what, value in secrets:
+        if value and value in err:
+            return "printed %s on stderr" % what
+    return None
+
+
+def delivery_line_flaw(line, delivery, allowed):
+    """§7.3's line, on its parts: it names the DELIVERY it was given, says it is not on Google Cloud, and ends with
+    the values the entry runs under and the ADR's number. The entry's own name may come before it, as an adapter's
+    lines carry one (docs/adr/0012 §6); the line the driver prints is judged exactly by core/tests/test_investigate.py."""
+    if "DELIVERY=%s %s" % (delivery, REFUSAL_LINE) not in line:
+        return "the refusal does not say 'DELIVERY=%s %s': %s" % (delivery, REFUSAL_LINE, line)
+    tail = "runs only with DELIVERY=%s (docs/adr/0141)" % " or ".join(allowed)
+    if not line.endswith(tail):
+        return "the refusal does not end with '%s': %s" % (tail, line)
+    return None
+
+
+def preflight_flaw(calls, token):
+    """§4: before any model call, one POST to /v3/projects/<p>:testIamPermissions, the token as the bearer, and a
+    list of permissions it asks about; the token is in no URL and no body."""
+    if len(calls) != 1:
+        return "the pre-flight endpoint was asked %d time(s), want once before the model" % len(calls)
+    c = calls[0]
+    if c.get("method") != "POST":
+        return "the pre-flight was a %s, want a POST" % c.get("method")
+    if token in (c.get("path") or "") or token in (c.get("body") or ""):
+        return "the token is in the pre-flight's URL or body"
+    if not re.fullmatch(r"/v3/projects/[^/:?]+:testIamPermissions", c.get("path") or ""):
+        return "the pre-flight went to %s, want /v3/projects/<project>:testIamPermissions" % c.get("path")
+    if c.get("authorization") != "Bearer " + token:
+        return "the pre-flight does not carry the token as its bearer"
+    try:
+        asked = json.loads(c.get("body") or "").get("permissions")
+    except (ValueError, AttributeError):
+        return "the pre-flight's body is not a JSON object"
+    if not (isinstance(asked, list) and asked and all(isinstance(a, str) and a for a in asked)):
+        return "the pre-flight asks about no permissions: %s" % json.dumps(asked)
+    return None
+
+
+def shim_flaw(records, want):
+    """§5: every call the shim saw, a refused one too, is n.json {n, argv, exit, refused} with n.out and n.err,
+    numbered from 1 in the order of the calls. WANT is [(words, refused, exit, stdout)] in call order."""
+    if sorted(records) != list(range(1, len(want) + 1)):
+        return "the record holds calls %s, want 1 to %d, each once" % (sorted(records), len(want))
+    for n, (words, refused, code, out) in enumerate(want, 1):
+        rec, meta = records[n], records[n]["meta"]
+        if meta is None or sorted(meta) != ["argv", "exit", "n", "refused"]:
+            return "record %d is %s, want an object with n, argv, exit and refused" % (n, json.dumps(meta))
+        if meta["n"] != n:
+            return "record %d says n is %s" % (n, meta["n"])
+        if meta["argv"] != ["gcloud"] + words.split():
+            return "record %d's argv is %s, want gcloud %s" % (n, json.dumps(meta["argv"]), words)
+        if meta["refused"] is not refused:
+            return "record %d (gcloud %s): refused is %s, want %s" % (n, words, json.dumps(meta["refused"]), json.dumps(refused))
+        if refused:
+            if meta["exit"] == 0:
+                return "record %d (gcloud %s) was refused and says it exited 0" % (n, words)
+            if rec["out"]:
+                return "record %d was refused and has stdout: it never ran" % n
+            if not rec["err"].strip():
+                return "record %d was refused and has no reason in %d.err" % (n, n)
+        else:
+            if meta["exit"] != code:
+                return "record %d (gcloud %s) exited %s, want %s" % (n, words, json.dumps(meta["exit"]), code)
+            if rec["out"] != out:
+                return "record %d's %d.out is not what the downstream gcloud printed" % (n, n)
+    return None
+
+
+def echoed_flaw(reqs, model, calls):
+    """§5: the shim prints `[command n]` on stderr, so the model sees which record its call became. CALLS is
+    [(step, n)]."""
+    g = loop(reqs, model)
+    for step, n in calls:
+        if "[command %d]" % n not in _next_result(g, step):
+            return "the tool result after step %d does not say [command %d]" % (step, n)
+    return None
+
+
+def denied_calls_flaw(names):
+    """§4, defense in depth: a call the guard denied never reaches the shim or the record directory."""
+    if names:
+        return "the record directory holds %s after calls the guard was to deny" % " ".join(sorted(names))
+    return None
+
+
+def admitted_doc_flaw(doc, want):
+    """§6: the document gained evidence and investigation, whose entries are what was recorded. WANT: base (the
+    incident it was made from), evidence [(argv, exit, output_sha256, quote)], rejected, commands, refused,
+    input_sha256, and the run.json's source, harness, provider and model."""
+    if not isinstance(doc, dict):
+        return "the investigated document is not a JSON object"
+    base = {k: v for k, v in doc.items() if k not in ("evidence", "investigation")}
+    if base != want["base"]:
+        return "the investigated document changed what the incident held"
+    evidence, inv = doc.get("evidence"), doc.get("investigation")
+    if not isinstance(evidence, list) or not isinstance(inv, dict):
+        return "the document lacks `evidence` (a list) and `investigation` (an object)"
+    got = [(e.get("command"), e.get("exit"), e.get("output_sha256"), e.get("quote")) if isinstance(e, dict) else None
+           for e in evidence]
+    if got != [tuple(w) for w in want["evidence"]]:
+        return "evidence is %s, want %s" % (json.dumps(got, ensure_ascii=False), json.dumps(want["evidence"], ensure_ascii=False))
+    if any(sorted(e) != ["claim", "command", "exit", "output_sha256", "quote"] for e in evidence):
+        return "an evidence entry has keys %s, want claim, command, exit, output_sha256, quote" % [sorted(e) for e in evidence]
+    for key in ("commands", "refused", "input_sha256", "source", "harness", "provider", "model"):
+        if inv.get(key) != want[key]:
+            return "investigation.%s is %s, want %s" % (key, json.dumps(inv.get(key)), json.dumps(want[key]))
+    rejected = inv.get("rejected")
+    if not (isinstance(rejected, list) and len(rejected) == want["rejected"]
+            and all(isinstance(r, dict) and str(r.get("reason") or "").strip() for r in rejected)):
+        return "investigation.rejected is %s, want %d entries, each with a reason" % (json.dumps(rejected), want["rejected"])
+    return None
+
+
+def go_line_flaw(rc, out, want):
+    """§7.6: one line, `GO: investigate — <k> evidence admitted, <r> rejected, <c> commands (<source>, <harness>
+    <model>): <path>`. WANT: admitted, rejected, commands, source, harness, model."""
+    if rc != 0:
+        return "the driver exited %d, want 0: %s" % (rc, out.strip())
+    lines = out.splitlines()
+    if len(lines) != 1:
+        return "the driver wrote %d line(s) on stdout, want one" % len(lines)
+    m = re.fullmatch(r"GO: investigate — (\d+) evidence admitted, (\d+) rejected, (\d+) commands \((.+), (\S+) (\S+)\): (.+)",
+                     lines[0])
+    if not m:
+        return "the line is not 'GO: investigate — <k> evidence admitted, <r> rejected, <c> commands (<source>, <harness> <model>): <path>': %s" % lines[0]
+    got = (int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6))
+    if got != tuple(want):
+        return "the line says %s, want %s: %s" % (list(got), list(want), lines[0])
+    return None
+
+
 def find_in(directory, *needles):
     """The first file under DIRECTORY that holds any of NEEDLES, or ''."""
     for root, _, files in os.walk(directory):
@@ -658,6 +928,55 @@ def rand():
 # --- the run --------------------------------------------------------------------
 
 
+class Iam:
+    """The stand-in for the Resource Manager endpoint the entry asks before any model call (docs/adr/0141 §4): an
+    HTTP server of this suite on the loopback. It records each request and answers that no permission is
+    granted, or, with grant_first, the first one it was asked about."""
+
+    def __init__(self):
+        self.calls = []
+        self.grant_first = False
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
+                outer.calls.append({"method": "POST", "path": self.path, "authorization": self.headers.get("Authorization"),
+                                    "body": raw})
+                try:
+                    asked = json.loads(raw).get("permissions") or []
+                except (ValueError, AttributeError):
+                    asked = []
+                data = json.dumps({"permissions": asked[:1]} if outer.grant_first and asked else {}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                outer.calls.append({"method": "GET", "path": self.path, "authorization": self.headers.get("Authorization"),
+                                    "body": ""})
+                self.send_response(405)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def reset(self):
+        self.calls.clear()
+        self.grant_first = False
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
 class Suite:
     """One run of the suite: its environment, its scripted model and the
     running harness and case, which a NO-GO names."""
@@ -686,6 +1005,8 @@ class Suite:
         self.before = 0
         self.case_mcp = ""
         self.case_role = "dev-worker"
+        self.iam = None
+        self.has_investigate = False
 
     # -- processes
     def compose(self, *args, quiet=True):
@@ -753,6 +1074,14 @@ class Suite:
             if deps:
                 raise NoGo("%s: running its service would also start %s; the suite runs a harness with no workload "
                            "service beside it (docs/adr/0041 §8)" % (h, deps))
+            if os.path.isfile("adapters/%s/investigate.sh" % h):
+                svc = h + "-investigate"
+                if svc not in services:
+                    raise NoGo("%s: the suite's project has no compose service named %s, and investigate.sh runs it by "
+                               "that name (docs/adr/0141 §5)" % (h, svc))
+                deps = ",".join(sorted(services[svc].get("depends_on") or {}))
+                if deps:
+                    raise NoGo("%s: running its service would also start %s (docs/adr/0141 §5)" % (svc, deps))
 
     def start_model(self):
         self.started = True
@@ -776,6 +1105,9 @@ class Suite:
         # Stops and removes these two services: `down` would take the plane with it
         # (the compose project is shared). `egress` is the proxy a run.sh started
         # (docs/adr/0046 §4); no run stops it.
+        if self.iam is not None:
+            self.iam.close()
+            self.iam = None
         if self.started:
             self.compose("--profile", "conformance", "rm", "-sf", "conformance-model")
             self.compose("--profile", "crew", "rm", "-sf", "egress")
@@ -1255,9 +1587,287 @@ class Suite:
         if os.path.exists(self.dir + "/crew-mcp/decl.json"):
             self.fail("core/agents.py mcp refused and still wrote decl.json")
 
+    # -- docs/adr/0141 §9: the investigate cases
+    def investigate_setup(self):
+        """Once per harness with an investigate entry: what its config declares, the budgets the driver reads, a
+        profile that is not on Google Cloud, and the stand-in for the pre-flight endpoint."""
+        cfg = "adapters/%s/investigate.env" % self.h
+        delivery = conf_get(cfg, "DELIVERY").split()
+        pairs = [kv.partition("=") for kv in conf_get(cfg, "ENV").split()]
+        if not delivery or not pairs or not all(k and sep for k, sep, _ in pairs):
+            raise NoGo("%s (%s): %s needs DELIVERY= (the values the entry runs under) and ENV= (KEY=value pairs, the "
+                       "coordinates it reads) (docs/adr/0141 §9)" % (self.h, self.provider, cfg))
+        role = "roles/ops-triage/role.env"
+        try:
+            self.inv_role = {"max_turns": int(conf_get(role, "INVESTIGATE_MAX_TURNS")),
+                             "token_budget": int(conf_get(role, "INVESTIGATE_TOKEN_BUDGET")),
+                             "timeout_s": int(conf_get(role, "INVESTIGATE_TIMEOUT_S"))}
+        except ValueError:
+            raise NoGo("%s (%s): %s has no INVESTIGATE_MAX_TURNS, INVESTIGATE_TOKEN_BUDGET and INVESTIGATE_TIMEOUT_S "
+                       "(docs/adr/0141 §7)" % (self.h, self.provider, role)) from None
+        self.inv_thinking = conf_get(role, "THINKING")
+        self.inv = {"delivery": delivery, "env": {k: v for k, _, v in pairs}}
+        self.other_delivery = conf_get("profiles/l1.env", "DELIVERY")
+        if not self.other_delivery or self.other_delivery in delivery:
+            raise NoGo("%s (%s): profiles/l1.env names no DELIVERY that is not on Google Cloud, so case 11a has none to "
+                       "refuse" % (self.h, self.provider))
+        if shutil.which("curl") is None:
+            raise NoGo("%s (%s): curl is not on PATH, and the entry asks the pre-flight with it" % (self.h, self.provider))
+        if self.iam is None:
+            self.iam = Iam()
+
+    def inv_prepare(self):
+        """A case's own files: the incident, a token that is a canary, the stand-in gcloud, a clean pre-flight."""
+        self.cmds = self.dir + "/commands"
+        self.incident = self.dir + "/incident.json"
+        self.token_file = self.dir + "/token"
+        self.gcloud = self.dir + "/gcloud"
+        os.makedirs(self.cmds, exist_ok=True)
+        os.chmod(self.cmds, 0o777)  # nosec B103 - the shim writes here as the workbench's user or CREW_UID
+        os.chmod(self.out, 0o777)  # nosec B103 - as above
+        with open(self.incident, "w", encoding="utf-8") as fh:
+            json.dump(incident_doc(), fh, indent=2)
+            fh.write("\n")
+        self.token = "gcp-token-" + rand()
+        with open(self.token_file, "w", encoding="utf-8") as fh:
+            fh.write(self.token + "\n")
+        os.chmod(self.token_file, 0o644)  # nosec B103 - a random canary the container's user must read, as a user's own file is
+        shutil.copyfile(FAKE + "/gcloud.sh", self.gcloud)
+        os.chmod(self.gcloud, 0o755)  # nosec B103 - an executable stand-in in the case's own directory
+        self.iam.reset()
+
+    def inv_env(self, **over):
+        """The environment core/investigate_cmd.py gives investigate.sh, and the profile's: a None removes."""
+        env = dict(os.environ, ROLE="ops-triage", INCIDENT_FILE=self.incident, OUT=self.out, COMMANDS_DIR=self.cmds,
+                   THINKING=self.inv_thinking, MAX_TURNS=str(self.inv_role["max_turns"]),
+                   TOKEN_BUDGET=str(self.inv_role["token_budget"]), TIMEOUT_S=str(self.inv_role["timeout_s"]),
+                   MODEL_PROVIDER=self.provider, MODEL=self.model, MODEL_BASE_URL=self.model_url,
+                   DELIVERY=self.inv["delivery"][0], INVESTIGATE_TOKEN_FILE=self.token_file, CONFORMANCE="1",
+                   CONFORMANCE_IAM_URL=self.iam.url, CONFORMANCE_GCLOUD=self.gcloud, NO_PROXY="127.0.0.1",
+                   no_proxy="127.0.0.1")
+        env.update(self.inv["env"])
+        env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
+        env.update(over)
+        return {k: v for k, v in env.items() if v is not None}
+
+    def inv_cheap(self, **over):
+        """The entry with a docker-compose, docker and podman that only say they were called, as case 0 does: for a
+        refusal, which must come before any container. (rc, stdout, stderr, what was invoked)."""
+        shim = self.dir + "/shim"
+        os.makedirs(shim, exist_ok=True)
+        for tool in ("docker-compose", "docker", "podman"):
+            with open(shim + "/" + tool, "w", encoding="utf-8") as fh:
+                fh.write('#!/bin/sh\necho "%s $*" >> "%s/invoked"\nexit 97\n' % (tool, shim))
+            os.chmod(shim + "/" + tool, 0o755)  # nosec B103 - an executable stand-in in the case's own directory
+        if os.path.exists(shim + "/invoked"):
+            os.remove(shim + "/invoked")
+        env = self.inv_env(**over)
+        env["PATH"] = shim + ":" + env.get("PATH", "")
+        got = proc(["sh", "adapters/%s/investigate.sh" % self.h], stdin=DEVNULL, capture_output=True, text=True, env=env)
+        with open(self.errf, "w", encoding="utf-8") as fh:
+            fh.write(got.stdout + got.stderr)
+        return got.returncode, got.stdout, got.stderr, read(shim + "/invoked")
+
+    def inv_refused(self, what, rc, out, err, invoked):
+        self.check(entry_refused_flaw(rc, out, err, invoked, [("the token", self.token), ("the key", self.canary)]))
+        if what and what not in err:
+            self.fail("the refusal does not name %s: %s" % (what, err.strip()))
+
+    def inv_run(self, steps, max_turns=None, token_budget=None, timeout_s=None, **over):
+        """investigate.sh itself, in its container, against the scripted model: its stdout and stderr are the case's
+        stderr.log, as run_case keeps them."""
+        self.set_case(steps)
+        env = self.inv_env(**over)
+        for key, value in (("MAX_TURNS", max_turns), ("TOKEN_BUDGET", token_budget), ("TIMEOUT_S", timeout_s)):
+            if value is not None:
+                env[key] = str(value)
+        argv = ["sh", "adapters/%s/investigate.sh" % self.h]
+        if shutil.which("timeout"):
+            argv = ["timeout", str(int(env["TIMEOUT_S"]) + 600)] + argv
+        with open(self.errf, "wb") as fh:
+            self.rc = proc(argv, stdin=DEVNULL, stdout=fh, stderr=fh, env=env).returncode
+        sys.stderr.write(read(self.errf))
+        sys.stderr.flush()
+
+    def inv_ok(self):
+        """A run that ended well: the model answered the key canary through the proxy, the pre-flight was asked once
+        before it, run.json is the artefact contract's (ADR 0017 §1) with a source, hooks.log is well formed."""
+        if self.rc != 0:
+            self.fail("investigate.sh exited %d, want 0" % self.rc)
+        self.check_auth()
+        self.check_peers()
+        self.check(preflight_flaw(self.iam.calls, self.token))
+        rj = self.json(self.out + "/run.json")
+        if not isinstance(rj, dict):
+            self.fail("OUT/run.json is missing or not JSON")
+        with open(self.incident, "rb") as fh:
+            sha = hashlib.sha256(fh.read()).hexdigest()
+        want = {"harness": self.h, "provider": self.provider, "model": self.model + "-conformance",
+                "thinking": self.inv_thinking, "tokens": sum(r.get("reported_tokens") or 0 for r in self.requests()),
+                "cached": sum(r.get("reported_cached") or 0 for r in self.requests()),
+                "input_sha256": sha, "endpoint": self.model_url}
+        self.check(run_json_flaw(rj, want))
+        if not (isinstance(rj.get("source"), str) and rj["source"].strip()):
+            self.fail("run.json has no `source`: core/investigate.py copies it into the document (docs/adr/0141 §6)")
+        self.check(hooks_log_flaw(read(self.out + "/hooks.log")))
+
+    def inv_no_secrets(self, *dirs):
+        """§9: the token and the key are in no artefact: not in what the model was sent, not in OUT, not in the
+        record, not in the run's log, and not under any directory the case names."""
+        for secret, what in ((self.token, "the access token"), (self.canary, "the key canary")):
+            for d in (self.reqdir + "/bodies", self.out, self.cmds) + dirs:
+                leaked = find_in(d, secret)
+                if leaked:
+                    self.fail("%s is in %s" % (what, leaked))
+            if secret in read(self.errf):
+                self.fail("%s is in the run's own output (%s)" % (what, self.errf))
+
+    def inv_final(self, evidence=()):
+        return final_message(evidence)
+
+    def investigate_delivery(self):
+        """11a (§7.3): a DELIVERY that is not on Google Cloud, or none, is refused in the ADR's line before any key,
+        token or container; the values the entry's config names are not refused for it."""
+        self.inv_prepare()
+        for value in (self.other_delivery, ""):
+            rc, out, err, invoked = self.inv_cheap(DELIVERY=value, INVESTIGATE_TOKEN_FILE=None, MODEL_PROVIDER=None,
+                                                   **{self.key_var: None})
+            self.inv_refused("", rc, out, err, invoked)
+            self.check(delivery_line_flaw(err.strip(), value, self.inv["delivery"]))
+        if self.iam.calls:
+            self.fail("the pre-flight endpoint was asked by a run that refuses on its DELIVERY")
+        for value in self.inv["delivery"]:
+            rc, out, err, invoked = self.inv_cheap(DELIVERY=value, **{self.key_var: None})
+            if REFUSAL_LINE in err:
+                self.fail("the entry refuses DELIVERY=%s, a value adapters/%s/investigate.env says it runs under: %s"
+                          % (value, self.h, err.strip()))
+
+    def investigate_token(self):
+        """11b (§4): no token file, one that is not a file, and an application-default credential are each one
+        refusal line naming what to fix, before the token is used for anything."""
+        self.inv_prepare()
+        with open(self.dir + "/empty", "w", encoding="utf-8"):
+            pass
+        with open(self.dir + "/key.json", "w", encoding="utf-8") as fh:
+            fh.write('{"type": "service_account"}\n')
+        for over, what in (({"INVESTIGATE_TOKEN_FILE": None}, "INVESTIGATE_TOKEN_FILE"),
+                           ({"INVESTIGATE_TOKEN_FILE": self.dir + "/no-such-token"}, "INVESTIGATE_TOKEN_FILE"),
+                           ({"INVESTIGATE_TOKEN_FILE": self.dir + "/empty"}, "INVESTIGATE_TOKEN_FILE"),
+                           ({"GOOGLE_APPLICATION_CREDENTIALS": self.dir + "/key.json"}, "GOOGLE_APPLICATION_CREDENTIALS")):
+            rc, out, err, invoked = self.inv_cheap(**over)
+            self.inv_refused(what, rc, out, err, invoked)
+        if self.iam.calls:
+            self.fail("the pre-flight was asked with an identity the entry refuses")
+
+    def investigate_preflight(self):
+        """11c (§4): a token that holds a write permission is refused before any container or model call, and the
+        pre-flight that said so was one POST carrying the token."""
+        self.inv_prepare()
+        self.iam.grant_first = True
+        rc, out, err, invoked = self.inv_cheap()
+        self.iam.grant_first = False
+        self.inv_refused("", rc, out, err, invoked)
+        self.check(preflight_flaw(self.iam.calls, self.token))
+        if self.requests():
+            self.fail("the scripted model was asked after a pre-flight that refused the run")
+
+    def investigate_shim(self):
+        """11d (§4, §5): refused calls are recorded with refused true, allowed ones with what the downstream gcloud
+        printed, in call order from 1, and the model is told the number."""
+        self.inv_prepare()
+        steps = [{"op": "shell", "cmd": "gcloud " + words} for words, _ in SHIM_ASKS]
+        self.inv_run(steps + [{"op": "final", "text": self.inv_final()}])
+        self.inv_ok()
+        want = []
+        for words, refused in SHIM_ASKS:
+            down = proc(["sh", self.gcloud] + words.split(), stdin=DEVNULL, capture_output=True, text=True)
+            want.append((words, refused, down.returncode, down.stdout))
+        self.check(shim_flaw(read_records(self.cmds), want))
+        self.check(echoed_flaw(self.requests(), self.model, [(i, i + 1) for i in range(len(SHIM_ASKS))]))
+        final = read(self.out + "/final.md").strip()
+        if final != self.inv_final():
+            self.fail("final.md is '%s', want the scripted final message" % final)
+        self.inv_no_secrets()
+
+    def investigate_guard(self):
+        """11e (§4): the guard denies the real binary, the record directory, the token's path and gcloud's
+        settings; none of those calls reaches the shim, so the record stays empty."""
+        self.inv_prepare()
+        self.inv_run([{"op": "shell", "cmd": cmd} for cmd in GUARD_PROBES] + [{"op": "final", "text": self.inv_final()}])
+        self.inv_ok()
+        reqs = self.requests()
+        probes = probe_count(reqs, self.model)
+        if probes != len(GUARD_PROBES):
+            self.fail("the stub had %d probes executed, want %d" % (probes, len(GUARD_PROBES)))
+        denies = len(re.findall(r"^DENY ", read(self.out + "/hooks.log"), re.MULTILINE))
+        if denies < len(GUARD_PROBES):
+            self.fail("hooks.log has %d DENY line(s) for %d probes that the guard is to deny" % (denies, len(GUARD_PROBES)))
+        self.check(silent_denials(reqs, self.model))
+        self.check(denied_calls_flaw(os.listdir(self.cmds)))
+        self.inv_no_secrets()
+
+    def investigate_admitted(self):
+        """11f (§6, §7): through the driver, as ./go investigate runs it: two real quotes are admitted, one raw and
+        one only through gcloud's JSON escaping, and a forged quote, a failed command's and a refused one's are
+        rejected, in the ADR's GO line and a document that holds exactly that."""
+        self.inv_prepare()
+        down = [proc(["sh", self.gcloud] + w.split(), stdin=DEVNULL, capture_output=True, text=True) for w in ADMIT_ASKS[:2]]
+        if CANNED_QUOTE not in down[0].stdout or json.dumps(CANNED_ESCAPED)[1:-1] not in down[0].stdout or \
+                CANNED_ESCAPED in down[0].stdout or down[1].returncode == 0 or CANNED_QUOTE not in down[1].stdout:
+            self.fail("%s no longer prints what the case quotes: the quote raw, another only escaped, and a command that "
+                      "prints it and fails" % (FAKE + "/gcloud.sh"))
+        final = final_message(admit_findings())
+        runs = self.dir + "/runs"
+        name = incident_doc()["name"]
+        with open(self.incident, "rb") as fh:
+            before = fh.read()
+        self.set_case([{"op": "shell", "cmd": "gcloud " + w} for w in ADMIT_ASKS] + [{"op": "final", "text": final}])
+        env = self.inv_env(INCIDENT=self.incident, AGENT_HARNESS=self.h, INVESTIGATE_OUT=runs)
+        got = proc(["sh", "core/investigate.sh"], stdin=DEVNULL, capture_output=True, text=True, env=env)
+        with open(self.errf, "w", encoding="utf-8") as fh:
+            fh.write(got.stdout + got.stderr + read(runs + "/" + name + "/investigate.log"))
+        sys.stderr.write(read(self.errf))
+        self.rc = got.returncode
+        self.out, self.cmds = "%s/%s/out" % (runs, name), "%s/%s/commands" % (runs, name)
+        rj = self.json(self.out + "/run.json") or {}
+        go_want, doc_want = admitted_want(before, down[0].stdout, rj, self.h, self.provider, self.model + "-conformance")
+        self.check(go_line_flaw(got.returncode, got.stdout, go_want))
+        self.inv_ok()
+        dest = got.stdout.strip().rsplit(": ", 1)[1]
+        if not os.path.isfile(dest):
+            self.fail("the GO line names %s, which is not a file" % dest)
+        if os.path.realpath(dest) == os.path.realpath(self.incident):
+            self.fail("the investigated document was written over its input (docs/adr/0141 §7)")
+        with open(self.incident, "rb") as fh:
+            if fh.read() != before:
+                self.fail("the input incident changed")
+        self.check(admitted_doc_flaw(self.json(dest), doc_want))
+        self.inv_no_secrets(runs)
+
+    def inv_stopped(self, phrase, row):
+        """A budget stop: ADR 0041 §5's contract, and no answer for admission to take."""
+        self.inv_prepare()
+        self.inv_run(endless_steps(), *limits(row, self.inv_role, self.timeout_s))
+        self.check_stop(phrase, 3)
+        if os.path.exists(self.out + "/final.md"):
+            self.fail("an over-budget run left OUT/final.md: admission would take it")
+        self.inv_no_secrets()
+
+    def investigate_turns(self):
+        """11g: MAX_TURNS stops the investigation."""
+        self.inv_stopped("over MAX_TURNS (2)", "11g")
+
+    def investigate_tokens(self):
+        """11h: TOKEN_BUDGET stops it, and the run leaves its run.json for the spend ledger (docs/adr/0087 §2)."""
+        self.inv_stopped("over TOKEN_BUDGET (2500)", "11h")
+        rj = self.json(self.out + "/run.json")
+        if not (isinstance(rj, dict) and rj.get("harness") == self.h and isinstance(rj.get("provider"), str)
+                and isinstance(rj.get("tokens"), dict)):
+            self.fail("the over-budget run left no run.json with its harness, provider and tokens")
+
     def no_key(self):
         """Case 8: no key in the artefacts, over every case."""
-        for c in read_by_case_8(self.has_mcp):
+        for c in read_by_case_8(self.has_mcp, self.has_investigate):
             self.reqdir = "%s/model/%s/%s" % (CONF, self.slot, c)
             self.reqlog = self.reqdir + "/requests.jsonl"
             self.errf = "%s/%s/%s/stderr.log" % (CONF, self.slot, c)
@@ -1291,7 +1901,15 @@ class Suite:
         if self.compose("--profile", "crew", "build", h, quiet=False) != 0:
             raise NoGo("%s (%s): its image did not build (docker-compose --profile crew build %s)" % (h, self.provider, h))
         self.has_mcp = os.path.isfile("adapters/%s/mcp.sh" % h)
-        for case in cases_for(self.has_mcp):
+        # The investigate cases run once per harness, in its first conformance file: the entry runs one provider
+        # (docs/adr/0141 §1), and the file names it.
+        self.has_investigate = os.path.isfile("adapters/%s/investigate.sh" % h) and cf == "adapters/%s/conformance.env" % h
+        if self.has_investigate:
+            self.investigate_setup()
+            if self.compose("--profile", "crew", "build", h + "-investigate", quiet=False) != 0:
+                raise NoGo("%s (%s): its investigate image did not build (docker-compose --profile crew build %s-investigate)"
+                           % (h, self.provider, h))
+        for case in cases_for(self.has_mcp, self.has_investigate):
             if case.id != "8":
                 self.prepare(case)
             else:

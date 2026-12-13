@@ -1,0 +1,1 @@
+{"tool_name":"run_shell_command","tool_input":{"command":"gcloud run services describe backend --region=europe-west1 --format=json"}}

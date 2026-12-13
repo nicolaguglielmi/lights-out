@@ -257,6 +257,141 @@ class AutoIncidentTests(TempWorkspaceCase):
         self.assertEqual(bad_rc, 1)
 
 
+class AutoInvestigateTests(TempWorkspaceCase):
+    """ADR 0141 §7: a rollback starts a paid, read-only investigation only with AUTO_INVESTIGATE_ON_ROLLBACK=on;
+    it runs after the incident is written and before the optional post mortem, as a non-fatal skip like ADR
+    0109's; when it admits evidence, the post mortem reads the investigated document. The driver and the post
+    mortem are stand-ins that log what they were given, in order."""
+
+    INVESTIGATED = ".crew/investigations/investigated/incident.json"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.rec = self.root / ".crew" / "release.json"
+        self.rec.parent.mkdir(parents=True, exist_ok=True)
+        self.rec.write_text(json.dumps(SAMPLE_RECORD), encoding="utf-8")
+        (self.root / "core").mkdir()
+        self.order = self.root / "order.log"
+        self.env = {"INCIDENT_OUT": ".crew/incidents", "AGENT_HARNESS": "replay", "TRACKER": "file"}
+        self.set_postmortem()
+
+    def set_investigate(self, ok: bool = True, reason: str = "NO-GO: investigate — stand-in refuses", rc: int | None = None) -> None:
+        if ok:
+            body = (
+                'mkdir -p "$(dirname "%s")"\ncp "$INCIDENT" "%s"\n'
+                'echo "GO: investigate — 1 evidence admitted, 0 rejected, 1 commands (src@0123456789ab, h m): %s"\nexit 0\n'
+            ) % (self.INVESTIGATED, self.INVESTIGATED, self.INVESTIGATED)
+        else:
+            body = 'echo "%s"\nexit %d\n' % (reason, 1 if rc is None else rc)
+        (self.root / "core" / "investigate.sh").write_text(
+            '#!/bin/sh\nprintf \'investigate %s incident-exists=%s\\n\' "$INCIDENT" "$([ -f "$INCIDENT" ] && echo yes || echo no)" >> order.log\n'
+            + body,
+            encoding="utf-8",
+        )
+
+    def set_postmortem(self) -> None:
+        (self.root / "core" / "postmortem.sh").write_text(
+            '#!/bin/sh\nprintf \'postmortem %s\\n\' "$INCIDENT" >> order.log\n'
+            'echo "GO: postmortem — 1 action item(s): tickets 0008"\nexit 0\n',
+            encoding="utf-8",
+        )
+
+    def roll(self, **env: str) -> tuple[dict, str]:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            res = ops_loop.on_rollback(str(self.rec), dict(self.env, **env))
+        return res, err.getvalue()
+
+    def calls(self) -> list[str]:
+        return self.order.read_text(encoding="utf-8").splitlines() if self.order.exists() else []
+
+    def test_off_by_default_and_for_every_value_but_on(self) -> None:
+        self.set_investigate()
+        for label, extra in (("unset", {}), ("off", {"AUTO_INVESTIGATE_ON_ROLLBACK": "off"}),
+                             ("empty", {"AUTO_INVESTIGATE_ON_ROLLBACK": ""}), ("1", {"AUTO_INVESTIGATE_ON_ROLLBACK": "1"}),
+                             ("true", {"AUTO_INVESTIGATE_ON_ROLLBACK": "true"}), ("ON", {"AUTO_INVESTIGATE_ON_ROLLBACK": "ON"})):
+            with self.subTest(label):
+                if self.order.exists():
+                    self.order.unlink()
+                res, err = self.roll(AUTO_POSTMORTEM_ON_ROLLBACK="on", **extra)
+                self.assertEqual([c.split()[0] for c in self.calls()], ["postmortem"], "the investigation never ran")
+                self.assertNotIn("investigation", res)
+                self.assertTrue(Path(res["incident_path"]).is_file())
+                self.assertEqual(self.calls()[0].split(" ", 1)[1], res["incident_path"], "the post mortem reads the incident")
+                self.assertNotIn("investigat", err.lower())
+
+    def test_on_it_runs_after_the_incident_is_written_and_before_the_post_mortem(self) -> None:
+        self.set_investigate()
+        res, _ = self.roll(AUTO_INVESTIGATE_ON_ROLLBACK="on", AUTO_POSTMORTEM_ON_ROLLBACK="on")
+        calls = self.calls()
+        self.assertEqual([c.split()[0] for c in calls], ["investigate", "postmortem"])
+        self.assertEqual(calls[0], "investigate %s incident-exists=yes" % res["incident_path"])
+
+    def test_on_and_successful_the_post_mortem_reads_the_investigated_document(self) -> None:
+        self.set_investigate()
+        res, _ = self.roll(AUTO_INVESTIGATE_ON_ROLLBACK="on", AUTO_POSTMORTEM_ON_ROLLBACK="on")
+        self.assertEqual(res["investigation"]["status"], "ok")
+        self.assertEqual(res["postmortem"]["status"], "ok")
+        self.assertEqual(self.calls()[1], "postmortem " + self.INVESTIGATED)
+        self.assertNotEqual(self.INVESTIGATED, res["incident_path"])
+        # the incident the loop wrote is still there, untouched by the investigation
+        self.assertEqual(json.loads(Path(res["incident_path"]).read_text(encoding="utf-8")), res["incident"])
+        self.assertNotIn("evidence", res["incident"])
+
+    def test_on_without_the_post_mortem_it_only_investigates(self) -> None:
+        self.set_investigate()
+        res, _ = self.roll(AUTO_INVESTIGATE_ON_ROLLBACK="on")
+        self.assertEqual([c.split()[0] for c in self.calls()], ["investigate"])
+        self.assertEqual(res["investigation"]["status"], "ok")
+        self.assertIsNone(res["postmortem"])
+
+    def test_on_and_refused_it_is_a_non_fatal_skip_and_the_incident_stands(self) -> None:
+        for label, kwargs in (("a NO-GO", {"ok": False, "reason": "NO-GO: investigate — AGENT_HARNESS=replay has no entry"}),
+                              ("a crash with no line", {"ok": False, "reason": "", "rc": 3})):
+            with self.subTest(label):
+                if self.order.exists():
+                    self.order.unlink()
+                self.set_investigate(**kwargs)
+                res, err = self.roll(AUTO_INVESTIGATE_ON_ROLLBACK="on", AUTO_POSTMORTEM_ON_ROLLBACK="on")
+                self.assertTrue(Path(res["incident_path"]).is_file(), "the incident is written whatever the investigation does")
+                self.assertEqual(res["incident"]["kind"], "incident")
+                self.assertNotEqual(res["investigation"]["status"], "ok")
+                self.assertIn("investigat", err.lower(), "the operator is told it was skipped")
+                if kwargs["reason"]:
+                    self.assertIn(kwargs["reason"], err + json.dumps(res["investigation"]))
+                # the post mortem still runs, on the incident, as it would have without the investigation
+                self.assertEqual([c.split()[0] for c in self.calls()], ["investigate", "postmortem"])
+                self.assertEqual(self.calls()[1], "postmortem " + res["incident_path"])
+                self.assertEqual(res["postmortem"]["status"], "ok")
+
+    def test_on_and_no_driver_at_all_is_a_non_fatal_skip(self) -> None:
+        res, _ = self.roll(AUTO_INVESTIGATE_ON_ROLLBACK="on", AUTO_POSTMORTEM_ON_ROLLBACK="on")
+        self.assertTrue(Path(res["incident_path"]).is_file())
+        self.assertNotEqual(res["investigation"]["status"], "ok")
+        self.assertEqual(self.calls(), ["postmortem " + res["incident_path"]])
+
+    def test_the_command_line_still_prints_the_incident_when_the_investigation_is_refused(self) -> None:
+        self.set_investigate(ok=False)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            rc = ops_loop.main(["on-rollback", "--record", str(self.rec)],
+                               env=dict(self.env, AUTO_INVESTIGATE_ON_ROLLBACK="on"))
+        self.assertEqual(rc, 0)
+        self.assertTrue(Path(out.getvalue().strip().splitlines()[0]).is_file())
+
+    def test_nothing_shipped_turns_it_on(self) -> None:
+        # §7: it defaults to off, and core/start.py never turns it on. No profile, no example and no launcher does.
+        root = Path(__file__).resolve().parents[2]
+        shipped = [root / "core" / "start.py", root / ".env.example", root / "compose.yaml", root / "Makefile"]
+        shipped += sorted((root / "profiles").glob("*.env"))
+        for path in shipped:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if "AUTO_INVESTIGATE_ON_ROLLBACK" in line and not line.lstrip().startswith("#"):
+                    self.assertRegex(line, r"AUTO_INVESTIGATE_ON_ROLLBACK\s*[=:]\s*[\"']?off\b", "%s: %s" % (path.name, line))
+        example = (root / ".env.example").read_text(encoding="utf-8")
+        self.assertRegex(example, r"(?m)^AUTO_INVESTIGATE_ON_ROLLBACK=off$")
+
+
 class WebhookTests(TempWorkspaceCase):
     def test_normalize_alerts_array_envelope(self) -> None:
         payload = {

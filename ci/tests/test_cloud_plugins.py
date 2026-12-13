@@ -13,6 +13,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -885,6 +886,121 @@ class CloudPluginsTest(unittest.TestCase):
         content = record_path.read_text(encoding="utf-8")
         self.assertIn("ADAPTER=outside/gcp-cloud-deploy\n", content)
         self.assertIn(f"HASH={adapter_hash(str(adapter_dir))}\n", content)
+
+
+def _tf_resources(text: str) -> list[tuple[str, str, str]]:
+    """(type, name, body) of every `resource "t" "n" { ... }` block, comments dropped, braces matched
+    outside strings (an interpolation sits inside a string and holds none of its own quotes here)."""
+    text = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+    found = []
+    for m in re.finditer(r'^resource\s+"([^"]+)"\s+"([^"]+)"\s*\{', text, re.MULTILINE):
+        depth, i, in_str = 1, m.end(), False
+        while depth and i < len(text):
+            ch = text[i]
+            if ch == '"':
+                in_str = not in_str
+            elif not in_str:
+                depth += (ch == "{") - (ch == "}")
+            i += 1
+        found.append((m.group(1), m.group(2), text[m.end():i - 1]))
+    return found
+
+
+class InvestigatorIdentityTest(unittest.TestCase):
+    """ADR 0141 §4, "IAM": the investigation's identity is its own service account with exactly
+    roles/logging.viewer, roles/run.viewer and roles/clouddeploy.viewer, no key, a token creator
+    list that is empty by default, and the repository's keyless login."""
+
+    INFRA = PLUGINS_DIR / "gcp-cloud-deploy" / "infra"
+    VIEWERS = {"roles/logging.viewer", "roles/run.viewer", "roles/clouddeploy.viewer"}
+    DEPLOYER = {"roles/clouddeploy.releaser", "roles/run.developer", "roles/artifactregistry.writer"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tf = {f.name: f.read_text(encoding="utf-8") for f in sorted(cls.INFRA.glob("*.tf"))}
+        cls.resources = _tf_resources(cls.tf["main.tf"])
+
+    def sa(self, name):
+        found = [(t, n, b) for t, n, b in self.resources if t == "google_service_account" and n == name]
+        self.assertEqual(len(found), 1, "one google_service_account.%s" % name)
+        return found[0][2]
+
+    def granted_to(self, ref):
+        """The (type, role) of every IAM resource in main.tf that names REF as its member."""
+        got = []
+        for t, _, body in self.resources:
+            if not t.startswith("google_") or "iam" not in t:
+                continue
+            member = re.search(r'^\s*member\s*=\s*(.+)$', body, re.MULTILINE)
+            if member and ref in member.group(1):
+                role = re.search(r'role\s*=\s*(.+)$', body, re.MULTILINE)
+                roles = re.findall(r'"(roles/[^"]+)"', body) or ([role.group(1).strip()] if role else [])
+                got.append((t, roles))
+        return got
+
+    def test_the_investigator_is_a_service_account_of_its_own(self):
+        self.assertRegex(self.sa("investigator"), r'account_id\s*=\s*"\$\{var\.service_name\}-investigator"')
+        for other in ("runtime", "deployer"):
+            self.assertNotIn("investigator", self.sa(other))
+
+    def test_it_holds_exactly_the_three_viewer_roles_at_the_project(self):
+        grants = self.granted_to("google_service_account.investigator")
+        project_roles = sorted(r for t, roles in grants if t.startswith("google_project_iam") for r in roles)
+        self.assertEqual(project_roles, sorted(self.VIEWERS))
+        self.assertTrue(all(t == "google_project_iam_member" for t, _ in grants), "no other kind of grant names it as a member: %s" % grants)
+        project = [b for t, n, b in self.resources if t == "google_project_iam_member" and "investigator" in b and "google_service_account.investigator" in b]
+        self.assertEqual(len(project), 1)
+        self.assertRegex(project[0], r"project\s*=\s*var\.project_id")
+
+    def test_none_of_the_deployers_roles_and_no_broad_role(self):
+        everything = "\n".join(body for t, n, body in self.resources if "investigator" in n or "investigator" in body)
+        for role in sorted(self.DEPLOYER) + ["roles/viewer", "roles/editor", "roles/owner", "roles/iam.securityReviewer",
+                                              "roles/storage.objectViewer", "roles/monitoring.dashboardEditor",
+                                              "roles/monitoring.viewer", "roles/logging.privateLogViewer",
+                                              "roles/iam.serviceAccountUser"]:
+            self.assertNotIn('"%s"' % role, everything, role)
+        # the deployer's own grants are unchanged by it: still exactly its three
+        deployer = [b for t, n, b in self.resources if n == "deployer_roles"][0]
+        self.assertEqual(sorted(re.findall(r'"(roles/[^"]+)"', deployer)), sorted(self.DEPLOYER))
+
+    def test_the_investigator_is_no_member_of_the_runtime_or_deployer_identity(self):
+        for t, n, body in self.resources:
+            if t == "google_service_account_iam_member" and "google_service_account.investigator.email" in body:
+                self.fail("%s names the investigator as a member: it may not act as another identity" % n)
+
+    def test_token_creators_are_the_listed_members_and_the_list_is_empty_by_default(self):
+        creators = [b for t, n, b in self.resources if t == "google_service_account_iam_member"
+                    and "roles/iam.serviceAccountTokenCreator" in b]
+        self.assertEqual(len(creators), 1)
+        self.assertRegex(creators[0], r"for_each\s*=\s*toset\(var\.investigator_members\)")
+        self.assertRegex(creators[0], r"service_account_id\s*=\s*google_service_account\.investigator\.name")
+        self.assertRegex(creators[0], r"member\s*=\s*each\.value")
+        var = re.search(r'variable\s+"investigator_members"\s*\{(.*?)\n\}', self.tf["variables.tf"], re.DOTALL)
+        self.assertIsNotNone(var, "variable investigator_members")
+        self.assertRegex(var.group(1), r"type\s*=\s*list\(string\)")
+        self.assertRegex(var.group(1), r"default\s*=\s*\[\s*\]")
+
+    def test_the_repository_login_may_use_it_through_workload_identity_federation(self):
+        bindings = [b for t, n, b in self.resources if t == "google_service_account_iam_member"
+                    and "roles/iam.workloadIdentityUser" in b and "google_service_account.investigator.name" in b]
+        self.assertEqual(len(bindings), 1)
+        self.assertRegex(bindings[0], r"principalSet://iam\.googleapis\.com/.*attribute\.repository/\$\{var\.github_repository\}")
+        deployer = [b for t, n, b in self.resources if t == "google_service_account_iam_member"
+                    and "roles/iam.workloadIdentityUser" in b and "google_service_account.deployer.name" in b]
+        self.assertEqual(len(deployer), 1, "the deployer's own binding stays")
+
+    def test_there_is_no_service_account_key_anywhere(self):
+        for name, text in self.tf.items():
+            self.assertNotIn("google_service_account_key", text, name)
+        for path in (PLUGINS_DIR / "gcp-cloud-deploy").rglob("*"):
+            if path.is_file() and path.suffix in (".tf", ".yml", ".yaml", ".sh", ".json"):
+                self.assertNotIn("google_service_account_key", path.read_text(encoding="utf-8"), str(path))
+
+    def test_the_output_names_the_investigator_account(self):
+        out = re.search(r'output\s+"investigator_service_account"\s*\{(.*?)\n\}', self.tf["outputs.tf"], re.DOTALL)
+        self.assertIsNotNone(out, "output investigator_service_account")
+        self.assertRegex(out.group(1), r"value\s*=\s*google_service_account\.investigator\.email")
+        self.assertIn("deployer_service_account", self.tf["outputs.tf"])
 
 
 if __name__ == "__main__":
