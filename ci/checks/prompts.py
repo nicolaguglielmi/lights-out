@@ -9,8 +9,9 @@ Implements ticket 0004 / docs/adr/0020 §6 and docs/adr/0090 §3:
   - Derives Makefile targets dynamically from `make --no-print-directory help`.
   - Proves the matcher rejects a planted prompt naming "mutation" and accepts
     an allowed-text prompt before scanning roles/*/*.md.
-  - Verifies every third_party/**/PIN (docs/adr/0144 §3) and scans the .md
-    files each PIN lists with the same rules, the word "spec" excepted;
+  - Verifies every PIN under third_party/ and adapters/ (docs/adr/0144 §3)
+    and scans the pinned files a role's SKILLS= composes into its prompt
+    with the same rules, the word "spec" excepted;
     proves first that a planted pinned file naming "mutation" and a planted
     hash mismatch are both refused.
 
@@ -132,9 +133,11 @@ def pinned_rules(rules: list[tuple[str, str, bool]]) -> list[tuple[str, str, boo
 
 
 def scan_pinned(repo_root: Path, rules: list[tuple[str, str, bool]]) -> list[str]:
-    """Verify every PIN under third_party/ and scan the .md files it lists; return findings."""
+    """Verify every PIN (third_party/ and adapters/) and word-scan the pinned files a
+    role's SKILLS= composes into its prompt; return findings (docs/adr/0144 §3)."""
     findings: list[str] = []
     allowed = pinned_rules(rules)
+    composed = role_prompt.composed_files(repo_root)
     for pin_path in role_prompt.find_pins(repo_root):
         try:
             pin = role_prompt.parse_pin(pin_path)
@@ -143,9 +146,9 @@ def scan_pinned(repo_root: Path, rules: list[tuple[str, str, bool]]) -> list[str
             findings.append(str(err).replace(str(repo_root) + "/", ""))
             continue
         for rel in sorted(pin.files):
-            if not rel.endswith(".md"):
-                continue
             target = pin.root / rel
+            if target.relative_to(repo_root).as_posix() not in composed:
+                continue
             label = check_text(target.read_text(encoding="utf-8"), allowed)
             if label is not None:
                 findings.append(f'{target.relative_to(repo_root).as_posix()} names "{label}"')
@@ -163,6 +166,9 @@ def _plant(base: Path, body: str, digest: str | None = None) -> None:
         "repo=r\ntag=t\ncommit=" + "0" * 40 + "\ndate=d\nlicense=MIT\n\n" + f"{digest or real}  x.md\n",
         encoding="utf-8",
     )
+    role = base / "roles" / "planted"
+    role.mkdir(parents=True, exist_ok=True)
+    (role / "role.env").write_text("SKILLS=third_party/planted/x.md\n", encoding="utf-8")
 
 
 def pinned_self_test(rules: list[tuple[str, str, bool]]) -> str | None:

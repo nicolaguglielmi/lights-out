@@ -60,10 +60,11 @@ The owner wants the engineering skills published by Matt Pocock (github.com/matt
    - Then one blank line.
    - Then `sha256sum` lines (`<hex>  <path>`) for every vendored file, `LICENSE` included, with paths relative to the `PIN`'s directory.
    - ADR 0141's image build checks it with `sed '1,/^$/d' PIN | sha256sum -c --strict`.
+   - Header lines starting with `#` are comments.
    - `core/role_prompt.py verify` parses the same file. Two places call it:
      - the composer, before every composition, which fails closed;
-     - `ci/checks/prompts.py`, for every `PIN` in the tree.
-   - The prompts check also scans every pinned `.md` with its existing rules. The only exception is one word, `spec`, allowed in pinned files only, with this ADR as the reason. A bump that brings in "mutation" or "gate" fails `./go ci`.
+     - `ci/checks/prompts.py`, for every `PIN` under `third_party/` and `adapters/` (where ADR 0141 keeps text only its adapter appends).
+   - The prompts check also word-scans, with its existing rules, every pinned file a role's `SKILLS=` composes into a role prompt. Pinned text an adapter appends on its own (ADR 0141) is hash-checked, not word-scanned: it never reaches a role's `prompt.md` position. The only exception for composed files is one word, `spec`, with this ADR as the reason. A bump that brings in "mutation" or "gate" fails `./go ci`.
    - No new gate, Makefile target or `CI_CHECKS` line.
 
 4. **Composition, host-side, one module.** `core/role_prompt.py` (stdlib, names no vendor) writes `role-prompt.md` into the run's directory. The file holds, in order:

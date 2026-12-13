@@ -61,6 +61,8 @@ def parse_pin(path: Path) -> Pin:
         raise RolePromptError(f"{path}: no blank line between the header and the hashes ({ADR} §3)")
     header: dict[str, str] = {}
     for line in head.splitlines():
+        if line.startswith("#"):
+            continue
         key, eq, value = line.partition("=")
         if not eq or not key or not value:
             raise RolePromptError(f"{path}: header line '{line}' is not key=value ({ADR} §3)")
@@ -98,11 +100,25 @@ def verify_pin(pin: Pin) -> None:
 
 
 def find_pins(repo_root: Path) -> list[Path]:
-    """Every PIN under third_party/ (the one place vendored text lives, ADR 0144 §2)."""
-    base = repo_root / "third_party"
-    if not base.is_dir():
-        return []
-    return sorted(base.rglob("PIN"))
+    """Every PIN where vendored text lives: third_party/ (ADR 0144 §2) and adapters/,
+    for text an adapter alone appends (ADR 0141)."""
+    pins: list[Path] = []
+    for top in ("third_party", "adapters"):
+        base = repo_root / top
+        if base.is_dir():
+            pins.extend(p for p in base.rglob("PIN") if p.is_file())
+    return sorted(pins)
+
+
+def composed_files(repo_root: Path) -> set[str]:
+    """Every repo-relative path a roles/*/role.env names in SKILLS=: the vendored
+    text that becomes part of a role's system prompt (ADR 0144 §3)."""
+    named: set[str] = set()
+    roles = repo_root / "roles"
+    if roles.is_dir():
+        for role_env in sorted(roles.glob("*/role.env")):
+            named.update(_role_skills(repo_root, role_env.parent.name).split())
+    return named
 
 
 def _pin_for(repo_root: Path, file_path: Path) -> Pin:
