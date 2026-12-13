@@ -713,11 +713,16 @@ def _build_adr_0001() -> str:
     )
 
 
+CALLER_RANGE = ("BASE", "HEAD", "JUDGED", "STAGED")
+
+
 def _base_env(paths: dict[str, Path]) -> dict[str, str]:
     sandbox = paths["sandbox"]
     state_dir = paths["state_dir"]
     repo_dir = paths["repo_dir"]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # The caller's range (BASE, HEAD, JUDGED, STAGED) names commits of the caller's
+    # repository, not the sandbox's: a judge that runs this loop must not hand it on.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in CALLER_RANGE}
     env.update(
         {
             "PATH": os.environ.get("PATH", ""),

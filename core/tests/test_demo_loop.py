@@ -80,6 +80,23 @@ class DemoLoopContractTests(unittest.TestCase):
             self.assertTrue((out_dir / "summary.json").is_file())
 
 
+class SandboxEnvTests(unittest.TestCase):
+    """The sandbox judges its own repository: a caller's range never reaches its gates."""
+
+    def test_the_callers_range_is_not_handed_to_the_sandbox(self) -> None:
+        class Paths(dict):
+            def __missing__(self, key: str) -> Path:
+                return Path("/nonexistent") / key
+
+        paths = Paths()
+        caller = {"BASE": "a" * 40, "HEAD": "b" * 40, "JUDGED": "c" * 40, "STAGED": "1", "KEEP_ME": "yes"}
+        with mock.patch.dict(demo_loop.os.environ, caller):
+            env = demo_loop._base_env(paths)
+        for key in ("BASE", "HEAD", "JUDGED", "STAGED"):
+            self.assertNotIn(key, env)
+        self.assertEqual(env["KEEP_ME"], "yes")
+
+
 class DemoLoopFullIntegrationTests(unittest.TestCase):
     def test_full_closed_loop_produces_go_provenance_and_frozen_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
