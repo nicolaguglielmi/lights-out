@@ -181,6 +181,8 @@ def _compose(repo_root: Path, role: str, skills: str, switch: str) -> str | None
     verified: set[Path] = set()
     for entry in entries:
         target = repo_root / entry
+        if repo_root.resolve() not in target.resolve().parents:
+            raise RolePromptError(f"{entry}: named in roles/{role}/role.env SKILLS= but outside the repository ({ADR} §4)")
         if not target.is_file():
             raise RolePromptError(f"{entry}: named in roles/{role}/role.env SKILLS= but missing ({ADR} §4)")
         pin = _pin_for(repo_root, target)
@@ -189,8 +191,9 @@ def _compose(repo_root: Path, role: str, skills: str, switch: str) -> str | None
             verified.add(pin.path)
         rel = target.resolve().relative_to(pin.root.resolve()).as_posix()
         if rel not in pin.files:
-            raise RolePromptError(f"{entry}: not listed in {pin.path.relative_to(repo_root)} ({ADR} §3)")
-        parts.append(marker(pin, rel) + "\n\n" + target.read_text(encoding="utf-8"))
+            raise RolePromptError(f"{entry}: not listed in {pin.path.relative_to(repo_root.resolve())} ({ADR} §3)")
+        # Bytes, decoded as they are: read_text() would turn CRLF into LF (§2: unmodified).
+        parts.append(marker(pin, rel) + "\n\n" + target.read_bytes().decode("utf-8"))
     return "\n".join(p if p.endswith("\n") else p + "\n" for p in parts)
 
 

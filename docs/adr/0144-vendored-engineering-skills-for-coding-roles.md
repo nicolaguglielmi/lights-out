@@ -70,7 +70,7 @@ The owner wants the engineering skills published by Matt Pocock (github.com/matt
 4. **Composition, host-side, one module.** `core/role_prompt.py` (stdlib, names no vendor) writes `role-prompt.md` into the run's directory. The file holds, in order:
    - `roles/<role>/prompt.md`;
    - `roles/<role>/skills.md`, a short headless preamble written by lights-out;
-   - for each path in the role's `SKILLS=` (`role.env`, space-separated, from the repo root), a marker and then the file.
+   - for each path in the role's `SKILLS=` (`role.env`, space-separated, from the repo root), a marker, a blank line, then the file's bytes as they are. Sections are joined by one newline. A path that leaves the repository is refused.
 
    The preamble rules:
    - The rules above win.

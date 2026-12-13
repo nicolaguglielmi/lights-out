@@ -210,7 +210,6 @@ class CompositionTests(RepoCase):
         self.assertIn("café — not tea.", text)
         self.assertIn("Second file, no trailing newline", text)
 
-    @unittest.expectedFailure  # DISAGREEMENT with ADR 0144 §2/§4: read_text() turns CRLF into LF. Drop the marker once fixed.
     def test_crlf_in_a_vendored_file_survives_composition(self) -> None:
         # §2/§3: the files are byte-identical and the hash covers every byte, so
         # the text a model receives must carry the same bytes.
@@ -552,6 +551,25 @@ class FindPinsAndComposedFilesTests(unittest.TestCase):
         self.assertEqual(role_prompt.composed_files(self.root), set())
 
 
+class RepositoryBoundaryTests(unittest.TestCase):
+    """ADR 0144 §4: a SKILLS= path that leaves the repository is refused, even with a PIN beside it."""
+
+    def test_a_path_outside_the_repository_is_refused(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name).resolve()
+        root = base / "repo"
+        make_role(root, skills="../outside/a.md")
+        files = {"a.md": b"outside text\n"}
+        for rel, data in files.items():
+            write(base / "outside" / rel, data)
+        write(base / "outside" / "PIN", pin_text(files))
+        with self.assertRaises(RolePromptError) as cm:
+            role_prompt.compose(root, "dev-worker", "../outside/a.md", "on")
+        self.assertIn("outside the repository", str(cm.exception))
+        self.assertIn("../outside/a.md", str(cm.exception))
+
+
 class SymlinkedRootTests(unittest.TestCase):
     """A repository root reached through a symlink (a checkout under a linked directory)."""
 
@@ -578,7 +596,6 @@ class SymlinkedRootTests(unittest.TestCase):
         self.assertNotIn(str(self.root), str(cm.exception))
         self.assertNotIn(str(self.root.resolve()), str(cm.exception))
 
-    @unittest.expectedFailure  # DISAGREEMENT with ADR 0144 §3: a ValueError escapes instead of a refusal. Drop the marker once fixed.
     def test_an_unlisted_path_is_a_refusal_not_a_crash_through_a_symlinked_root(self) -> None:
         write(self.vendor / "extra.md", "Not in the PIN.\n")
         with self.assertRaises(RolePromptError) as cm:
