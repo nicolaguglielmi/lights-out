@@ -1,6 +1,6 @@
 # ADR 0144 — Vendored engineering skills for the coding roles: one pinned, unmodified, credited skill (`tdd`) composed host-side after the role prompt, behind `ROLE_SKILLS`, off until measured
 
-- Status: proposed
+- Status: accepted (2026-12-13). The vendoring, the pin, the composition and the switch are in; the default stays `off` until §8's dev-worker leg runs, deferred by the owner on 2026-12-13.
 - Date: 2026-12-13
 - Milestone: M102
 - Amends: [ADR 0141](0141-sre-plugin-investigation-source.md) §2 and §10 (one `PIN` format, checked in `./go ci` as well as at image build); [ADR 0020](0020-adk-agents-and-go-for-launch-at-m7.md) §6 (the prompts check also reads vendored text); [ADR 0137](0137-labeled-diff-reviewer-and-catch-rate-eval.md) (the eval loads the composed instruction). Follows [ADR 0054](0054-the-project-map.md) §5 for the switch.
@@ -123,6 +123,12 @@ The owner wants the engineering skills published by Matt Pocock (github.com/matt
 
    No gain and no regression: the reviewer already caught every defective test-reviewer case without the skill, so this suite cannot show a gain (Consequences). The cost is measured: 19,152 more input tokens over 9 calls, 2,128 a call, against the 2,100 estimated in Provenance. The dev-worker leg is the one that can show an effect.
 
+   *Dev-worker leg: not measured yet, deferred by the owner on 2026-12-13.* Two reasons:
+   - **Cost.** The 2026-11-14 Gemini leg cost $3.58 at the cached price, $8.78 in the tower's ledger and $20.88 at the uncached list price. Two legs come to about $7, $18 or $42, above the roughly $10 the owner approved for §8 on every basis but the cached one.
+   - **Where it runs.** Each leg runs the full local plane, Gitea and the `gemini-cli` containers included, for about two hours. That breaks the rule that heavy container work runs on GitHub's runners and not on the owner's machine, and no workflow runs M24 on a runner.
+
+   The way to measure it is a runner workflow for M24: the ten tenacity tickets at their bases, one leg per `ROLE_SKILLS` value, with the logbooks ingested by `./go m24-check`. That workflow is its own milestone, and it needs the owner's go on its spend. Until it runs, `ROLE_SKILLS` stays `off` in every profile, and turning it on is the owner's choice per run.
+
 9. **Pin bump**, as ADR 0141 §10:
    - its own commit;
    - re-copy the files unmodified and update `PIN`;
@@ -164,7 +170,7 @@ L0 sets `ROLE_SKILLS=off`, and `AGENT_HARNESS=replay` reads no prompt. `./go dem
 
 - `./go ci` passes. `./go demo` is green and unchanged.
 - `./go harness-conformance` prints `GO` for each CLI harness.
-- The owner approves the spend for §8. Its numbers are recorded here as an amendment, and the profiles change in that commit. Then the status becomes `accepted`.
+- §8's test-reviewer leg is recorded (done, 2026-12-13). The dev-worker leg and any change of default wait for the M24 runner workflow (§8).
 
 ## Provenance
 
