@@ -49,6 +49,10 @@ CONFORMANCE=1 FLAGS=flags-file sh gates/flags-conformance.sh
 - **Proxy / Ingress SLO mode (`slo-ingress.promql`, default)**: reads upstream proxy/ingress counters and latency buckets (`traffic`, `error_rate`, `latency_p95`) with no app `/metrics` or `target_info` required (ADR 0098, ADR 0107).
 - **OTel app SLO mode (`slo.promql`)**: queries app-emitted `http_server_request_duration_seconds_*` joined with `target_info{service_version=...}`.
 
+## Read-only investigator (`gcp-cloud-deploy`)
+
+`gcp-cloud-deploy/infra` also creates a read-only investigator service account for `./go investigate` ([ADR 0141](../../docs/adr/0141-sre-plugin-investigation-source.md)): three viewer roles (`logging.viewer`, `run.viewer`, `clouddeploy.viewer`), an `investigator_members` variable for the principals that may mint a token, a Workload Identity binding for `github_repository`, and the output `investigator_service_account`. For CI, use the auth action with `token_format: access_token` and the investigator as `service_account`. Never create a key. Details are in [gcp-cloud-deploy/README.md](gcp-cloud-deploy/README.md).
+
 ## Security boundary
 
 - No static credentials: every plugin and managed adapter refuses static credential files inside `$WORKLOAD`, refuses static environment keys, and passes Bearer tokens to `curl` only on stdin (`-H @-` or `-H @file`), never in `argv`.

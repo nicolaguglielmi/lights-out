@@ -247,6 +247,29 @@ Two commands say how far you are:
 
 At L0 it is NO-GO by construction. [Toward production](docs/production.md) has every key behind these decisions, its default and where the default comes from.
 
+### An investigation on Google Cloud (opt-in)
+
+Read this first. The investigation sends the service's logs and resource descriptions from Google Cloud to the model provider. The role it uses, `logging.viewer`, reads every log in the project that is not a data-access log, not only the service's own. Run it only on a project where you accept that.
+
+It is off unless you ask. At L2 and L3, `./go investigate` runs a read-only investigation of an incident document on the `gemini-cli` harness. At L0 it refuses with one line. It needs a clone of lights-out and the engine, so the `lights-out` wrapper refuses it and names `./go`.
+
+1. Apply the Terraform that `./go cloud-setup CLOUD=gcp-cloud-deploy` stages. It creates an investigator service account with three viewer roles and no key. Set `investigator_members` to the people who may use it, and read the `investigator_service_account` output.
+2. Mint a token for that account, valid one hour, into a file under `.crew/`:
+
+```sh
+gcloud auth print-access-token --impersonate-service-account=<investigator> > .crew/investigate-token
+```
+
+3. Run it on an incident document:
+
+```sh
+./go investigate INCIDENT=<file> INVESTIGATE_TOKEN_FILE=.crew/investigate-token
+```
+
+It writes `.crew/investigations/<name>/incident.json`, a copy of your document with the findings added as evidence. A finding is kept only when its quote is what a recorded read-only command printed. The quote is not proof that the claim is true. `./go postmortem INCIDENT=<that file>` can then anchor a timeline entry to `evidence:<n>`. With `AUTO_INVESTIGATE_ON_ROLLBACK=on` the rollback loop runs it before the optional post mortem.
+
+The investigation uses two skills from [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin) (Apache-2.0, by Riccardo Carlesso), copied unmodified and pinned. See [ADR 0141](docs/adr/0141-sre-plugin-investigation-source.md). It has not yet run against a real project.
+
 ## If something goes wrong
 
 Run `./go doctor` first. It prints one line per item: the engine and whether it answers, the podman API socket, git, whether the workbench image is built, whether the plane's ports (3000, 5050, 8016, 9090, 9901 and `APP_PORT`, or where `.crew/ports.env` moved them; 8085 and 8086 too with the emulators) are free or held by the lights-out plane, and whether the key your profile needs is set in `.env` (the name, never the value). It ends with `GO: doctor` or `NO-GO: doctor — <items>`. `./go` also checks your engine before it builds anything and prints the command that fixes what is missing. The other cases:

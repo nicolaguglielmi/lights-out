@@ -34,6 +34,16 @@ Optional: `CLOUD_DEPLOY_TARGET` (default `prod`), `CLOUD_RUN_SERVICE` (default `
 - `env.sh` refuses `GOOGLE_APPLICATION_CREDENTIALS` and refuses static credential files (`*.json` service account keys, `*.pem`, `.aws/credentials`) inside `$WORKLOAD`.
 - Least-privilege Terraform IAM grants only Cloud Deploy releaser, Cloud Run developer, Artifact Registry writer, and scoped runtime service account user permissions, paired with a monthly `google_billing_budget` (default `50` USD, alerts at `50%` and `100%`).
 
+## Read-only investigator (opt-in)
+
+The Terraform also creates `<service_name>-investigator`, a service account for `./go investigate` ([ADR 0141](../../../docs/adr/0141-sre-plugin-investigation-source.md)). It is not the deployer. It holds three viewer roles and nothing else: Logs Viewer (`logging.viewer`), Cloud Run Viewer (`run.viewer`) and Cloud Deploy Viewer (`clouddeploy.viewer`). `logging.viewer` reads every non-data-access log in the project, and the investigation sends what it reads to the model provider.
+
+- `investigator_members` (default empty) lists the principals that may mint a short-lived token for it, through the Service Account Token Creator role, for example `["user:you@example.com"]`.
+- The same Workload Identity pool may use it from `github_repository`, through a Workload Identity User binding.
+- The output `investigator_service_account` is its email.
+
+Mint a token as in the README at the repository root. In CI, use the auth action with `token_format: access_token` and the investigator as `service_account`, and write the token to the file `INVESTIGATE_TOKEN_FILE` names. Never create a key for it.
+
 ## Conformance
 
 See [ADR 0104](../../../docs/adr/0104-cloud-delivery-plugins-and-outside-conformance.md) and [ADR 0058](../../../docs/adr/0058-outside-adapters-and-other-cis-as-surfaces.md). Run live against your GCP project:

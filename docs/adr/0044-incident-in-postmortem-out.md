@@ -150,3 +150,7 @@ ADR 0020 §3: the ops-triage toolset becomes four tools, and `ci/evals.sh` asser
 
 1. The evalset lands with the recording (`./go record-postmortem`), not before: `./go ci` stays green.
 2. The demo's tickets go to a copy seeded from `tickets/`; the done-when's "in `tickets/`" holds for `./go postmortem`, not for the demo.
+
+## Amendment 2026-12-13 (ADR 0141)
+
+[ADR 0141](0141-sre-plugin-investigation-source.md) adds two optional keys to the incident document, `evidence` and `investigation`, and one anchor, `evidence:<n>`, which `./go postmortem` accepts only for an entry the document holds. Both keys are absent unless `./go investigate` wrote them. The model still writes no times. Nothing else in this ADR changes.

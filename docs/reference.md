@@ -157,6 +157,7 @@ On macOS, podman runs inside `podman machine`, a VM. The docker CLI is compatibl
 ./go demo-triage     # prove a fake alert becomes an incident with ranked hypotheses and a proposal (no plane)
 ./go incident        # build an incident document from the release record: NAME= FROM= TO= [LOGS=<file>] [TICKET=<id>] (the plane only for TICKET)
 ./go postmortem      # run ops-triage on an incident document: INCIDENT=<file>; writes .crew/postmortem/<name>/ and files a ticket per action item
+./go investigate    # opt-in, L2/L3, clone only: read-only investigation of an incident on Google Cloud with the profile's harness (gemini-cli): INCIDENT=<file> [INVESTIGATE_TOKEN_FILE=<file>, a one-hour token for the investigator service account, never a key]; env AUTO_INVESTIGATE_ON_ROLLBACK=on|off (default off) runs it on a rollback before the optional post mortem; writes .crew/investigations/<name>/incident.json beside the run, never over the input; prints `GO: investigate — <summary>: <path>` or one `NO-GO: investigate — <reason>` line, and at L0 refuses with one line (ADR 0141)
 ./go demo-postmortem # replay the post mortem of fixtures/incidents/demo-rollback.json, tickets into a copy of tickets/ (no plane); NO-GO until it is recorded
 ./go record-postmortem # record that answer at L1 (PROFILE=l1); keeps the evalset and fixtures only if the eval passes
 ./go promote         # go-for-launch: the brief, then GO_FOR_LAUNCH=GO|NO-GO (or the terminal), then 100% or rollback

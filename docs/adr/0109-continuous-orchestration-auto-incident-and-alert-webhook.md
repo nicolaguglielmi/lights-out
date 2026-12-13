@@ -104,3 +104,7 @@ Written from this ADR before implementation:
   - Subprocess E2E rollback -> auto-incident test via `core/releases.py` in a temporary workspace.
   - Subprocess E2E `core/runner.py --once` against a stub `EVENT_BUS` + `STATE_STORE` and `SIGTERM` shutdown in `--poll-s` mode.
   - Recipe structure checks for `surfaces/gitlab-ci/tower-orchestrator.yml`, `surfaces/alerts/README.md`, and `actionlint` validation of `surfaces/github-actions/tower-orchestrator.yml`.
+
+## Amendment 2026-12-13 (ADR 0141)
+
+[ADR 0141](0141-sre-plugin-investigation-source.md) adds `AUTO_INVESTIGATE_ON_ROLLBACK` to `core/ops_loop.py`. It is off by default. When it is on, the investigation runs after the automatic incident and before the optional post mortem, and a failure is a non-fatal skip. Nothing else in this ADR changes.

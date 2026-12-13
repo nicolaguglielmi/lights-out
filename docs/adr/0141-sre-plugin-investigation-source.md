@@ -186,3 +186,17 @@ The owner wants GoogleCloudPlatform/sre-plugin (Apache-2.0) to be usable by the 
 - The roles exist: `logging.viewer` (…/iam/docs/roles-permissions/logging), `run.viewer` (…/run/docs/reference/iam/roles), `clouddeploy.viewer`, including rollouts and releases (…/deploy/docs/iam-roles-permissions), and `monitoring.viewer` (…/iam/docs/roles-permissions/monitoring).
 - `projects.testIamPermissions` takes `POST …/v3/projects/*:testIamPermissions` (…/resource-manager/reference/rest/v3/projects/testIamPermissions).
 - **Not verified:** whether gcloud honours `HTTPS_PROXY`; bundled Python on the arm64 archive; whether `logging.viewer` suffices for the Logging MCP.
+
+## Amendments
+
+### Amendment 2026-12-13 (M101 build)
+
+The decision above stands. The build differs from the text in these places.
+
+1. **Owner's approval, 2026-12-13.** The owner approved three departures: the two skills ship as prompt text, the investigation runs on the `gemini-cli` harness only, and there is no Cloud Monitoring.
+2. **The Google Cloud CLI pin.** The CLI is pinned by the multi-arch index digest of Google's image `gcr.io/google.com/cloudsdktool/google-cloud-cli:595.0.0-slim` (looked up 2026-12-13) and copied into the `investigate` stage of the image. It is not a `release.env` archive with a sha256 per architecture. An adapter's `release.env` is reserved by `ci/harness-shape.sh` for the harness CLI's own pin.
+3. **Where the output lives.** The investigated document is written to `.crew/investigations/<name>/incident.json`, beside the run, never over the input. The shim's record lives in `.crew/investigations/<name>/commands`, a sibling of `OUT`, mounted at `/var/log/crew-commands`. The model's `OUT` mount never exposes it.
+4. **The record's shape.** The shim records argv with `gcloud` as its first element.
+5. **A third guard pattern.** The guard gained `CLOUDSDK_`, which covers gcloud's settings, the token file path included.
+6. **Conformance seams.** They are `CONFORMANCE_GCLOUD` and `CONFORMANCE_IAM_URL`, honoured only with `CONFORMANCE=1`.
+7. **Clone only.** `./go investigate` is a clone-only command (`core/cli.py`, `surface="clone"`). The `lights-out` wrapper refuses it and names `./go`, because it needs compose and the engine.
