@@ -80,6 +80,22 @@ services:
       <<: *crew-env
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
 
+  # The gemini-cli harness's read-only investigation on Google Cloud
+  # (docs/adr/0141): the same Containerfile's `investigate` stage, always on
+  # the workbench. Only the token file mounted by investigate.sh reaches it.
+  gemini-cli-investigate:
+    <<: *crew-worker
+    build:
+      context: ./adapters/gemini-cli
+      dockerfile: Containerfile
+      target: investigate
+      args:
+        WORKBENCH_IMAGE: ${WORKBENCH_IMAGE:?set by ./go}
+        HARNESS_BASE_IMAGE: ${WORKBENCH_IMAGE:?set by ./go}
+    environment:
+      <<: *crew-env
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
   # The claude-code AgentHarness worker (docs/adr/0041): Anthropic only.
   claude-code:
     <<: *crew-worker

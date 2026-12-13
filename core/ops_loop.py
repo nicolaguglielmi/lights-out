@@ -355,6 +355,29 @@ def _run_postmortem(incident_path: str, env: Mapping[str, str]) -> dict[str, Any
     return {"status": "skipped", "reason": reason}
 
 
+def _run_investigate(incident_path: str, env: Mapping[str, str]) -> dict[str, Any]:
+    """Run core/investigate.sh when opted in (docs/adr/0141 §7): a paid, read-only run; never fails the caller."""
+    inv_env = dict(env)
+    inv_env["INCIDENT"] = incident_path
+    proc = subprocess.run(  # nosec B603 B607 - fixed core/investigate.sh script, ADR 0141
+        ["sh", os.path.join("core", "investigate.sh")],
+        env=inv_env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    line = (proc.stdout or "").strip().splitlines()[-1] if (proc.stdout or "").strip() else ""
+    if proc.returncode == 0 and line.startswith("GO: ") and line.endswith(".json"):
+        print(f"[ops-loop] investigate: {line}", file=sys.stderr)
+        return {"status": "ok", "line": line, "path": line.rsplit(": ", 1)[-1]}
+    reason = line or f"core/investigate.sh exited {proc.returncode}"
+    print(f"[ops-loop] investigation skipped: {reason}", file=sys.stderr)
+    return {"status": "skipped", "reason": reason}
+
+
 def on_rollback(
     record_path: str,
     env: Mapping[str, str] | None = None,
@@ -423,9 +446,19 @@ def on_rollback(
         fh.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
     print(f"[ops-loop] incident written: {out_path}", file=sys.stderr)
 
+    # The investigation is off unless asked for: it spends the model and reads
+    # production logs (docs/adr/0141 §7). When it admits evidence, the post
+    # mortem reads the investigated document.
+    inv_result = None
+    pm_input = out_path
+    if cfg.get("AUTO_INVESTIGATE_ON_ROLLBACK") == "on":
+        inv_result = _run_investigate(out_path, cfg)
+        if inv_result.get("status") == "ok":
+            pm_input = inv_result["path"]
+
     pm_result = None
     if cfg.get("AUTO_POSTMORTEM_ON_ROLLBACK") == "on":
-        pm_result = _run_postmortem(out_path, cfg)
+        pm_result = _run_postmortem(pm_input, cfg)
         if pm_result.get("status") == "ok":
             perimeters = _postmortem_perimeters(doc, cfg)
             if perimeters is not None:
@@ -435,6 +468,7 @@ def on_rollback(
         "incident_path": out_path,
         "incident": doc,
         "postmortem": pm_result,
+        **({"investigation": inv_result} if inv_result is not None else {}),
     }
 
 

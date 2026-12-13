@@ -1,0 +1,8 @@
+# The upstream this directory copies, unmodified (docs/adr/0141 §2, §10).
+# SHA256SUMS beside this file is checked by `sha256sum -c` when the
+# investigate image is built; a bump is its own commit (ADR 0141 §10).
+REPO=https://github.com/GoogleCloudPlatform/sre-plugin
+COMMIT=1af0c19efd6854e3d818633b1d42830c4a6455bf
+TAG=0.1.25
+DATE=2026-12-04
+LICENSE=Apache-2.0

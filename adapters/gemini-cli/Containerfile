@@ -16,7 +16,7 @@ ARG WORKBENCH_IMAGE
 ARG HARNESS_BASE_IMAGE
 FROM ${WORKBENCH_IMAGE} AS workbench
 
-FROM ${HARNESS_BASE_IMAGE}
+FROM ${HARNESS_BASE_IMAGE} AS base
 
 COPY --from=workbench /usr/local/bin/node /opt/harness/node/bin/node
 COPY --from=workbench /usr/local/lib/node_modules/npm /opt/harness/node/lib/node_modules/npm
@@ -50,3 +50,29 @@ COPY entrypoint.sh /usr/local/bin/crew-entrypoint
 RUN chmod 0755 /usr/local/bin/crew-entrypoint
 
 ENTRYPOINT ["/usr/local/bin/crew-entrypoint"]
+
+# The read-only investigation on Google Cloud (docs/adr/0141 §2, §5): the
+# same CLI and hooks, plus the Google Cloud CLI copied from Google's own
+# image, pinned by its index digest (595.0.0-slim, looked up 2026-12-13),
+# the two sre-plugin skills checked against SHA256SUMS, and the recording
+# shim as the only `gcloud` on PATH; the real binary stays off PATH under
+# /opt/google-cloud-sdk, a path the guard denies. Built only by
+# `./go investigate` and the conformance suite (compose service
+# gemini-cli-investigate, on the workbench, never a workload toolchain).
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:595.0.0-slim@sha256:bc8a125ca7ce41ad8727b81a94a0aad7af03ceb0ec600d0aa3cbe2ed5db8e393 AS gcloud
+
+FROM base AS investigate
+COPY --from=gcloud /usr/lib/google-cloud-sdk /opt/google-cloud-sdk
+COPY investigate/sre-plugin/ /opt/sre-plugin/
+COPY investigate/gcloud /usr/local/bin/gcloud
+COPY investigate-entrypoint.sh /usr/local/bin/crew-investigate
+RUN set -eu; \
+    cd /opt/sre-plugin && sha256sum -c SHA256SUMS; \
+    chmod 0755 /usr/local/bin/gcloud /usr/local/bin/crew-investigate; \
+    CLOUDSDK_CONFIG=/tmp/gcloud-build /opt/google-cloud-sdk/bin/gcloud --version; \
+    rm -rf /tmp/gcloud-build
+ENTRYPOINT ["/usr/local/bin/crew-investigate"]
+
+# The coding worker, the default target: everything in `base`, nothing
+# of the investigation.
+FROM base AS worker

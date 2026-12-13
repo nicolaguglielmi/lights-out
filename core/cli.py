@@ -205,6 +205,7 @@ COMMANDS = (
     _c("ops", "auto-incident", keys=("RELEASE_RECORD",)),
     _c("ops", "incident", keys=("NAME", "FROM", "TO", "LOGS")),
     _c("ops", "postmortem"),
+    _c("ops", "investigate", keys=("INCIDENT", "INVESTIGATE_TOKEN_FILE"), surface="clone"),
     _c("ops", "dora"),
     _c("ops", "spend"),
     _c("ops", "top", keys=("LOGBOOK_FILE", "LOGBOOK", "URL", "ONCE", "JSON", "POLL_S", "VIEW", "WIDTH", "HEIGHT")),

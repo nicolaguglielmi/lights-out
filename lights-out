@@ -90,7 +90,7 @@ state_cmds="next dora spend cloud-setup map network scoreboard auto-incident inc
 plane_cmds="start intake answer intake-confirm assign up down smoke release promote console evidence provenance try watch request resume audit production-readiness"
 gate_cmds="init try gates test-proof test-integrity adr-check migration-safety doctor map production-readiness version"
 domains="repo ticket release ops config completion"
-top_words="repo ticket release ops config completion init try gates test-proof test-integrity adr-check migration-safety doctor map corpus genesis map-brief-eval intake request answer intake-confirm assign resume network audit epics spec-split up down smoke promote evidence provenance production-readiness watch alert-webhook triage auto-incident incident postmortem dora spend top charts-conformance metrics-conformance orchestrator-conformance m24-check demo-loop reviewer-eval portfolio start next cloud-setup scoreboard agents tracker-conformance console-build jury live-preflight thresholds console version"
+top_words="repo ticket release ops config completion init try gates test-proof test-integrity adr-check migration-safety doctor map corpus genesis map-brief-eval intake request answer intake-confirm assign resume network audit epics spec-split up down smoke promote evidence provenance production-readiness watch alert-webhook triage auto-incident incident postmortem investigate dora spend top charts-conformance metrics-conformance orchestrator-conformance m24-check demo-loop reviewer-eval portfolio start next cloud-setup scoreboard agents tracker-conformance console-build jury live-preflight thresholds console version"
 completion_extra_keys="REQUEST_BY REQUEST_VIA ATTEMPT ONCE POLL_S RUNNER_WORKERS WORKERS INTAKE_NETWORK_SPLIT NETWORK_AUTO_SPLIT ALERT_FILE RELEASE_RECORD NAME FROM TO LOGS MAP_FILE SLO_MODE CORPUS_FULL LOGBOOK_FILE LOGBOOK URL JSON VIEW WIDTH HEIGHT TICKET_FILE PROVENANCE_DIR PROVENANCE_ATTACH PROVENANCE_ATTACH_REQUIRED TRACKER CHARTS METRICS ORCHESTRATOR REVIEWER_ROLE THINKING PORTFOLIO_REPOS"
 
 # die MESSAGE [STATUS]: one stderr line, exit 1; a usage or contract error exits 2 before any
@@ -108,7 +108,7 @@ verbs_of() {
     repo) echo "init try gates test-proof test-integrity adr-check migration-safety doctor map corpus genesis map-brief-eval" ;;
     ticket) echo "intake request answer intake-confirm assign resume network audit epics spec-split" ;;
     release) echo "up down smoke deploy promote evidence provenance production-readiness" ;;
-    ops) echo "watch alert-webhook triage auto-incident incident postmortem dora spend top charts-conformance metrics-conformance orchestrator-conformance m24-check demo-loop reviewer-eval portfolio" ;;
+    ops) echo "watch alert-webhook triage auto-incident incident postmortem investigate dora spend top charts-conformance metrics-conformance orchestrator-conformance m24-check demo-loop reviewer-eval portfolio" ;;
     config) echo "start next cloud-setup scoreboard agents tracker-conformance console-build jury live-preflight thresholds" ;;
     completion) echo "bash zsh fish" ;;
   esac
@@ -222,7 +222,7 @@ if [ -n "$domain" ]; then
   shift
   case "$domain:$verb" in
     release:deploy) cmd=release ;;
-    repo:corpus|config:agents|config:tracker-conformance|ops:charts-conformance|ops:metrics-conformance|ops:orchestrator-conformance|config:console-build) usage_die "$domain $verb needs a clone of lights-out, not the image: run ./go $verb" ;;
+    repo:corpus|config:agents|config:tracker-conformance|ops:investigate|ops:charts-conformance|ops:metrics-conformance|ops:orchestrator-conformance|config:console-build) usage_die "$domain $verb needs a clone of lights-out, not the image: run ./go $verb" ;;
     *) cmd=$verb ;;
   esac
 fi

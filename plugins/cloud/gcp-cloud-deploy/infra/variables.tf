@@ -54,3 +54,9 @@ variable "initial_image" {
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
   description = "Initial Cloud Run container image before first lights-out deploy"
 }
+
+variable "investigator_members" {
+  type        = list(string)
+  default     = []
+  description = "Principals allowed to mint a short-lived token for the read-only investigator, e.g. [\"user:you@example.com\"] (docs/adr/0141 §4)"
+}

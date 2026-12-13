@@ -1,0 +1,55 @@
+#!/bin/sh
+# The only `gcloud` on PATH in the investigate image (docs/adr/0141 §4, §5):
+# allows a fixed set of read commands, refuses everything else, and records
+# every call — refused ones too — as /var/log/crew-commands/<n>.json
+# ({n, argv, exit, refused}), <n>.out and <n>.err. core/investigate.py
+# admits a finding only when its quote is in a recorded <n>.out. The real
+# binary and the record directory are fixed paths, never read from the
+# environment, so a command cannot point the record at another program;
+# the guard denies both paths in the model's own commands. IAM is the
+# boundary: this list is defense in depth (the identity is a viewer).
+set -u
+real=/opt/google-cloud-sdk/bin/gcloud
+record=/var/log/crew-commands
+
+n=1
+while ! mkdir "$record/$n.lock" 2>/dev/null; do
+  [ -d "$record" ] || { printf 'gcloud shim: %s is missing; the investigate entry mounts it\n' "$record" >&2; exit 1; }
+  n=$((n + 1))
+done
+printf '[command %s]\n' "$n" >&2
+
+# The command path: the words before the first flag, which must come first.
+refused=""
+case "$*" in
+  "logging read "*|"logging logs list"|"logging logs list "*) ;;
+  "run services list"|"run services list "*|"run services describe "*) ;;
+  "run revisions list"|"run revisions list "*|"run revisions describe "*) ;;
+  "deploy releases list"|"deploy releases list "*|"deploy releases describe "*) ;;
+  "deploy rollouts list"|"deploy rollouts list "*|"deploy rollouts describe "*) ;;
+  "deploy delivery-pipelines describe "*|"deploy delivery-pipelines list"|"deploy delivery-pipelines list "*) ;;
+  "deploy targets list"|"deploy targets list "*|"deploy targets describe "*) ;;
+  *) refused="not one of the read commands this investigation allows (docs/adr/0141 §4)" ;;
+esac
+# Flags that would change who is asking, read a file, or print the token.
+for a in "$@"; do
+  case "$a" in
+    --impersonate-service-account*|--account*|--access-token-file*|--configuration*|--flags-file*|--credential-file-override*|--log-http*|--billing-project*)
+      refused="the flag ${a%%=*} is not allowed (docs/adr/0141 §4)" ;;
+  esac
+done
+
+if [ -n "$refused" ]; then
+  : > "$record/$n.out"
+  printf 'gcloud shim: refused: %s\n' "$refused" > "$record/$n.err"
+  jq -n --argjson n "$n" '{n: $n, argv: $ARGS.positional, exit: 2, refused: true}' --args -- gcloud "$@" > "$record/$n.json"
+  printf 'gcloud shim: refused: %s\n' "$refused" >&2
+  exit 2
+fi
+
+rc=0
+"$real" "$@" > "$record/$n.out" 2> "$record/$n.err" || rc=$?
+jq -n --argjson n "$n" --argjson exit "$rc" '{n: $n, argv: $ARGS.positional, exit: $exit, refused: false}' --args -- gcloud "$@" > "$record/$n.json"
+cat "$record/$n.out"
+cat "$record/$n.err" >&2
+exit "$rc"

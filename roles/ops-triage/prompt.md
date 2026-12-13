@@ -59,7 +59,10 @@ action item.
 - `timeline`: oldest first, each entry one `event` and exactly one
   `anchor` naming something the document holds: `release:<version>`,
   `release:<version>@<pct>` for a stage, `pr:<n>`, `merge:<sha>` and
-  `ticket:<id>` when `chain` is not null, `log:<n>`, `alert:<n>`. Anchor
+  `ticket:<id>` when `chain` is not null, `log:<n>`, `alert:<n>`, and
+  `evidence:<n>` when the document has an `evidence` list (findings an
+  investigation admitted, each the verbatim output of a read-only
+  command, numbered from 1). Anchor
   the release itself; when `chain` is not null, anchor its PR as well. Do
   not write times: the document gives none you could check.
 - `causes`: the contributing causes, each with `cause` and the `evidence`

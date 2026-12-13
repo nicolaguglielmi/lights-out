@@ -57,6 +57,7 @@
 #   ./go demo-triage    prove a fake alert becomes an incident with ranked hypotheses and a proposal
 #   ./go incident       build an incident document from the release record: NAME= FROM= TO= [LOGS=] [TICKET=]
 #   ./go postmortem     run the ops-triage role on an incident document: INCIDENT=<file>, one ticket per action item
+#   ./go investigate    read-only investigation of an incident on Google Cloud (L2/L3, opt-in): INCIDENT=<file> [INVESTIGATE_TOKEN_FILE=] (ADR 0141)
 #   ./go demo-postmortem prove the incident captured from demo-rollback becomes a post mortem and a fix ticket, no plane
 #   ./go watch          continuous tower orchestrator draining EVENT_BUS: [ONCE=1] [POLL_S=<sec>] (ADR 0109)
 #   ./go alert-webhook  normalize an alert JSON file or serve alert webhook on localhost:8097: [ALERT_FILE=<json>] (ADR 0109)

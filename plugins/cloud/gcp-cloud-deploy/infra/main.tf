@@ -83,6 +83,34 @@ resource "google_service_account_iam_member" "deployer_act_as_runtime" {
   member             = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+# The read-only investigation of an incident (docs/adr/0141 §4): its own
+# identity, never the deployer, with three viewer roles and nothing else —
+# no roles/viewer, no monitoring role, no private logs, and no key. It is
+# reached by a short-lived token: impersonated by investigator_members, or
+# through the repository's keyless OIDC login below.
+resource "google_service_account" "investigator" {
+  account_id   = "${var.service_name}-investigator"
+  display_name = "lights-out read-only incident investigator"
+}
+
+resource "google_project_iam_member" "investigator_roles" {
+  for_each = toset([
+    "roles/logging.viewer",
+    "roles/run.viewer",
+    "roles/clouddeploy.viewer",
+  ])
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.investigator.email}"
+}
+
+resource "google_service_account_iam_member" "investigator_token_creators" {
+  for_each           = toset(var.investigator_members)
+  service_account_id = google_service_account.investigator.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = each.value
+}
+
 resource "google_iam_workload_identity_pool" "ci" {
   workload_identity_pool_id = "${var.service_name}-ci-pool"
   display_name              = "lights-out CI OIDC Pool"
@@ -108,6 +136,12 @@ resource "google_iam_workload_identity_pool_provider" "github_oidc" {
 
 resource "google_service_account_iam_member" "github_wif_binding" {
   service_account_id = google_service_account.deployer.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.ci.name}/attribute.repository/${var.github_repository}"
+}
+
+resource "google_service_account_iam_member" "github_wif_investigator" {
+  service_account_id = google_service_account.investigator.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.ci.name}/attribute.repository/${var.github_repository}"
 }

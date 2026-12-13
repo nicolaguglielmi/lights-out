@@ -13,6 +13,7 @@ it, and core prints that evidence under the model's sentence.
 
 import json
 import re
+import shlex
 import sys
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -76,6 +77,22 @@ def validate(path: str) -> dict:
         bad('"chain" is neither null nor {ticket, pr, merge}')
     if "traces" in doc and doc["traces"] is not None and not isinstance(doc["traces"], list):
         bad('"traces" is not a list')
+    # An investigation's admitted evidence (docs/adr/0141 §6): optional, and
+    # the two keys come together, since core/investigate.py writes both.
+    if ("evidence" in doc) != ("investigation" in doc):
+        bad('"evidence" and "investigation" come together or not at all')
+    if "evidence" in doc:
+        evidence = doc["evidence"]
+        if not isinstance(evidence, list) or not evidence or not all(
+            isinstance(e, dict)
+            and isinstance(e.get("claim"), str) and e["claim"]
+            and isinstance(e.get("quote"), str) and e["quote"]
+            and isinstance(e.get("command"), list) and all(isinstance(a, str) for a in e["command"])
+            for e in evidence
+        ):
+            bad('"evidence" is not a non-empty list of {claim, command, quote}')
+        if not isinstance(doc["investigation"], dict):
+            bad('"investigation" is not an object')
     return doc
 
 
@@ -115,6 +132,12 @@ def anchor_evidence(anchor: str, doc: dict) -> list[str]:
             raise Fail(f"names no {label} in the incident")
         item = items[int(rest) - 1]
         return [item if kind == "log" else str(item.get("headline", ""))]
+    if kind == "evidence":
+        items = doc.get("evidence") or []
+        if not rest.isdigit() or not 1 <= int(rest) <= len(items):
+            raise Fail("names no evidence in the incident")
+        item = items[int(rest) - 1]
+        return [f"$ {shlex.join(item['command'])}"] + item["quote"].split("\n")
     if kind == "trace":
         traces = doc.get("traces")
         if not isinstance(traces, list):
@@ -186,7 +209,7 @@ def check(path: str, calls_path: str) -> dict:
             if not isinstance(a, dict) or not str(a.get(field, "")).strip():
                 raise Fail(f"action {n} has no {field}")
 
-    return {
+    checked = {
         "incident": doc["name"],
         "title": str(args.get("title", "")).strip() or doc["name"],
         "window": doc["window"],
@@ -199,6 +222,12 @@ def check(path: str, calls_path: str) -> dict:
             for n, a in enumerate(actions, 1)
         ],
     }
+    inv = doc.get("investigation")
+    if isinstance(inv, dict):  # only when investigated: older post mortems keep their bytes
+        checked["investigation"] = {k: inv.get(k) for k in ("source", "harness", "model", "confidence")}
+        checked["investigation"]["evidence"] = len(doc["evidence"])
+        checked["investigation"]["rejected"] = len(inv.get("rejected") or [])
+    return checked
 
 
 def model_line(run: dict) -> str:
@@ -231,6 +260,16 @@ def render(checked_path: str, tickets_path: str, run_path: str, out_dir: str) ->
             else "none: not released by the tower"
         ),
         f"- Model: {model_line(run)}",
+    ]
+    inv = pm.get("investigation")
+    if inv:
+        lines.append(
+            f"- Investigation: {inv['evidence']} evidence admitted, {inv['rejected']} rejected, "
+            f"from {inv.get('source') or 'an unknown source'} on {inv.get('harness') or '?'} "
+            f"{inv.get('model') or '?'} ({inv.get('confidence')} confidence); each quote is what a recorded "
+            "read-only command printed, not proof the claim is true"
+        )
+    lines += [
         "",
         "## Timeline",
         "",

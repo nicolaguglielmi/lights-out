@@ -1509,6 +1509,10 @@ demo-triage: ## Prove a fake alert becomes an incident with ranked hypotheses an
 incident: ## Build an incident document from the release record: NAME=<slug> FROM=<utc> TO=<utc> [LOGS=<file>] [TICKET=<id>, the one option that needs the plane] (docs/adr/0044 §2)
 	@NAME="$(NAME)" FROM="$(FROM)" TO="$(TO)" LOGS="$(LOGS)" TICKET="$(if $(filter command line,$(origin TICKET)),$(TICKET))" sh core/incident.sh
 
+.PHONY: investigate
+investigate: ## Investigate an incident on Google Cloud with the profile's harness, read-only, opt-in: INCIDENT=<file> [INVESTIGATE_TOKEN_FILE=<file>] → .crew/investigations/<name>/incident.json (docs/adr/0141)
+	@INCIDENT="$(INCIDENT)" sh core/investigate.sh
+
 .PHONY: postmortem
 postmortem: ## Run the ops-triage role on an incident document: INCIDENT=<file> → .crew/postmortem/<name>/postmortem.md and one ticket per action item (docs/adr/0044 §5)
 	@INCIDENT="$(INCIDENT)" sh core/postmortem.sh

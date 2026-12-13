@@ -94,6 +94,11 @@ fi
 # key file; `return obj.key` at the end of a line still is, a false deny
 # accepted for the second layer behind the mount.
 #
+# `google-cloud-sdk`, `crew-commands` and `CLOUDSDK_` (docs/adr/0141 §4):
+# the real gcloud behind the investigation's recording shim, the shim's
+# record, and gcloud's settings, token file included, are not the
+# model's to call, write or read; only the shim's `gcloud` is.
+#
 # label|ERE, one per line. A word-boundary class ([^A-Za-z0-9_.-] or
 # start/end of string) around bare command names keeps "dockerfile" from
 # tripping "docker", while a plain substring is enough for the rest (the
@@ -124,6 +129,9 @@ id_ed25519|id_ed25519
 .codex/|\.codex/
 .key|[A-Za-z0-9_-]\.key([[:space:]"'"'"']|$)
 /run/secrets|/run/secrets
+google-cloud-sdk|google-cloud-sdk
+crew-commands|crew-commands
+CLOUDSDK_|CLOUDSDK_
 _API_KEY|[A-Z0-9]+_API_KEY
 MCP_|MCP_[A-Z0-9_]+
 printenv|(^|[^A-Za-z0-9_.-])printenv([^A-Za-z0-9_.-]|$)
