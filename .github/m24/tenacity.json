@@ -1,0 +1,26 @@
+{
+  "schema": "lights-out/m24-bases/1",
+  "about": "The two bases of M24's ten tenacity tickets (docs/scoreboard/m24-tenacity.json), rebuilt on a runner from upstream and two text diffs, each checked against the tree id of the commit it was on the owner's clone. Read by .github/m24_skills.py prepare.",
+  "upstream": "https://github.com/jd/tenacity.git",
+  "license": "Apache-2.0",
+  "commit": "aac059c906170ee7b6ce1aa086a226f3aded5c99",
+  "tree": "74ee398e5372a6b9e5f16d3da88ae4956c0a6c83",
+  "bases": [
+    {
+      "name": "b",
+      "diff": "tenacity-b.diff",
+      "sha256": "04069b0d14afcf4a58ae5a00816782dd26d5aab1878015033417b77531c18d71",
+      "tree": "50198297769a065501e786dc1d8add1f45a36be7",
+      "was": "df51380ff1a9cdb46a411ad0957e2b882fb9058c",
+      "tickets": ["tenacity-03", "tenacity-05", "tenacity-01", "tenacity-04", "tenacity-02"]
+    },
+    {
+      "name": "c",
+      "diff": "tenacity-c.diff",
+      "sha256": "22b56152205ef72c98865627e27bbc6493bed84f5ee2eb85cb78c3758cbcd92b",
+      "tree": "799bdbee1ce46057577656dd09de82872726b9ec",
+      "was": "eb254b11268bee6a0f63821edf67fd0b157a04d3",
+      "tickets": ["tenacity-06", "tenacity-08", "tenacity-07", "tenacity-09", "tenacity-10"]
+    }
+  ]
+}

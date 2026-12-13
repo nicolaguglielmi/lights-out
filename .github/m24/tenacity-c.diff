@@ -1,0 +1,503 @@
+diff --git a/.lights-out/runners/score.py b/.lights-out/runners/score.py
+index 121a1d1c119d934629dfcd8f4097556e4b5ef4df..8a10c8cdce9d3eba826e4b77550199c0a804f245 100644
+--- a/.lights-out/runners/score.py
++++ b/.lights-out/runners/score.py
+@@ -13,15 +13,24 @@ session was already scoped and filtered by mutation.sh before
+ `exec` ran). Every mutant not in {killed, survived} is excluded from the
+ population entirely:
+ 
+-- "incompetent" (cosmic_ray.work_item.TestOutcome.INCOMPETENT): the mutated
+-  code no longer runs at all (raised before the test suite could observe
+-  it) -- says nothing about the tests.
++- "incompetent" (cosmic_ray.work_item.TestOutcome.INCOMPETENT) with the
++  worker outcome "exception" (cosmic_ray/mutating.py): applying the
++  mutation raised -- says nothing about the tests.
+ - a null `test_outcome`: either skipped (cr-filter-lines, cr-filter-
+   operators or cr-filter-pragma marked it WorkerOutcome.SKIPPED before
+   `exec` ever ran it) or WorkerOutcome.NO_TEST (cosmic-ray could not apply
+   that occurrence of the operator at all). Neither is a signal about the
+   tests either.
+ 
++"incompetent" with the worker outcome "normal" is the other source in
++8.7.0 (cosmic_ray/testing.py, run_tests): the test command could not be run
++at all -- Popen(shlex.split(command)) raised, so no test ran, for instance
++on a `VAR=value cmd` line, which is not a program without a shell. That is
++the tool failing, not a mutant: the scorer prints no score, says so on
++stderr and exits 1, which the mutation gate reads as a failed run. Found in
++M24 phase C (2026-11-11), where it turned every mutant of a production
++change into a GO by absence of subject.
++
+ Timeouts need no special case: read from cosmic_ray/testing.py in the
+ installed 8.7.0 package, `run_tests()` already reports a timed-out run as
+ `(TestOutcome.KILLED, "timeout")` -- by the time a result reaches this
+@@ -44,6 +53,7 @@ def main() -> int:
+     killed = 0
+     survived = 0
+     excluded = 0
++    not_run = 0
+     survivor_lines: list[str] = []
+ 
+     for lineno, raw_line in enumerate(sys.stdin, start=1):
+@@ -57,8 +67,11 @@ def main() -> int:
+             return 1
+ 
+         test_outcome = None if result is None else result.get("test_outcome")
++        worker_outcome = None if result is None else result.get("worker_outcome")
+ 
+-        if test_outcome == "killed":
++        if test_outcome == "incompetent" and worker_outcome == "normal":
++            not_run += 1
++        elif test_outcome == "killed":
+             killed += 1
+         elif test_outcome == "survived":
+             survived += 1
+@@ -71,6 +84,16 @@ def main() -> int:
+             # None (skipped or no-test) or "incompetent": not in the population.
+             excluded += 1
+ 
++    if not_run:
++        print(
++            f"score: cosmic-ray could not run the test command for {not_run} "
++            "mutant(s) (cosmic_ray/testing.py); no test ran, so this is not a "
++            "score. A command it splits without a shell cannot start with "
++            "VAR=value: set the variable before the runner instead",
++            file=sys.stderr,
++        )
++        return 1
++
+     total = killed + survived
+     score = (killed / total) if total > 0 else None
+ 
+diff --git a/.lights-out/tickets/tenacity-06.md b/.lights-out/tickets/tenacity-06.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..60a9b69e0f272686814816f66a072ee99e516ac6
+--- /dev/null
++++ b/.lights-out/tickets/tenacity-06.md
+@@ -0,0 +1,45 @@
++# tenacity-06 — `wait_exponential` with a zero multiplier returns `max` after many attempts
++
++- Status: open
++- Labels: bug, wait, M24
++- Feature: wait-strategies
++- Found: 2026-11-11, upstream issue jd/tenacity#710 (open); reproduced at 01db331
++
++## Problem
++
++`tenacity/wait.py`, `wait_exponential.__call__`, computes `exp_base ** exponent`
++before multiplying by `multiplier`. With `multiplier=0` the power still
++overflows at a high attempt number (`2.0 ** 1024`, or `0.0 * 2 ** 1024`
++converting a huge integer to a float), the `OverflowError` branch returns
++`self.max`, and a strategy configured never to grow waits the cap instead:
++
++    >>> from types import SimpleNamespace
++    >>> from tenacity import wait_exponential
++    >>> wait_exponential(multiplier=0.0, max=60)(SimpleNamespace(attempt_number=1025))
++    60.0
++
++A zero multiplier means the exponential term is zero at every attempt, so the
++wait is the configured `min` (0 by default).
++
++## Acceptance criteria
++
++Given `wait_exponential(multiplier=0.0, max=60)`
++When it is called with a retry state whose `attempt_number` is 1025
++Then it returns 0.
++
++Given `wait_exponential(multiplier=0, exp_base=2.0, max=60)`
++When it is called with a retry state whose `attempt_number` is 1025
++Then it returns 0.
++
++Given `wait_exponential(multiplier=0.0, min=5, max=60)`
++When it is called with a retry state whose `attempt_number` is 1025
++Then it returns 5.
++
++Given the tests already in `tests/test_tenacity.py`
++When the suite runs after the change
++Then every one of them passes unchanged.
++
++## Perimeter
++
++- `tenacity/wait.py`
++- `tests/test_tenacity.py`
+diff --git a/.lights-out/tickets/tenacity-07.md b/.lights-out/tickets/tenacity-07.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ecb00f466deb3d1f541d25dd60668644275597f
+--- /dev/null
++++ b/.lights-out/tickets/tenacity-07.md
+@@ -0,0 +1,39 @@
++# tenacity-07 — `sum()` of many wait strategies raises `RecursionError`
++
++- Status: open
++- Labels: bug, wait, M24
++- Feature: wait-strategies
++- Found: 2026-11-11, upstream issue jd/tenacity#748 (open); reproduced at 01db331
++
++## Problem
++
++`tenacity/wait.py`: `wait_base.__add__` returns `wait_combine(self, other)`, so
++`sum()` over a list of strategies builds a left-nested chain of
++`wait_combine`, one level per element. Calling it recurses once per level,
++and a long list exceeds the interpreter's recursion limit:
++
++    >>> from tenacity import RetryCallState, Retrying, wait_fixed
++    >>> state = RetryCallState(Retrying(), fn=None, args=(), kwargs={})
++    >>> sum([wait_fixed(1) for _ in range(1000)])(state)
++    RecursionError: maximum recursion depth exceeded
++
++`wait_combine(*strategies)` over the same list returns `1000.0`.
++
++## Acceptance criteria
++
++Given a list of 1000 `wait_fixed(1)` strategies
++When `sum()` of that list is called with a retry state, under the interpreter's default recursion limit
++Then it returns `1000.0` and raises no `RecursionError`.
++
++Given `wait_fixed(1) + wait_fixed(2) + wait_fixed(3)`
++When it is called with a retry state
++Then it returns `6.0`.
++
++Given the tests already in `tests/test_tenacity.py`
++When the suite runs after the change
++Then every one of them passes unchanged.
++
++## Perimeter
++
++- `tenacity/wait.py`
++- `tests/test_tenacity.py`
+diff --git a/.lights-out/tickets/tenacity-08.md b/.lights-out/tickets/tenacity-08.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7fd5aae1f81e460f2def9bac698dfa90699999a
+--- /dev/null
++++ b/.lights-out/tickets/tenacity-08.md
+@@ -0,0 +1,39 @@
++# tenacity-08 — `retry_if_not_exception_type` retries `asyncio.CancelledError`
++
++- Status: open
++- Labels: bug, retry, asyncio, M24
++- Feature: retry-strategies
++- Found: 2026-11-11, upstream issue jd/tenacity#529 (open); reproduced at 01db331
++
++## Problem
++
++`tenacity/retry.py`, `retry_if_not_exception_type._check`, returns
++`not isinstance(e, self.exception_types)`. `asyncio.CancelledError` is not an
++instance of the excluded types, so a cancelled coroutine is retried: the
++cancellation is swallowed and `asyncio.wait_for` cannot stop the call. The
++default strategy, `retry_if_exception_type()`, never retries it, because
++`CancelledError` derives from `BaseException`, not `Exception`.
++
++A coroutine that raises `CancelledError` on every call, under
++`AsyncRetrying(retry=retry_if_not_exception_type(ValueError),
++stop=stop_after_attempt(3), wait=wait_none())`, is called 3 times and ends in
++`RetryError`.
++
++## Acceptance criteria
++
++Given a coroutine that raises `asyncio.CancelledError` on every call
++When it runs under `AsyncRetrying(retry=retry_if_not_exception_type(ValueError), stop=stop_after_attempt(3), wait=wait_none())`
++Then `asyncio.CancelledError` propagates to the caller, and the coroutine was called once.
++
++Given a coroutine that raises `RuntimeError` on every call
++When it runs under the same `AsyncRetrying`
++Then `RetryError` is raised, and the coroutine was called 3 times.
++
++Given the tests already in `tests/test_asyncio.py`
++When the suite runs after the change
++Then every one of them passes unchanged.
++
++## Perimeter
++
++- `tenacity/retry.py`
++- `tests/test_asyncio.py`
+diff --git a/.lights-out/tickets/tenacity-09.md b/.lights-out/tickets/tenacity-09.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7815fe2d89046b00f86a0abea3edd3c4874bf1c7
+--- /dev/null
++++ b/.lights-out/tickets/tenacity-09.md
+@@ -0,0 +1,41 @@
++# tenacity-09 — one `AsyncRetrying` iterated by two coroutines returns `None`
++
++- Status: open
++- Labels: bug, asyncio, M24
++- Feature: asyncio
++- Found: 2026-11-11, upstream issue jd/tenacity#766 (open); reproduced at 01db331
++
++## Problem
++
++`tenacity/asyncio/__init__.py`: `AsyncRetrying.__aiter__` stores the
++iteration's `RetryCallState` on the instance (`self._retry_state`) and returns
++`self`, and the iteration state lives in `self._local`, which is per thread,
++not per coroutine. Two coroutines that iterate the same instance at once share
++both: one coroutine's attempt overwrites the other's, and a coroutine falls out
++of its `async for` without its own result. With the module-level instance the
++issue describes:
++
++    RETRY = AsyncRetrying(stop=stop_after_attempt(3), wait=wait_none())
++
++two coroutines that each fail their first attempt after `await
++asyncio.sleep(0)` and return their own value on the second, run with
++`asyncio.gather`, return `['a', None]` instead of `['a', 'b']`.
++
++## Acceptance criteria
++
++Given one `AsyncRetrying(stop=stop_after_attempt(3), wait=wait_none())`, and two coroutines that each iterate it with `async for`, fail their first attempt with `ValueError` after `await asyncio.sleep(0)`, and return their own value (`"a"`, `"b"`) on their second attempt
++When both run under `asyncio.gather`
++Then `gather` returns `["a", "b"]`.
++
++Given one `AsyncRetrying(stop=stop_after_attempt(3), wait=wait_none())` iterated by a single coroutine whose first attempt raises `ValueError` and whose second returns
++When the iteration ends
++Then that instance's `statistics["attempt_number"]` is 2.
++
++Given the tests already in `tests/test_asyncio.py`
++When the suite runs after the change
++Then every one of them passes unchanged.
++
++## Perimeter
++
++- `tenacity/asyncio/__init__.py`
++- `tests/test_asyncio.py`
+diff --git a/.lights-out/tickets/tenacity-10.md b/.lights-out/tickets/tenacity-10.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8046acd32d25cf192e6b9dffe43345294ce6b5d5
+--- /dev/null
++++ b/.lights-out/tickets/tenacity-10.md
+@@ -0,0 +1,39 @@
++# tenacity-10 — a reentrant call of a `@retry` function overwrites the outer call's statistics
++
++- Status: open
++- Labels: bug, statistics, M24
++- Feature: statistics
++- Found: 2026-11-11, upstream issue jd/tenacity#701 (open), its reentrant case; reproduced at 01db331
++
++## Problem
++
++`tenacity/__init__.py`, `BaseRetrying.wraps`: every call of the decorated
++function clears the one dict `wrapped_f.statistics` and runs its retry loop
++writing into it (kept that way so an outer `functools.wraps` decorator sees
++the same dict, issue #519). A call made from inside a running call of the same
++function clears that dict again, and the outer call then counts on from the
++inner call's values. At 01db331, a function that calls itself once per
++attempt (the inner call returns at once) and returns on its third attempt
++leaves `statistics["attempt_number"]` at 1, not 3.
++
++The case with two threads in the issue is out of scope: only a call made
++from inside another call, in one thread.
++
++## Acceptance criteria
++
++Given a function decorated with `@retry(stop=stop_after_attempt(3), wait=wait_none())` that, on each outer attempt, first calls itself with an argument that makes the inner call return at once, then raises `ValueError` on its first two attempts and returns `"outer"` on its third
++When it is called once from outside
++Then it returns `"outer"`, and its `statistics["attempt_number"]` is 3 after the call.
++
++Given a function decorated with `@retry(stop=stop_after_attempt(2))` that raises `ValueError` on every call and is not reentrant
++When it is called once
++Then its `statistics["attempt_number"]` is 2 after the call.
++
++Given the tests already in `tests/test_tenacity.py`, which read `statistics` during a call and through an outer `functools.wraps` decorator
++When the suite runs after the change
++Then every one of them passes unchanged.
++
++## Perimeter
++
++- `tenacity/__init__.py`
++- `tests/test_tenacity.py`
+diff --git a/.lights-out/workload.env b/.lights-out/workload.env
+index ffbf913cdc53e0c12fe0760a69168d839df1f8c1..7c820701687998b01d055a6549f7f245e636718d 100644
+--- a/.lights-out/workload.env
++++ b/.lights-out/workload.env
+@@ -38,5 +38,5 @@ TEST_CMD=SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 uv run --locked pytest tests -q -p
+ # Provenance, default: bandit over the package, the stack's runner (stacks/python/runners/sast.sh)
+ SAST_CMD=sh .lights-out/runners/sast.sh tenacity
+ 
+-# Provenance, default: cosmic-ray over the package, the stack's runner (stacks/python/runners/mutation.sh), the suite stopped at its first failure per mutant Prefixed with SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 on 2026-11-11: the tower runs it isolated, in an image of a git worktree whose .git is a file pointing outside the image, where hatch-vcs finds no repository and the editable install fails; no test reads the version.
+-MUTATION_CMD=sh .lights-out/runners/mutation.sh tenacity "SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 uv run --locked pytest tests -q -x -p no:cacheprovider"
++# Provenance, default: cosmic-ray over the package, the stack's runner (stacks/python/runners/mutation.sh), the suite stopped at its first failure per mutant Prefixed with SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 on 2026-11-11: the tower runs it isolated, in an image of a git worktree whose .git is a file pointing outside the image, where hatch-vcs finds no repository and the editable install fails; no test reads the version. Moved before the runner on 2026-11-11 (M24 phase C): cosmic-ray runs the quoted test command without a shell, so the prefix there made every mutant incompetent and the gate scored nothing (lights-out docs/adr/0042, amendment 2026-11-11).
++MUTATION_CMD=SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0 sh .lights-out/runners/mutation.sh tenacity "uv run --locked pytest tests -q -x -p no:cacheprovider"
+diff --git a/tests/test_asyncio.py b/tests/test_asyncio.py
+index 21c4e9368a43979bc820ba5bf5a46427dbe154df..be3c6a898d833a84bedd5ec0beba12ba1b7a8708 100644
+--- a/tests/test_asyncio.py
++++ b/tests/test_asyncio.py
+@@ -40,7 +40,7 @@ from tenacity import (
+     stop_after_attempt,
+ )
+ from tenacity import asyncio as tasyncio
+-from tenacity.wait import wait_fixed
++from tenacity.wait import wait_fixed, wait_none
+ 
+ from .test_tenacity import (
+     NoIOErrorAfterCount,
+@@ -559,6 +559,34 @@ class TestContextManager(unittest.TestCase):
+ 
+         self.assertEqual(3, result)
+ 
++    @asynctest
++    async def test_async_retry_base_subclass(self) -> None:
++        class CountingRetry(tasyncio.retry.async_retry_base):
++            def __init__(self) -> None:
++                self.calls = 0
++
++            async def __call__(self, retry_state: RetryCallState) -> bool:
++                self.calls += 1
++                assert retry_state.outcome  # help mypy
++                return retry_state.outcome.failed
++
++        strategy = CountingRetry()
++        attempts = 0
++
++        async def flaky() -> str:
++            nonlocal attempts
++            attempts += 1
++            if attempts <= 2:
++                raise ValueError("not yet")
++            return "ok"
++
++        result = await AsyncRetrying(
++            retry=strategy, wait=wait_none(), stop=stop_after_attempt(10)
++        )(flaky)
++
++        self.assertEqual("ok", result)
++        self.assertEqual(3, strategy.calls)
++
+     @asynctest
+     async def test_async_retying_iterator(self) -> None:
+         thing = NoIOErrorAfterCount(5)
+diff --git a/tests/test_tenacity.py b/tests/test_tenacity.py
+index 577720ec7cf0a48b9b2909e45ddde29235f460ac..78809af04cbb73f02da297c983ced0ba0162645f 100644
+--- a/tests/test_tenacity.py
++++ b/tests/test_tenacity.py
+@@ -18,6 +18,7 @@ import datetime
+ import logging
+ import pickle
+ import re
++import threading
+ import time
+ import typing
+ import unittest
+@@ -281,6 +282,26 @@ class TestStopConditions(unittest.TestCase):
+         self.assertFalse(r.stop(make_retry_state(100, 99)))
+         self.assertTrue(r.stop(make_retry_state(101, 101)))
+ 
++    def test_stop_when_event_set(self) -> None:
++        event = threading.Event()
++        calls = 0
++
++        def raise_and_set_on_third_call() -> None:
++            nonlocal calls
++            calls += 1
++            if calls == 3:
++                event.set()
++            raise ValueError
++
++        r = Retrying(
++            stop=tenacity.stop_when_event_set(event), wait=tenacity.wait_none()
++        )
++        with self.assertRaises(RetryError) as cm:
++            r(raise_and_set_on_third_call)
++
++        self.assertEqual(3, cm.exception.last_attempt.attempt_number)
++        self.assertEqual(3, calls)
++
+ 
+ class TestWaitConditions(unittest.TestCase):
+     def test_no_sleep(self) -> None:
+@@ -2367,6 +2388,22 @@ class TestMockingSleep:
+         assert mock_sleep.call_count == 1
+ 
+ 
++class TestSleepUsingEvent:
++    def test_waits_full_timeout_when_event_not_set(self) -> None:
++        sleep = tenacity.nap.sleep_using_event(threading.Event())
++        start = time.monotonic()
++        sleep(0.05)
++        assert time.monotonic() - start >= 0.05
++
++    def test_returns_early_when_event_already_set(self) -> None:
++        event = threading.Event()
++        event.set()
++        sleep = tenacity.nap.sleep_using_event(event)
++        start = time.monotonic()
++        sleep(10)
++        assert time.monotonic() - start < 1
++
++
+ class TestPickle(unittest.TestCase):
+     def test_retrying_picklable(self) -> None:
+         """Retrying objects can be pickled for multiprocessing support."""
+diff --git a/tests/test_utils.py b/tests/test_utils.py
+index 50a0e3dbe426a166363c0c004b854f09592348a7..0975662763634ef2de704ca761c25fa3b2dcd7fc 100644
+--- a/tests/test_utils.py
++++ b/tests/test_utils.py
+@@ -1,8 +1,20 @@
++import asyncio
++import datetime
+ import functools
++import inspect
+ 
+ from tenacity import _utils
+ 
+ 
++def module_level_function() -> None:
++    pass
++
++
++class CallbackHolder:
++    def method(self) -> None:
++        pass
++
++
+ def test_is_coroutine_callable() -> None:
+     async def async_func() -> None:
+         pass
+@@ -55,3 +67,52 @@ def test_find_ordinal() -> None:
+     assert _utils.find_ordinal(111) == "th"
+     assert _utils.find_ordinal(112) == "th"
+     assert _utils.find_ordinal(113) == "th"
++
++
++def test_to_seconds() -> None:
++    three = _utils.to_seconds(3)
++    one_and_a_half = _utils.to_seconds(1.5)
++    two_minutes = _utils.to_seconds(datetime.timedelta(minutes=2))
++
++    assert three == 3.0
++    assert isinstance(three, float)
++    assert one_and_a_half == 1.5
++    assert isinstance(one_and_a_half, float)
++    assert two_minutes == 120.0
++    assert isinstance(two_minutes, float)
++
++
++def test_get_callback_name() -> None:
++    lambda_fn = lambda: None  # noqa: E731
++    partial_fn = functools.partial(module_level_function)
++
++    assert (
++        _utils.get_callback_name(module_level_function)
++        == f"{__name__}.module_level_function"
++    )
++    assert (
++        _utils.get_callback_name(CallbackHolder().method)
++        == f"{__name__}.CallbackHolder.method"
++    )
++    assert (
++        _utils.get_callback_name(lambda_fn)
++        == f"{__name__}.test_get_callback_name.<locals>.<lambda>"
++    )
++    assert _utils.get_callback_name(partial_fn) == repr(partial_fn)
++
++
++def test_wrap_to_async_func_returns_coroutine_function_unchanged() -> None:
++    async def async_func() -> None:
++        pass
++
++    assert _utils.wrap_to_async_func(async_func) is async_func
++
++
++def test_wrap_to_async_func_wraps_plain_function() -> None:
++    plain = lambda a, b=0: a + b  # noqa: E731
++
++    wrapped = _utils.wrap_to_async_func(plain)
++
++    assert wrapped is not plain
++    assert inspect.iscoroutinefunction(wrapped) is True
++    assert asyncio.run(wrapped(2, b=3)) == 5

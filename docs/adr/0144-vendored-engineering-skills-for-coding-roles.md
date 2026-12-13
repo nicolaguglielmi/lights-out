@@ -1,6 +1,6 @@
 # ADR 0144 — Vendored engineering skills for the coding roles: one pinned, unmodified, credited skill (`tdd`) composed host-side after the role prompt, behind `ROLE_SKILLS`, off until measured
 
-- Status: accepted (2026-12-13). The vendoring, the pin, the composition and the switch are in; the default stays `off` until §8's dev-worker leg runs, deferred by the owner on 2026-12-13.
+- Status: accepted (2026-12-13). The vendoring, the pin, the composition and the switch are in; the default stays `off` until §8's dev-worker leg runs, deferred by the owner on 2026-12-13. Amendment A1 (2026-12-13) adds the runner workflow that measures it; it has not been dispatched.
 - Date: 2026-12-13
 - Milestone: M102
 - Amends: [ADR 0141](0141-sre-plugin-investigation-source.md) §2 and §10 (one `PIN` format, checked in `./go ci` as well as at image build); [ADR 0020](0020-adk-agents-and-go-for-launch-at-m7.md) §6 (the prompts check also reads vendored text); [ADR 0137](0137-labeled-diff-reviewer-and-catch-rate-eval.md) (the eval loads the composed instruction). Follows [ADR 0054](0054-the-project-map.md) §5 for the switch.
@@ -19,7 +19,7 @@ The owner wants the engineering skills published by Matt Pocock (github.com/matt
 - Each CLI `run.sh` passes the container an explicit `-e` list. It mounts only the run's directory under `/crew`, and `/roles` read-only. A new variable or file therefore needs a line in `run.sh` as well as in the entrypoint. `antigravity-sdk` runs on the host.
 - The user turn is `input.md`, composed by `core/crew_cmd.py:184-210` and by `core/step_review.py` for reviews. `core/reviewer_eval.py:408-419` reads `prompt.md` directly.
 - `roles/dev-worker/prompt.md` limits reads to the brief's Scope and forbids the network. A skill must therefore be text the model receives, not a file it may open.
-- A directory under `roles/` without `role.env` breaks `core/tests/test_network.py:809` and `ci/console-ui.py:3517`/`:3873`. (`core/thresholds.py:390` skips such a directory.)
+- A directory under `roles/` without `role.env` breaks `core/tests/test_network.py:809` and `ci/console-ui.py:3517`/`:3873`. (`core/thresholds.py:390` skips such a directory; source: this checkout.)
 - `ci/checks/prompts.py:147` bans gate names in `roles/*/*.md`. `tdd/SKILL.md` line 31 says "the spec", and `spec` is `gates/spec.sh`.
 - `harness-conformance` covers the CLI harnesses only: `gemini-cli`, `claude-code`, `codex` and `antigravity-cli` (`core/gates/harness.py:237`). `antigravity-sdk` has no test of `_role_prompt`.
 - The profiles set `MAP_BRIEF=off` at every level "until M24 measures it" (`profiles/l*.env:18-19`).
@@ -138,6 +138,39 @@ The owner wants the engineering skills published by Matt Pocock (github.com/matt
 
    A change to the subset is an amendment here.
 
+## Amendment A1 (2026-12-13): the dev-worker leg on GitHub's runners
+
+The owner asked for the runner workflow §8 names, built but not dispatched: every dispatch spends the key, and the owner says yes to each one.
+
+A1. **`.github/workflows/m24-skills.yml`, `workflow_dispatch` only.** Two jobs at once, `ROLE_SKILLS=off` and `ROLE_SKILLS=on`, each on its own GitHub-hosted runner:
+   - `prepare` rebuilds tenacity at M24's two bases (below);
+   - `./go up` brings the plane up on docker;
+   - `leg` runs the ten tickets in M24's order (03 05 01 04 02 from base b, then 06 08 07 09 10 from base c), one `./go request TICKET=<id> PROFILE=l1 ROLE_SKILLS=<value>` each, on the pair `profiles/providers.json` names for the provider picked (`gemini` by default, `anthropic` the other choice), under `SPEND_BUDGET_TICKET_USD` and `SPEND_BUDGET_DAY_USD` (inputs, default 5 and 25, the budgets of the 2026-11-14 leg). A merge is fetched from the plane's Gitea and the workload re-attached before the next ticket, as M24 did; a ticket with no merge leaves the base where it was. No `./go resume`: one request per ticket, and the tower's own rework loop is part of what is measured.
+   - Each leg uploads `leg.json` (per ticket: state, merge, stop, attempt, dev-worker tokens, ledger USD), the runs' `run.json`, `stop`, `exit_code` and `tokens`, the tower's ticket documents, `./go spend` and its log.
+   - `compare` prints one line, `GO: m24-skills — off M/10 merged, S at TOKEN_BUDGET, $X ledger; on …`, and is NO-GO when a leg left no `leg.json` or the two legs did not run the same tickets, pair and bases.
+   - The driver is `.github/m24_skills.py` (stdlib), beside `.github/real_repos.py`: the logic is in Python, not in the workflow's shell. `leg` refuses to start outside a GitHub runner. The key goes, from the provider's repository secret, into the environment of the `leg` step alone.
+
+A2. **The bases travel as text.** The ten tickets and the contract live on commits of the owner's tenacity clone (df51380 and eb254b1) that no remote has. `.github/m24/` holds two `git diff --binary` files, from upstream `aac059c` (jd/tenacity, Apache-2.0) to df51380 and from df51380 to eb254b1, and `tenacity.json`: upstream, commit, each diff's sha256, each resulting tree id and the tickets in order. `prepare` clones upstream, applies each diff and refuses any tree that is not the one recorded, so the runner's bases have the same trees as the commits M24 ran on. The diffs hold the contract, the ten tickets, the two lock files, the four reviewed `# nosec` lines and Anthropic's five phase B merges; every author is a noreply or `.invalid` address. About 0.6 MB, nearly all of it the two `uv.lock` files.
+
+A3. **What it compares.** Merged tickets, `TOKEN_BUDGET` stops and the ledger, the three numbers the 2026-11-14 leg was read on; the per-ticket rows carry the rest (attempts, dev-worker tokens). `./go m24-check` judges §14 across providers and is not the tool for one provider off against on. The flip rule of §8 is unchanged.
+
+A4. **Cost per leg, estimated before any run.** On Gemini (`gemini-3.8-flash`, $0.75/M input, $0.075/M cached, $3.75/M output, `profiles/prices.json`), from the 2026-11-14 leg, scaled:
+   - merged tickets: 7 runs, about $9.06 at the uncached list price (derived from the 2026-11-14 measurement: $20.88 in all, less the six budget-stopped runs, $11.82);
+   - tickets that stop on budget: at most 3,900,000 input tokens a run (`TOKEN_BUDGET_GEMINI`), about $2.93 each, one run each;
+   - so about $18 a leg at the uncached list price and about $3–4 at the cached price, the 2026-11-14 ratio (3.58 / 20.88); `on` adds about 2,128 input tokens a call, about $0.80 a leg uncached;
+   - two legs: about $7–8 cached and about $38 uncached, derived from the lines above. `SPEND_BUDGET_DAY_USD` caps each leg's ledger.
+   - On Anthropic the 2026-11-11 phases B and C cost at most $1.83 for the ten tickets at the list price, with 10/10 merged: cheaper, and nearer the ceiling, so less able to show a gain.
+   - Runner minutes: two jobs of 350 minutes each at most, because a hosted job stops at six hours (source: GitHub's limits); the repository is public, so they are not billed.
+
+A5. **Not proven here.** The workflow has not run: whether the plane, the L1 harness containers and the tenacity runners fit a hosted runner's disk and six hours is the first dispatch's finding. `ci/tests/test_m24_skills.py` proves the driver and the workflow's shape from this amendment: the order, the trees and their refusals, the pair with no model id, the one line, and a key that reaches one step.
+
+Alternatives rejected for A1–A2:
+- **The leg on the owner's machine:** two hours of full plane a leg, the reason §8 deferred it.
+- **A public fork of tenacity with the two bases:** a second repository to keep, published under the owner's account; the diffs keep everything in this one and verify the same trees.
+- **A `git bundle`:** exact commit ids, but a binary nobody reviews; the tree check gives the same guarantee in text.
+- **Re-running `./go resume` on a budget stop, as on 2026-11-14:** a human action, and 0 of 3 then.
+- **Both legs in one job, one after the other:** twice the wall time, past six hours.
+
 ## Alternatives rejected
 
 - **Native loading** (Skill tool, `--plugin-dir`, `gemini extensions`, Codex skills): each loader works differently at our pins. claude-code runs without the Skill tool under `--setting-sources user`. ADR 0141 rejected the same.
@@ -170,7 +203,7 @@ L0 sets `ROLE_SKILLS=off`, and `AGENT_HARNESS=replay` reads no prompt. `./go dem
 
 - `./go ci` passes. `./go demo` is green and unchanged.
 - `./go harness-conformance` prints `GO` for each CLI harness.
-- §8's test-reviewer leg is recorded (done, 2026-12-13). The dev-worker leg and any change of default wait for the M24 runner workflow (§8).
+- §8's test-reviewer leg is recorded (done, 2026-12-13). The dev-worker leg and any change of default wait for a dispatch of `.github/workflows/m24-skills.yml` (A1), which needs the owner's yes on its spend.
 
 ## Provenance
 

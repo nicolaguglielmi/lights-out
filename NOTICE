@@ -8,3 +8,9 @@ This product includes third-party software:
   d1478fcb140db0b93c0c8df17bcfd311844749d0, unmodified.
   Copyright (c) 2026 Matt Pocock. MIT License; the full text is in
   third_party/mattpocock-skills/LICENSE.
+
+- .github/m24: two text diffs against "tenacity" by Julien Danjou
+  (https://github.com/jd/tenacity), from commit
+  aac059c906170ee7b6ce1aa086a226f3aded5c99, used to rebuild the bases of
+  M24's tickets on a runner. They carry a few lines of tenacity's code and
+  its uv.lock. Apache License 2.0, as tenacity.

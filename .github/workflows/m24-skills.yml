@@ -1,0 +1,109 @@
+name: m24-skills
+
+# M24's dev-worker leg, ROLE_SKILLS off against on (docs/adr/0144 §8,
+# amendment A1): the ten tenacity tickets of docs/scoreboard/m24-tenacity.json,
+# in their order, from the same two bases (.github/m24/tenacity.json), on the
+# same pair, at PROFILE=l1, once with the vendored skills off and once on, on
+# two runners at the same time. Each leg uploads its tower's run.json, stop,
+# token and ticket documents and its spend ledger; the compare job prints one
+# line, merged, TOKEN_BUDGET stops and ledger USD side by side.
+#
+# Manual only: every run spends the owner's key on twenty tickets, so nothing
+# here runs on push, on a schedule or on a pull request, and the owner says
+# yes before each dispatch. The key comes from the repository secret of the
+# provider picked, into the leg step's environment only, never into a file.
+# The legs build and run tenacity's code: GitHub-hosted runners only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: whose model runs both legs (profiles/providers.json names the pair)
+        type: choice
+        options: [gemini, anthropic]
+        default: gemini
+      ticket_usd:
+        description: SPEND_BUDGET_TICKET_USD for each leg
+        default: "5"
+      day_usd:
+        description: SPEND_BUDGET_DAY_USD for each leg, the cap on its ledger
+        default: "25"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m24-skills
+  cancel-in-progress: false
+
+jobs:
+  leg:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        # Quoted: unquoted, a YAML 1.1 reader takes off and on for booleans.
+        skills: ['off', 'on']
+    name: leg ROLE_SKILLS=${{ matrix.skills }}
+    env:
+      CONTAINER_ENGINE: docker
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: tenacity at the two bases, trees checked
+        run: python3 .github/m24_skills.py prepare --work "$RUNNER_TEMP/m24"
+      - name: the plane
+        run: ./go up
+      - name: the ten tickets, live
+        env:
+          SKILLS: ${{ matrix.skills }}
+          PROVIDER: ${{ inputs.provider }}
+          TICKET_USD: ${{ inputs.ticket_usd }}
+          DAY_USD: ${{ inputs.day_usd }}
+          GEMINI_API_KEY: ${{ inputs.provider == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ inputs.provider == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          python3 .github/m24_skills.py leg --skills "$SKILLS" --provider "$PROVIDER" \
+            --ticket-usd "$TICKET_USD" --day-usd "$DAY_USD" \
+            --work "$RUNNER_TEMP/m24" --out "$RUNNER_TEMP/leg"
+      - if: always()
+        name: the plane's logs, in the artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/leg"
+          docker ps -a --format '{{.Names}} {{.Status}}' > "$RUNNER_TEMP/leg/containers.log" 2>&1 || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leg-${{ matrix.skills }}
+          path: ${{ runner.temp }}/leg
+          if-no-files-found: warn
+          retention-days: 30
+
+  compare:
+    needs: leg
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: leg-*
+          path: ${{ runner.temp }}/legs
+      - name: off against on, one line
+        run: python3 .github/m24_skills.py compare --legs "$RUNNER_TEMP/legs" --out "$RUNNER_TEMP/comparison"
+      - if: always()
+        name: the line in the summary
+        run: cat "$RUNNER_TEMP/comparison/comparison.txt" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m24-skills-comparison
+          path: ${{ runner.temp }}/comparison
+          if-no-files-found: warn
+          retention-days: 30
