@@ -516,7 +516,6 @@ class Config(unittest.TestCase):
         self.assertTrue((ROOT / harness.FAKE / "gcloud.sh").is_file())
 
 
-@unittest.skipUnless(shutil.which("curl") and shutil.which("jq") and shutil.which("git"), "needs curl, jq and git")
 class CheapCases(unittest.TestCase):
     """11a, 11b and 11c, for real: the suite drives the entry and the entry refuses before any container, so no engine
     is needed. The tree is a scratch directory that links to the repository, so nothing is written into it."""
