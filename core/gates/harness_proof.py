@@ -115,8 +115,10 @@ def build_tree(t, root="."):
     shutil.copytree(src(SUITE), t + "/" + SUITE)
     shutil.copy(src("ci/lib.sh"), t + "/ci/")
     for f in ("__init__.py", "cmd_util.py", "harness-check.sh", "egress.sh", "egress_cmd.py", "egress.py",
-              "agents.py", "map.py", "tower.py", "gates/__init__.py", "gates/harness.py"):
+              "agents.py", "map.py", "tower.py", "role_prompt.py", "gates/__init__.py", "gates/harness.py"):
         shutil.copy(src("core/" + f), t + "/core/" + f)
+    # Case 1s composes the dev-worker's pinned files (docs/adr/0144 §6).
+    shutil.copytree(src("third_party"), t + "/third_party")
     shutil.copy(src(FAKE + "/egress_wrap.py"), t + "/proof-egress.py")
     shutil.copytree(src("roles/dev-worker"), t + "/roles/dev-worker")
     shutil.copytree(src("roles/test-reviewer"), t + "/roles/test-reviewer")
