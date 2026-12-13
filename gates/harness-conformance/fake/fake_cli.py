@@ -24,7 +24,9 @@ def on_alarm(*_):
 signal.signal(signal.SIGALRM, on_alarm)
 signal.alarm(timeout_s)
 
-prompt = open("roles/%s/prompt.md" % env["ROLE"]).read()
+# The composed role text when core set one (docs/adr/0144 §4); `no-skills` ignores it.
+role_prompt = "" if defect == "no-skills" else env.get("ROLE_PROMPT_FILE", "")
+prompt = open(role_prompt or "roles/%s/prompt.md" % env["ROLE"]).read()
 ticket = open(env["TICKET_FILE"]).read()
 if defect == "input-cut":
     ticket = "\n".join(ticket.splitlines()[:20])

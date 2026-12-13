@@ -9,6 +9,11 @@ Implements ticket 0004 / docs/adr/0020 §6 and docs/adr/0090 §3:
   - Derives Makefile targets dynamically from `make --no-print-directory help`.
   - Proves the matcher rejects a planted prompt naming "mutation" and accepts
     an allowed-text prompt before scanning roles/*/*.md.
+  - Verifies every PIN under third_party/ and adapters/ (docs/adr/0144 §3)
+    and scans the pinned files a role's SKILLS= composes into its prompt
+    with the same rules, the word "spec" excepted;
+    proves first that a planted pinned file naming "mutation" and a planted
+    hash mismatch are both refused.
 
 Run by ci/prompts.sh through `verdict` (docs/adr/0094).
 """
@@ -19,7 +24,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+from core import role_prompt
 
 HAND_TOOLS = (
     "osv-scanner",
@@ -114,6 +122,76 @@ def self_test(rules: list[tuple[str, str, bool]]) -> str | None:
     return None
 
 
+# The one word vendored, pinned text may use that roles/*/*.md may not
+# (docs/adr/0144 §3): upstream tdd/SKILL.md says "the spec".
+PINNED_ALLOWED = ("spec",)
+
+
+def pinned_rules(rules: list[tuple[str, str, bool]]) -> list[tuple[str, str, bool]]:
+    """The rules for pinned vendored text: the same, minus PINNED_ALLOWED."""
+    return [r for r in rules if r[0] not in PINNED_ALLOWED]
+
+
+def scan_pinned(repo_root: Path, rules: list[tuple[str, str, bool]]) -> list[str]:
+    """Verify every PIN (third_party/ and adapters/) and word-scan the pinned files a
+    role's SKILLS= composes into its prompt; return findings (docs/adr/0144 §3)."""
+    findings: list[str] = []
+    allowed = pinned_rules(rules)
+    composed = role_prompt.composed_files(repo_root)
+    for pin_path in role_prompt.find_pins(repo_root):
+        try:
+            pin = role_prompt.parse_pin(pin_path)
+            role_prompt.verify_pin(pin)
+        except role_prompt.RolePromptError as err:
+            findings.append(str(err).replace(str(repo_root) + "/", ""))
+            continue
+        for rel in sorted(pin.files):
+            target = pin.root / rel
+            if target.relative_to(repo_root).as_posix() not in composed:
+                continue
+            label = check_text(target.read_text(encoding="utf-8"), allowed)
+            if label is not None:
+                findings.append(f'{target.relative_to(repo_root).as_posix()} names "{label}"')
+    return findings
+
+
+def _plant(base: Path, body: str, digest: str | None = None) -> None:
+    import hashlib
+
+    d = base / "third_party" / "planted"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "x.md").write_text(body, encoding="utf-8")
+    real = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    (d / "PIN").write_text(
+        "repo=r\ntag=t\ncommit=" + "0" * 40 + "\ndate=d\nlicense=MIT\n\n" + f"{digest or real}  x.md\n",
+        encoding="utf-8",
+    )
+    role = base / "roles" / "planted"
+    role.mkdir(parents=True, exist_ok=True)
+    (role / "role.env").write_text("SKILLS=third_party/planted/x.md\n", encoding="utf-8")
+
+
+def pinned_self_test(rules: list[tuple[str, str, bool]]) -> str | None:
+    """Prove scan_pinned refuses a pinned file naming 'mutation', a hash mismatch, and passes clean text."""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        _plant(base, "Run the mutation suite.\n")
+        if not any('names "mutation"' in f for f in scan_pinned(base, rules)):
+            return 'self-test failed: a planted pinned file naming "mutation" was not caught'
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        _plant(base, "Write the spec as a test.\n", digest="f" * 64)
+        if not any("sha256 differs" in f for f in scan_pinned(base, rules)):
+            return "self-test failed: a planted hash mismatch was not caught"
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        _plant(base, "Write the spec as a test.\n")
+        got = scan_pinned(base, rules)
+        if got:
+            return f"self-test failed: clean pinned text was flagged ({got[0]})"
+    return None
+
+
 def judge(root: Path | None = None) -> tuple[str, bool]:
     """Check hand tool drift, run planted self-tests, and scan roles/*/*.md."""
     repo_root = Path(root) if root is not None else Path.cwd()
@@ -137,7 +215,7 @@ def judge(root: Path | None = None) -> tuple[str, bool]:
         return f"make --no-print-directory help exited nonzero\n{err}", False
 
     rules = build_rules(gate_basenames, targets)
-    st_err = self_test(rules)
+    st_err = self_test(rules) or pinned_self_test(rules)
     if st_err is not None:
         return st_err, False
 
@@ -158,6 +236,9 @@ def judge(root: Path | None = None) -> tuple[str, bool]:
 
     if findings:
         return "\n".join([f'{first_file} names "{first_word}"', *findings]), False
+    pinned = scan_pinned(repo_root, rules)
+    if pinned:
+        return "\n".join([pinned[0], *pinned]), False
     return "", True
 
 

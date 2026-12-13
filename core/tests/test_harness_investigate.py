@@ -63,18 +63,18 @@ class Cases(unittest.TestCase):
 
     def test_a_harness_with_an_entry_gets_them_before_case_8(self):
         self.assertEqual(harness.case_ids(False, True),
-                         ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10a", "10r"] + self.IDS + ["8"])
+                         ["0", "1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10r"] + self.IDS + ["8"])
         self.assertEqual(harness.case_ids(True, True),
-                         ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c"] + self.IDS + ["8"])
+                         ["0", "1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c"] + self.IDS + ["8"])
 
     def test_a_harness_without_one_runs_what_it_always_ran(self):
-        self.assertEqual(harness.case_ids(True), ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c", "8"])
-        self.assertEqual(harness.case_ids(False), ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10a", "10r", "8"])
-        self.assertEqual(harness.read_by_case_8(True), ["1", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c"])
+        self.assertEqual(harness.case_ids(True), ["0", "1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c", "8"])
+        self.assertEqual(harness.case_ids(False), ["0", "1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10r", "8"])
+        self.assertEqual(harness.read_by_case_8(True), ["1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c"])
 
     def test_case_8_reads_what_they_leave(self):
         self.assertEqual(harness.read_by_case_8(False, True),
-                         ["1", "2", "3", "4", "5", "6", "7", "9", "10a", "10r"] + self.IDS)
+                         ["1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10r"] + self.IDS)
 
     def test_every_row_names_a_check_the_suite_has(self):
         # The cases run only on a runner; a misspelt check would be found there, after a build.

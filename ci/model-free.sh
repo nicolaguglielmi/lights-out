@@ -15,15 +15,15 @@ set -eu
 name=model-free
 . ci/lib.sh
 
-for d in core gates verify roles; do
+for d in core gates verify roles third_party; do
   [ -d "$d" ] || nogo "$d/ not found"
 done
 
 pattern='gemini-[0-9]|gemini-decision-[0-9]|claude-[a-z]+-[0-9]|gpt-[0-9]|glm-[0-9]|model_id|_api_key'
 
-hits=$(grep -rniE "$pattern" core gates verify roles \
+hits=$(grep -rniE "$pattern" core gates verify roles third_party \
   --exclude-dir=__pycache__ --exclude-dir=.pytest_cache || true)
 
-[ -z "$hits" ] || nogo "core/, gates/, verify/ or roles/ names a model or a key" "$hits"
+[ -z "$hits" ] || nogo "core/, gates/, verify/, roles/ or third_party/ names a model or a key" "$hits"
 
 go

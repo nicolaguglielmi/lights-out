@@ -28,22 +28,22 @@ set -eu
 name=app-free
 . ci/lib.sh
 
-for d in core gates verify adapters roles/dev-worker; do
+for d in core gates verify adapters roles/dev-worker third_party; do
   [ -d "$d" ] || nogo "$d/ not found"
 done
 
 words='app/|meetup|waitlist|geocoder|workloads/|\.attached'
 
-hits=$(grep -rniE "$words" core gates verify adapters roles/dev-worker \
+hits=$(grep -rniE "$words" core gates verify adapters roles/dev-worker third_party \
   --include='*.sh' --include='*.py' --include='*.md' --include='*.promql' \
   --include='*.yaml' --include='*.yml' \
   --exclude-dir=__pycache__ --exclude-dir=.pytest_cache || true)
-contract_hits=$(grep -rnE '\.lights-out' core gates verify adapters roles/dev-worker \
+contract_hits=$(grep -rnE '\.lights-out' core gates verify adapters roles/dev-worker third_party \
   --include='*.sh' --include='*.py' --include='*.md' --include='*.promql' \
   --include='*.yaml' --include='*.yml' \
   --exclude-dir=__pycache__ --exclude-dir=.pytest_cache | grep -Ev '^core/(attach\.sh|init\.py|init\.sh|light\.py|__main__\.py|tests/test_init\.py|tests/test_light\.py|tests/test_mcp\.py):' || true)
 
-[ -z "$hits" ] || nogo "core/, gates/, verify/, adapters/ or roles/dev-worker/ names a workload" "$hits"
-[ -z "$contract_hits" ] || nogo "core/, gates/, verify/, adapters/ or roles/dev-worker/ spells the contract directory instead of WORKLOAD_CONTRACT" "$contract_hits"
+[ -z "$hits" ] || nogo "core/, gates/, verify/, adapters/, roles/dev-worker/ or third_party/ names a workload" "$hits"
+[ -z "$contract_hits" ] || nogo "core/, gates/, verify/, adapters/, roles/dev-worker/ or third_party/ spells the contract directory instead of WORKLOAD_CONTRACT" "$contract_hits"
 
 go

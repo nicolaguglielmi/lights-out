@@ -115,8 +115,10 @@ def build_tree(t, root="."):
     shutil.copytree(src(SUITE), t + "/" + SUITE)
     shutil.copy(src("ci/lib.sh"), t + "/ci/")
     for f in ("__init__.py", "cmd_util.py", "harness-check.sh", "egress.sh", "egress_cmd.py", "egress.py",
-              "agents.py", "map.py", "tower.py", "gates/__init__.py", "gates/harness.py"):
+              "agents.py", "map.py", "tower.py", "role_prompt.py", "gates/__init__.py", "gates/harness.py"):
         shutil.copy(src("core/" + f), t + "/core/" + f)
+    # Case 1s composes the dev-worker's pinned files (docs/adr/0144 §6).
+    shutil.copytree(src("third_party"), t + "/third_party")
     shutil.copy(src(FAKE + "/egress_wrap.py"), t + "/proof-egress.py")
     shutil.copytree(src("roles/dev-worker"), t + "/roles/dev-worker")
     shutil.copytree(src("roles/test-reviewer"), t + "/roles/test-reviewer")
@@ -199,6 +201,8 @@ DEFECTS = (
     Defect("accepts a provider none of its files declares", "no-refusal", "fake-cli (anthropic): case 0:", _, _),
     Defect("forgets the thinking value", "no-thinking", "fake-cli (anthropic): case 1:", _, _),
     Defect("forgets the role prompt", "no-prompt", "fake-cli (anthropic): case 1:", _, _),
+    Defect("ignores the composed role prompt", "no-skills",
+           "fake-cli (anthropic): case 1s: the first request does not carry the vendored file's marker", _, _),
     Defect("records the requested model, not the served one", "raw-model", "fake-cli (anthropic): case 1:", _, _),
     Defect("reports other tokens than the model spent", "tokens-doubled", "fake-cli (anthropic): case 1:", _, _),
     Defect("drops the endpoint from run.json", "no-endpoint", "fake-cli (anthropic): case 1:", _, _),

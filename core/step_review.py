@@ -11,10 +11,11 @@ from pathlib import Path
 from typing import Any, Sequence
 
 try:
-    from . import cmd_util, jury
+    from . import cmd_util, jury, role_prompt
 except ImportError:
     import cmd_util
     import jury
+    import role_prompt
 
 _STEP = "step-review"
 
@@ -220,6 +221,19 @@ def run_single_review(
     run_env["OUT"] = str(out_dir)
     run_env["TICKET_FILE"] = str(review_dir / "input.md")
     run_env["TOKEN_BUDGET"] = budget_proc.stdout.rstrip("\r\n")
+
+    # The reviewer's system text with its pinned reference files when
+    # ROLE_SKILLS=on (docs/adr/0144 §4); off, the harness reads prompt.md.
+    try:
+        composed = role_prompt.compose_role(Path.cwd(), role, cur_env)
+    except role_prompt.RolePromptError as err:
+        cmd_util.fail_msg(_STEP, str(err))
+    if composed is None:
+        run_env.pop("ROLE_PROMPT_FILE", None)
+    else:
+        role_prompt_file = review_dir / "role-prompt.md"
+        role_prompt_file.write_text(composed, encoding="utf-8")
+        run_env["ROLE_PROMPT_FILE"] = str(role_prompt_file.resolve())
 
     if cmd_util.run_sh(
         Path("adapters") / harness / "run.sh", env=run_env, stdout_to_stderr=True

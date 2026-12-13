@@ -101,6 +101,13 @@ if [ -n "${CREW_MCP:-}" ]; then
   set -- "$@" -e CREW_MCP_DIR="$(to_container "$OUT/mcp")"
 fi
 
+# The role's composed system text (docs/adr/0144 §4), set by core when
+# ROLE_SKILLS=on: mounted read-only on its own, so a network member needs no copy.
+if [ -n "${ROLE_PROMPT_FILE:-}" ]; then
+  [ -f "$ROLE_PROMPT_FILE" ] || { printf 'harness-codex: ROLE_PROMPT_FILE=%s is not a file (docs/adr/0144 §4)\n' "$ROLE_PROMPT_FILE" >&2; exit 1; }
+  set -- "$@" -v "$ROLE_PROMPT_FILE:/crew-role/prompt.md:ro"
+fi
+
 # The one seam gates/harness-conformance.sh sets (docs/adr/0041 §7): the
 # entrypoint turns it into a model provider of its own (codex ignores
 # OPENAI_BASE_URL, verified 2026-11-04).

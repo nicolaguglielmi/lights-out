@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import Sequence
 
 try:
-    from . import cmd_util
+    from . import cmd_util, role_prompt
 except ImportError:
     import cmd_util
+    import role_prompt
 
 _GATE = "crew"
 
@@ -219,7 +220,21 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     if budget_proc.returncode != 0:
         raise SystemExit(budget_proc.returncode)
 
+    # The role's system text with its pinned reference files when the
+    # profile sets ROLE_SKILLS=on (docs/adr/0144 §4); off, nothing is
+    # composed and every harness reads roles/<role>/prompt.md as before.
+    try:
+        composed = role_prompt.compose_role(Path.cwd(), role, cur_env)
+    except role_prompt.RolePromptError as err:
+        cmd_util.nogo(_GATE, str(err))
+
     run_env = dict(role_env)
+    if composed is None:
+        run_env.pop("ROLE_PROMPT_FILE", None)
+    else:
+        role_prompt_file = crew_dir / "role-prompt.md"
+        role_prompt_file.write_text(composed, encoding="utf-8")
+        run_env["ROLE_PROMPT_FILE"] = str(role_prompt_file.resolve())
     run_env["ROLE"] = role
     run_env["TICKET"] = ticket
     run_env["TICKET_FILE"] = str(crew_dir / "input.md")
