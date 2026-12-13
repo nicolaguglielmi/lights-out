@@ -15,6 +15,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -27,6 +28,7 @@ except ImportError:
 
 _GATE = "investigate"
 _ROLE = "ops-triage"
+_ADAPTER_PREFIX = re.compile(r"^harness-[a-z0-9-]+: ")
 
 
 def _entries() -> list[str]:
@@ -80,7 +82,10 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     rc, _ = cmd_util.run_tee(["sh", str(entry)], run_dir / "investigate.log", env=run_env)
     if rc != 0:
         lines = [ln for ln in (run_dir / "investigate.log").read_text(encoding="utf-8").splitlines() if ln.strip()]
-        cmd_util.nogo(_GATE, lines[-1] if lines else f"{entry} exited {rc} without a reason")
+        # An adapter's one stderr line is "<adapter>: <reason>" (docs/adr/0012 §6);
+        # the NO-GO line carries the reason (docs/adr/0141 §7.3).
+        reason = _ADAPTER_PREFIX.sub("", lines[-1], count=1) if lines else f"{entry} exited {rc} without a reason"
+        cmd_util.nogo(_GATE, reason)
 
     dest = run_dir / "incident.json"
     adm = cmd_util.run_py("core/investigate.py", "admit", str(given), str(out), str(run_dir / "commands"), str(dest),

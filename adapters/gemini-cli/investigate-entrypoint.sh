@@ -47,6 +47,7 @@ mkdir -p "$CLOUDSDK_CONFIG" "$HOME/.gemini" "$CREW_OUT"
 
 window_from=$(jq -r '.window.from' "$CREW_INCIDENT")
 window_to=$(jq -r '.window.to' "$CREW_INCIDENT")
+# shellcheck disable=SC2016 # the backticks are Markdown, not command substitution
 {
   cat /roles/ops-triage/investigate.md
   printf '\n## Coordinates\n\n'

@@ -33,6 +33,17 @@ from unittest import mock
 from core.gates import NoGo, harness
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _conf_key_var():
+    """The harness's key variable, read from its conformance.env (ci/model-free.sh: core/ names no key)."""
+    for line in (ROOT / "adapters" / "gemini-cli" / "conformance.env").read_text(encoding="utf-8").splitlines():
+        if line.startswith("KEY_VAR="):
+            return line.split("=", 1)[1]
+    raise AssertionError("adapters/gemini-cli/conformance.env has no KEY_VAR=")
+
+
+KEY_VAR = _conf_key_var()
 MODEL = "fake-model-1"
 SHA = "a" * 64
 
@@ -521,7 +532,7 @@ class CheapCases(unittest.TestCase):
         self.cwd = os.getcwd()
         os.chdir(self.tree)
         self.addCleanup(os.chdir, self.cwd)
-        patch = mock.patch.dict(os.environ, {"GEMINI_API_KEY": self.KEY})
+        patch = mock.patch.dict(os.environ, {KEY_VAR: self.KEY})
         patch.start()
         self.addCleanup(patch.stop)
         self.addCleanup(self.close)
@@ -539,7 +550,7 @@ class CheapCases(unittest.TestCase):
             shutil.copytree(ROOT / "adapters", self.tree / "adapters", symlinks=True)
             (self.tree / "adapters" / "gemini-cli" / "investigate.sh").write_text(entry_text, encoding="utf-8")
         s = harness.Suite({"WORKLOAD_CONTRACT": "contract/ct"})
-        s.h, s.provider, s.model, s.key_var = "gemini-cli", "gemini", "gemini-test-model", "GEMINI_API_KEY"
+        s.h, s.provider, s.model, s.key_var = "gemini-cli", "gemini", "gemini-test-model", KEY_VAR
         s.slot, s.canary, s.canary2, s.has_investigate = "gemini-cli", self.KEY, "canary-two", True
         s.reqdir = s.reqlog = ""
         s.investigate_setup()

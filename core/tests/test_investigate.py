@@ -36,6 +36,17 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _conf_key_var():
+    """The harness's key variable, read from its conformance.env (ci/model-free.sh: core/ names no key)."""
+    for line in (ROOT / "adapters" / "gemini-cli" / "conformance.env").read_text(encoding="utf-8").splitlines():
+        if line.startswith("KEY_VAR="):
+            return line.split("=", 1)[1]
+    raise AssertionError("adapters/gemini-cli/conformance.env has no KEY_VAR=")
+
+
+KEY_VAR = _conf_key_var()
 ADMIT = [sys.executable, str(ROOT / "core" / "investigate.py"), "admit"]
 
 INCIDENT = {
@@ -651,7 +662,7 @@ class DeliveryRefusal(unittest.TestCase):
     def test_the_refusal_comes_before_the_provider_the_key_and_the_token(self):
         # Nothing else is set; the first thing said is the DELIVERY. A key that is a placeholder, a provider that
         # is not the harness's, and a missing token would each have a line of their own.
-        got = self.entry(self.other, MODEL_PROVIDER="not-a-provider", GEMINI_API_KEY="replace-me")
+        got = self.entry(self.other, MODEL_PROVIDER="not-a-provider", **{KEY_VAR: "replace-me"})
         self.assertIn("is not on Google Cloud", got.stderr)
         self.assertEqual(len(got.stderr.strip().splitlines()), 1)
 
