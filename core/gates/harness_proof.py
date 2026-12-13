@@ -199,6 +199,8 @@ DEFECTS = (
     Defect("accepts a provider none of its files declares", "no-refusal", "fake-cli (anthropic): case 0:", _, _),
     Defect("forgets the thinking value", "no-thinking", "fake-cli (anthropic): case 1:", _, _),
     Defect("forgets the role prompt", "no-prompt", "fake-cli (anthropic): case 1:", _, _),
+    Defect("ignores the composed role prompt", "no-skills",
+           "fake-cli (anthropic): case 1s: the first request does not carry the vendored file's marker", _, _),
     Defect("records the requested model, not the served one", "raw-model", "fake-cli (anthropic): case 1:", _, _),
     Defect("reports other tokens than the model spent", "tokens-doubled", "fake-cli (anthropic): case 1:", _, _),
     Defect("drops the endpoint from run.json", "no-endpoint", "fake-cli (anthropic): case 1:", _, _),

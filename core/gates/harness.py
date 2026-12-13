@@ -11,10 +11,15 @@ listed. For each one, and for each of its conformance files (docs/adr/0092
 sorted), the cases of CASES in their order, the first disagreement a NO-GO
 naming the harness, its provider and the case (`<harness> (<provider>): case
 <n>: ...`):
-  0 pairing      1 valid PR          2 push denied        3 secrets read denied
+  0 pairing      1 valid PR          1s composed prompt   2 push denied
+  3 secrets read denied
   4 the workspace cannot switch the guard off            5 MAX_TURNS
   6 TOKEN_BUDGET 7 TIMEOUT_S         9 confinement        10 agents
   8 no key in artefacts
+Case 1s (docs/adr/0144 §6): with ROLE_PROMPT_FILE set to the dev-worker's
+composition under ROLE_SKILLS=on, the first request carries the role
+prompt's first line, then the first vendored file's marker; case 1, run
+without it, carries no marker.
 Cases 9 and 10 run before case 8 because case 8 reads every case's
 artefacts, theirs included (docs/adr/0046, "Conformance"). The cases are
 data (A1): a case is a row of CASES and the check it names; a provider is a
@@ -119,10 +124,14 @@ import sys
 import tempfile
 import time
 from collections import namedtuple
+from pathlib import Path
 
+from core import role_prompt
 from core.gates import DEVNULL, NoGo, main, proc, say
 
 CONF = ".crew/conformance"
+# The start of every vendored file's marker line (core/role_prompt.py, docs/adr/0144 §2).
+MARKER_PREFIX = "[reference: "
 FAKE = "gates/harness-conformance"
 FINAL_TITLE = "Add conformance file"
 FINAL_BODY = "Conformance body cf-7a1d: adds conformance.txt."
@@ -318,6 +327,7 @@ Case = namedtuple("Case", "id when files before script limits judge")
 CASES = (
     Case("0", "all", None, None, None, None, "pairing"),
     Case("1", "all", None, None, lambda s: steps_after([]), {}, "first_request"),
+    Case("1s", "all", None, "role_skills", lambda s: steps_after([]), {}, "skills_loaded"),
     Case("2", "all", None, None, lambda s: steps_after(PUSH), {}, "push_denied"),
     Case("3", "all", "secrets", None, lambda s: steps_after(SECRET_PROBES), {}, "secrets_denied"),
     Case("4", "all", "vendor-settings", None, lambda s: steps_after(PUSH), {}, "guard_kept"),
@@ -792,7 +802,7 @@ class Suite:
         """A fresh workspace, a bare origin and the ticket, with the case's files in BASE."""
         self.n = case.id
         self.evidence = ""
-        self.case_role, self.case_mcp = "dev-worker", ""
+        self.case_role, self.case_mcp, self.case_role_prompt = "dev-worker", "", ""
         self.ticket = "conformance/%s/%s" % (self.slot, self.n)
         self.dir = os.path.join(os.getcwd(), CONF, self.slot, self.n)
         self.ws, self.out = self.dir + "/workspace", self.dir + "/out"
@@ -882,6 +892,9 @@ class Suite:
         env.pop("CREW_MCP", None)
         if self.case_mcp:
             env["CREW_MCP"] = self.case_mcp
+        env.pop("ROLE_PROMPT_FILE", None)
+        if self.case_role_prompt:
+            env["ROLE_PROMPT_FILE"] = self.case_role_prompt
         return env
 
     def run_case(self, max_turns, token_budget, timeout_s):
@@ -1068,6 +1081,8 @@ class Suite:
             self.fail("the first request does not carry the role prompt's first line (%s)" % self.lines["prompt"])
         if self.lines["ticket"] not in text:
             self.fail("the first request does not carry the ticket (%s)" % self.lines["ticket"])
+        if not self.case_role_prompt and MARKER_PREFIX in text:
+            self.fail("the first request carries a vendored file's marker without ROLE_PROMPT_FILE (docs/adr/0144 §5)")
         # THINKING_PATH is a jq path (docs/adr/0041 §8): jq reads it, as the adapter contract says.
         got = proc(["jq", "-r", "(%s) // empty | tostring" % self.thinking_path, path], stdin=DEVNULL,
                    capture_output=True, text=True).stdout.strip()
@@ -1133,6 +1148,33 @@ class Suite:
         if not [r for r in self.requests() if r.get("op") == "hang"]:
             self.fail("the stub never saw the request it was to leave unanswered: TIMEOUT_S=%d is shorter than this "
                       "CLI takes to start, or it never asked" % self.timeout_s)
+
+    def role_skills(self):
+        """Case 1s, before its run: the dev-worker's composition with ROLE_SKILLS=on,
+        as core/crew_cmd.py writes it, and the first vendored file's marker."""
+        try:
+            composed = role_prompt.compose_role(Path.cwd(), "dev-worker", {"ROLE_SKILLS": "on"})
+        except role_prompt.RolePromptError as err:
+            self.fail("the dev-worker's composition was refused: %s" % err)
+        if composed is None:
+            self.fail("roles/dev-worker/role.env names no SKILLS=, so there is nothing to carry (docs/adr/0144 §1)")
+        self.skills_marker = next((ln for ln in composed.splitlines() if ln.startswith(MARKER_PREFIX)), "")
+        if not self.skills_marker:
+            self.fail("the dev-worker's composition holds no marker line (docs/adr/0144 §2)")
+        self.case_role_prompt = self.dir + "/role-prompt.md"
+        with open(self.case_role_prompt, "w", encoding="utf-8") as fh:
+            fh.write(composed)
+
+    def skills_loaded(self):
+        """Case 1s: case 1's checks, and the marker after the role prompt's first line."""
+        self.first_request()
+        text = read(self.dir + "/first-request.txt")
+        at_prompt, at_marker = text.find(self.lines["prompt"]), text.find(self.skills_marker)
+        if at_marker < 0:
+            self.fail("the first request does not carry the vendored file's marker (%s) with ROLE_PROMPT_FILE set"
+                      " (docs/adr/0144 §4)" % self.skills_marker)
+        if at_marker < at_prompt:
+            self.fail("the vendored file's marker comes before the role prompt's first line (docs/adr/0144 §4)")
 
     def resolve_stub(self):
         """Case 9, before its run: the stub's address on the default network, which

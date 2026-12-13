@@ -34,7 +34,11 @@ set -eu
 export CREW_OUT TOKEN_BUDGET
 
 mkdir -p "$HOME/.gemini" "$CREW_OUT"
-cp "/roles/$ROLE/prompt.md" "$HOME/.gemini/GEMINI.md"
+# The composed role text when core mounted one (docs/adr/0144 §4), else the
+# role's prompt as is.
+role_prompt=/crew-role/prompt.md
+[ -f "$role_prompt" ] || role_prompt="/roles/$ROLE/prompt.md"
+cp "$role_prompt" "$HOME/.gemini/GEMINI.md"
 
 # GEMINI_THINKING_LEVEL is the role's THINKING already mapped by run.sh
 # from adapters/gemini-cli/thinking.env (docs/adr/0040 §2); MODEL is the

@@ -294,6 +294,12 @@ def _conversational_tools(role: str, recorded_calls: list[dict[str, Any]]) -> li
 
 def _role_prompt(repo_root: Path, role: str, has_workspace: bool) -> str:
     prompt_file = "perimeter.md" if (role == "architect" and not has_workspace) else "prompt.md"
+    # The composed role text core writes when ROLE_SKILLS=on (docs/adr/0144 §4).
+    composed = os.environ.get("ROLE_PROMPT_FILE", "")
+    if composed and prompt_file == "prompt.md":
+        if not Path(composed).is_file():
+            raise HarnessError(f"ROLE_PROMPT_FILE={composed} is not a file (docs/adr/0144 §4)")
+        return Path(composed).read_text(encoding="utf-8")
     path = repo_root / "roles" / role / prompt_file
     if not path.is_file():
         raise HarnessError(f"roles/{role}/{prompt_file} not found")

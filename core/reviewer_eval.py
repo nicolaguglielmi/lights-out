@@ -37,7 +37,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 try:
     from . import map as project_map
-    from . import risk, testdiff
+    from . import risk, role_prompt, testdiff
     from .gates import migration
 except ImportError:
     _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +45,7 @@ except ImportError:
         sys.path.insert(0, str(_REPO_ROOT))
     project_map = importlib.import_module("core.map")
     risk = importlib.import_module("core.risk")
+    role_prompt = importlib.import_module("core.role_prompt")
     testdiff = importlib.import_module("core.testdiff")
     migration = importlib.import_module("core.gates.migration")
 
@@ -409,7 +410,12 @@ def _load_role_instruction(repo_root: Path, role: str) -> tuple[str, str]:
     prompt_path = repo_root / "roles" / role / "prompt.md"
     if not prompt_path.is_file():
         raise EvalRefused(f"role prompt not found: {prompt_path}")
-    instruction = prompt_path.read_text(encoding="utf-8")
+    # The same system text production sends: composed with the role's
+    # pinned reference files when ROLE_SKILLS=on (docs/adr/0144 §4).
+    try:
+        instruction = role_prompt.instruction(repo_root, role, dict(os.environ))
+    except role_prompt.RolePromptError as err:
+        raise EvalRefused(str(err)) from err
     thinking = "high"
     role_env = repo_root / "roles" / role / "role.env"
     if role_env.is_file():

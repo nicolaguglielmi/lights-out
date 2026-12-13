@@ -42,7 +42,11 @@ export CREW_OUT TOKEN_BUDGET MAX_TURNS
 
 conf=$HOME/.gemini
 mkdir -p "$conf/antigravity-cli" "$conf/config" "$CREW_OUT"
-cp "/roles/$ROLE/prompt.md" "$conf/GEMINI.md"
+# The composed role text when core mounted one (docs/adr/0144 §4), else the
+# role's prompt as is.
+role_prompt=/crew-role/prompt.md
+[ -f "$role_prompt" ] || role_prompt="/roles/$ROLE/prompt.md"
+cp "$role_prompt" "$conf/GEMINI.md"
 
 jq -n --arg ws "$CREW_WORKSPACE" '{modelProvider: "gemini", trustedWorkspaces: [$ws]}' \
   > "$conf/antigravity-cli/settings.json"

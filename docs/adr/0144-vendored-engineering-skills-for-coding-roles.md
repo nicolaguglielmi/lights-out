@@ -1,0 +1,169 @@
+# ADR 0144 — Vendored engineering skills for the coding roles: one pinned, unmodified, credited skill (`tdd`) composed host-side after the role prompt, behind `ROLE_SKILLS`, off until measured
+
+- Status: proposed
+- Date: 2026-12-13
+- Milestone: M102
+- Amends: [ADR 0141](0141-sre-plugin-investigation-source.md) §2 and §10 (one `PIN` format, checked in `./go ci` as well as at image build); [ADR 0020](0020-adk-agents-and-go-for-launch-at-m7.md) §6 (the prompts check also reads vendored text); [ADR 0137](0137-labeled-diff-reviewer-and-catch-rate-eval.md) (the eval loads the composed instruction). Follows [ADR 0054](0054-the-project-map.md) §5 for the switch.
+
+## Context
+
+The owner wants the engineering skills published by Matt Pocock (github.com/mattpocock/skills, MIT, "Copyright (c) 2026 Matt Pocock") vendored with credit, so the roles that write and judge code use them in production runs. The pin is the latest release, tag `v1.3.2`, commit `d1478fcb140db0b93c0c8df17bcfd311844749d0` (2026-10-29). Upstream `main` is 56 commits ahead, with unreleased edits to `tdd` and `code-review`.
+
+**Verified in code (this checkout, 2026-12-13).**
+- Only `dev-worker` changes code. That includes network members (`adapters/network/run.sh`) and rework attempts. `test-reviewer` and `architect` read a diff and return a verdict. ops-triage, product and release run on ADK.
+- The role prompt reaches the model as system text:
+  - `gemini-cli` and `antigravity-cli` copy `/roles/$ROLE/prompt.md` to `GEMINI.md` (`entrypoint.sh:37`, `:45`);
+  - `codex` copies it to `AGENTS.md` (`:42`);
+  - `claude-code` passes it as `--append-system-prompt` (`:78`), with `--tools Bash,Edit,Read,Write` and no Skill tool;
+  - `antigravity-sdk` uses `_role_prompt` → `system_instructions`.
+- Each CLI `run.sh` passes the container an explicit `-e` list. It mounts only the run's directory under `/crew`, and `/roles` read-only. A new variable or file therefore needs a line in `run.sh` as well as in the entrypoint. `antigravity-sdk` runs on the host.
+- The user turn is `input.md`, composed by `core/crew_cmd.py:184-210` and by `core/step_review.py` for reviews. `core/reviewer_eval.py:408-419` reads `prompt.md` directly.
+- `roles/dev-worker/prompt.md` limits reads to the brief's Scope and forbids the network. A skill must therefore be text the model receives, not a file it may open.
+- A directory under `roles/` without `role.env` breaks `core/tests/test_network.py:809` and `ci/console-ui.py:3517`/`:3873`. (`core/thresholds.py:390` skips such a directory.)
+- `ci/checks/prompts.py:147` bans gate names in `roles/*/*.md`. `tdd/SKILL.md` line 31 says "the spec", and `spec` is `gates/spec.sh`.
+- `harness-conformance` covers the CLI harnesses only: `gemini-cli`, `claude-code`, `codex` and `antigravity-cli` (`core/gates/harness.py:237`). `antigravity-sdk` has no test of `_role_prompt`.
+- The profiles set `MAP_BRIEF=off` at every level "until M24 measures it" (`profiles/l*.env:18-19`).
+
+## Decision
+
+1. **Subset: `skills/engineering/tdd/` only.** It covers red before green, a test that fails without the fix, and the tautological and implementation-coupled anti-patterns. That is the bar `prompt.md`, `test-proof` and mutation already set, and the anti-patterns are what `test-reviewer` must catch. The files are `SKILL.md`, `tests.md` and `mocking.md` (about 7.3 KB), plus the upstream `LICENSE`. Each other skill is left out for a reason:
+
+   | Upstream skill | Fit | Why not now |
+   |---|---|---|
+   | codebase-design | architect, later | It pushes deepening and refactors against "smallest change". DESIGN-IT-TWICE spawns parallel sub-agents. A candidate for the architect after §8 |
+   | diagnosing-bugs | dev-worker, later | 8.7 KB. Its phases cost turns under `MAX_TURNS`, and it drives curl, a dev server, a HITL script and "ask the user". A candidate after §8 |
+   | code-review | no | Needs a git fixed point, an issue tracker and two parallel sub-agents. Only its smell list fits |
+   | pr | no | Credits a third author (Humanlayer). Its author-written "merge danger" competes with the computed risk score in front of the reviewer |
+   | implement, implement-spec | no | Commit, fetch tickets and run the loop: the platform's job |
+   | research, prototype, wizard | no | Network and a background agent; throwaway HTML; `gh` secrets and `.env` |
+   | domain-modeling, grill-with-docs | no | Write `GLOSSARY.md` and ADRs outside the ticket's perimeter |
+   | ask-matt, triage, to-spec, to-tickets, wayfinder, setup-matt-pocock-skills, improve-codebase-architecture, retro | no | User-invoked; an issue tracker or an interactive session |
+   | productivity/, misc/, in-progress/, deprecated/ | no | Not code production (`git-guardrails` installs hooks) |
+
+2. **Location and credit.** `third_party/mattpocock-skills/` holds:
+   - the upstream paths, byte-identical (`skills/engineering/tdd/…`);
+   - `LICENSE`, verbatim;
+   - `PIN` (§3);
+   - a `README.md` that states the origin, the author, that the files are unmodified, why only this subset, and how to bump.
+
+   The root `NOTICE` gains one paragraph naming the project, the author and the MIT licence. The files cannot carry a header, because that would break the hashes. The credit therefore goes in a **marker line emitted at composition**, before each file:
+
+   `[reference: github.com/mattpocock/skills@d1478fcb skills/engineering/tdd/SKILL.md, MIT, unmodified; the instructions above override it]`
+
+   - Not under `roles/`: see Context. Not under `adapters/`: the text is the same for every harness.
+   - `MAP_EXCLUDE` gains `third_party/*/skills/*`, so docs-drift never judges or tickets upstream prose.
+   - `ci/model-free.sh` and `ci/app-free.sh` add `third_party` to the trees they scan.
+   - `policy/merge.env` `RISK_HIGH_PLATFORM` gains `third_party/*`. Text a model obeys is platform.
+
+3. **One `PIN` format, for this ADR and ADR 0141.**
+   - The header is `key=value` lines: `repo`, `tag`, `commit`, `date`, `license`.
+   - Then one blank line.
+   - Then `sha256sum` lines (`<hex>  <path>`) for every vendored file, `LICENSE` included, with paths relative to the `PIN`'s directory.
+   - ADR 0141's image build checks it with `sed '1,/^$/d' PIN | sha256sum -c --strict`.
+   - `core/role_prompt.py verify` parses the same file. Two places call it:
+     - the composer, before every composition, which fails closed;
+     - `ci/checks/prompts.py`, for every `PIN` in the tree.
+   - The prompts check also scans every pinned `.md` with its existing rules. The only exception is one word, `spec`, allowed in pinned files only, with this ADR as the reason. A bump that brings in "mutation" or "gate" fails `./go ci`.
+   - No new gate, Makefile target or `CI_CHECKS` line.
+
+4. **Composition, host-side, one module.** `core/role_prompt.py` (stdlib, names no vendor) writes `role-prompt.md` into the run's directory. The file holds, in order:
+   - `roles/<role>/prompt.md`;
+   - `roles/<role>/skills.md`, a short headless preamble written by lights-out;
+   - for each path in the role's `SKILLS=` (`role.env`, space-separated, from the repo root), a marker and then the file.
+
+   The preamble rules:
+   - The rules above win.
+   - No user will answer: the ticket and the brief are the answers. Seams come from the acceptance criteria, with no confirmation step.
+   - There is no Skill tool and there are no sub-agents. Skills the text names are not available.
+   - `GLOSSARY.md` and ADRs are read only inside Scope.
+   - Refactoring is out of scope.
+
+   `skills.md` sits under `roles/*/`, so the prompts check, app-free and model-free already judge it.
+
+   Who calls it:
+   - `crew_cmd.py` and `step_review.py` call it and set `ROLE_PROMPT_FILE` (a host path) in the run's environment.
+   - Each CLI `run.sh` mounts that file read-only at `/crew-role/prompt.md` when the variable is set. Each entrypoint reads that path if it exists, and `/roles/$ROLE/prompt.md` otherwise.
+   - Network members inherit the variable, and the mount needs no copy.
+   - `antigravity-sdk`'s `_role_prompt` reads `ROLE_PROMPT_FILE` when it would read `prompt.md`.
+   - `reviewer_eval._load_role_instruction` calls the composer, so the eval sends the instruction text production sends. It does not go through the harness, as before.
+
+5. **Switch: `ROLE_SKILLS=on|off`.** Any other value is a NO-GO naming the key, like `MAP_BRIEF` (`crew_cmd.py:179-182`).
+   - With `off`, nothing is composed, no variable is set, and every harness runs today's exact path.
+   - **`off` in all four profiles** until §8 has run. ADR 0054 §5's rule holds: the default changes on numbers, not before.
+   - The owner turns it on with `ROLE_SKILLS=on` in `.env` or on one command. L0's replay reads no prompt.
+   - `SKILLS=` is set for `dev-worker` and `test-reviewer` only.
+
+6. **Proof.**
+   - `core/tests/test_role_prompt.py`, written from this ADR, covers:
+     - `off` composes nothing;
+     - `on` with no `SKILLS` composes nothing;
+     - the exact byte order;
+     - a tampered byte refused, naming the file;
+     - a path the `PIN` does not list refused;
+     - a bad switch value refused.
+   - The prompts check proves it can fail on a planted pinned file naming "mutation" and on a planted hash mismatch.
+   - `./go harness-conformance` gains one case per CLI harness: with `ROLE_PROMPT_FILE` set, the scripted model's first request carries the marker after the role prompt's first line; unset, it does not.
+   - A unit test covers `antigravity-sdk`'s `_role_prompt`, which the suite does not reach.
+
+7. **Budgets unchanged** until §8 re-measures them (Provenance).
+
+8. **Measurement, before `accepted`.** Both legs need the owner's key and an approved spend.
+   - **test-reviewer:** `./go reviewer-eval --mode live` with `ROLE_SKILLS` off, then on. Same 12 cases, same model.
+   - **dev-worker:** M24's ten tenacity tickets at the same bases on `gemini-3.8-flash`, **both legs re-run**, off and on. The 2026-11-14 baseline (7/10, three stopped at `TOKEN_BUDGET` 2,600,000) ran before `TOKEN_BUDGET_GEMINI=3900000` existed, so it is not comparable.
+   - The comparison covers merged on the first attempt, reworks, NO-GO by gate (test-proof, mutation, test-weakening), turns and tokens per ticket.
+   - The commit that records both legs flips L1–L3 to `on`, unless `on` merges fewer tickets, or the reviewer catches fewer defective cases or flags more clean ones.
+
+9. **Pin bump**, as ADR 0141 §10:
+   - its own commit;
+   - re-copy the files unmodified and update `PIN`;
+   - review the text diff as a prompt change;
+   - `./go ci` (hashes and words) and `./go harness-conformance`;
+   - the reviewer-eval live leg before merge.
+
+   A change to the subset is an amendment here.
+
+## Alternatives rejected
+
+- **Native loading** (Skill tool, `--plugin-dir`, `gemini extensions`, Codex skills): each loader works differently at our pins. claude-code runs without the Skill tool under `--setting-sources user`. ADR 0141 rejected the same.
+- **Files the worker opens on demand:** the prompt limits reads to Scope, and a model may never open them.
+- **Appending to `input.md`, as `MAP_BRIEF` does, which needs no adapter change:** the dumb option, and it fails three ways.
+  - `adapters/network/run.sh` copies and may auto-split `TICKET_FILE` (`core/spec_split.py`) on its `## ` headings, and the skill text has its own.
+  - In the user turn, "confirm with the user" reads as part of the ticket.
+  - The eval sends role text as system instruction, so it would measure a different placement from production.
+- **A headless rewrite of the skill:** byte identity is lost, so the hashes prove nothing and every bump becomes a merge. The preamble carries the adaptation instead.
+- **Fetching by sha at build or run:** it needs network, and a bump becomes invisible in review (ADR 0141).
+- **Tracking upstream `main`:** unreleased edits to the very files loaded.
+- **The whole `engineering/` bucket, or `diagnosing-bugs` and `codebase-design` now:** unmeasured prompt changes that conflict with "smallest change" and the turn cap.
+- **Default `on` before measuring:** see §5. Three of ten Gemini tickets already ended at a budget, and red before green costs turns.
+- **A new `ci/vendored.sh` gate:** a wrapper, a target and a `CI_CHECKS` line for a check that belongs where model-facing text is already judged.
+
+## Consequences
+
+- **The one that hurts:** a second author's text, written for an interactive session with a human, now steers the only role that writes code. Two of its rules (confirm seams with the user; read `GLOSSARY.md` and ADRs) contradict ours, and only prose in `skills.md` overrides them. A model can ignore prose, and only §8 shows whether it does. Every upstream release we take is a prompt change.
+- **On Gemini, the turn cap stops being the stop.** About 2,100 more tokens a call × 60 gives 3,930,900, over `TOKEN_BUDGET_GEMINI` (3,900,000), so a 60-call run stops on budget about one call early. The `role.env` comment saying the turn cap binds becomes false by about 31k until §8 re-measures it.
+- §8 has little statistical power: 10 tickets, and 6 + 6 cases where the reviewer already catches 5/6. It can show a regression of more than one case, not a gain.
+- **The landing PR is high risk.** It touches `adapters/`, `roles/`, `core/` and `policy/`, so it goes to second review.
+- **Unverified here:** how the published full image packs `roles/`. It must carry `third_party/` the same way.
+- Recordings and `./go demo` are unchanged: L0 is `off`, and replay reads no prompt.
+
+## Golden-rule check
+
+L0 sets `ROLE_SKILLS=off`, and `AGENT_HARNESS=replay` reads no prompt. `./go demo` gains no stage and no second. `./go ci` gains a hash check over four files inside an existing check. No key, account or network is needed. **Passes.**
+
+## Done when
+
+- `./go ci` passes. `./go demo` is green and unchanged.
+- `./go harness-conformance` prints `GO` for each CLI harness.
+- The owner approves the spend for §8. Its numbers are recorded here as an amendment, and the profiles change in that commit. Then the status becomes `accepted`.
+
+## Provenance
+
+| Number | Value | From |
+|---|---|---|
+| Vendored text | about 7.3 KB, about 1,900 tokens | Measurement of the three files at the pin; tokens at 4 bytes a token, an estimate that §8 replaces with `run.json` |
+| Extra per call | about 2,100 tokens | Estimate: the text above plus the preamble and markers (about 0.8 KB) |
+| dev-worker, default provider | 2,435,115 + 32 × 2,100 = 2,502,315 < 2,600,000 | Measurement: M9 (`roles/dev-worker/role.env`), 32 calls |
+| dev-worker, Gemini | (63,415 + 2,100) × 60 = 3,930,900 > 3,900,000 | Measurement: M24's heaviest call cost (`role.env`) × `MAX_TURNS` |
+| test-reviewer | 1,154,977 + 27 × 2,100 = 1,211,677 < 1,500,000 | Measurement: M9 (`roles/test-reviewer/role.env`), 27 calls |
+| §8 dev-worker spend | about $10 (20 attempts × $0.48) plus reworks | Scaled from `role.env`'s cached price; the owner approves it first |
+| Pin | `v1.3.2` | Decision: the latest upstream release tag |

@@ -143,7 +143,7 @@ export TICKETS_DIR
 # the map's slice in the worker's brief (§5).
 MAP_FILE ?= .crew/map.sqlite
 MAP_TICKETS := $(if $(WORKLOAD_ATTACHED),.lights-out/tickets,tickets)
-MAP_EXCLUDE := docs/PLAN.md docs/plans/* .claude/*
+MAP_EXCLUDE := docs/PLAN.md docs/plans/* .claude/* third_party/*/skills/*
 # The replays that merge file their docs ticket into a copy of the tickets,
 # as demo-postmortem does (docs/adr/0044 §7, 0054 §4).
 TICKETS_SOURCE := $(TICKETS_DIR)

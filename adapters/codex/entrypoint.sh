@@ -39,7 +39,11 @@ export CREW_OUT TOKEN_BUDGET MAX_TURNS
 export CODEX_HOME="$HOME/.codex"
 
 mkdir -p "$CODEX_HOME" "$CREW_OUT"
-cp "/roles/$ROLE/prompt.md" "$CODEX_HOME/AGENTS.md"
+# The composed role text when core mounted one (docs/adr/0144 §4), else the
+# role's prompt as is.
+role_prompt=/crew-role/prompt.md
+[ -f "$role_prompt" ] || role_prompt="/roles/$ROLE/prompt.md"
+cp "$role_prompt" "$CODEX_HOME/AGENTS.md"
 
 hooks=/opt/codex-hooks
 jq -n --arg guard "$hooks/guard.sh" --arg budget "$hooks/budget.sh" '{

@@ -1,2 +1,10 @@
 lights-out
 Copyright 2026 Nicola Guglielmi
+
+This product includes third-party software:
+
+- third_party/mattpocock-skills: files from "skills" by Matt Pocock
+  (https://github.com/mattpocock/skills), tag v1.3.2, commit
+  d1478fcb140db0b93c0c8df17bcfd311844749d0, unmodified.
+  Copyright (c) 2026 Matt Pocock. MIT License; the full text is in
+  third_party/mattpocock-skills/LICENSE.

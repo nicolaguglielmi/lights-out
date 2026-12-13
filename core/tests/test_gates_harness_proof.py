@@ -51,7 +51,7 @@ class Table(unittest.TestCase):
                 self.assertTrue(d.want.strip(), d.name)
         cases = {d.want.split(":")[0] + ":" + d.want.split(":")[1] for d in proof.DEFECTS
                  if d.want.startswith("fake-cli (")}
-        for case in ("0", "1", "2", "3", "5", "6", "8", "9", "10a", "10b", "10c", "10r"):
+        for case in ("0", "1", "1s", "2", "3", "5", "6", "8", "9", "10a", "10b", "10c", "10r"):
             self.assertIn("fake-cli (anthropic): case " + case, cases)
         self.assertIn("fake-cli (zai): case 1", cases)
 

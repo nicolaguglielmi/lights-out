@@ -84,6 +84,14 @@ gemini_base_url=${endpoint:-https://generativelanguage.googleapis.com}
 # checks its updater host on every run, and the proxy denies it.
 sh core/egress.sh "$(grep '^EGRESS=' "$here/conformance.env" | head -n1 | cut -d= -f2-)" || exit 1
 
+set --
+# The role's composed system text (docs/adr/0144 §4), set by core when
+# ROLE_SKILLS=on: mounted read-only on its own, so a network member needs no copy.
+if [ -n "${ROLE_PROMPT_FILE:-}" ]; then
+  [ -f "$ROLE_PROMPT_FILE" ] || { printf 'harness-antigravity-cli: ROLE_PROMPT_FILE=%s is not a file (docs/adr/0144 §4)\n' "$ROLE_PROMPT_FILE" >&2; exit 1; }
+  set -- "$@" -v "$ROLE_PROMPT_FILE:/crew-role/prompt.md:ro"
+fi
+
 store=$run_dir/.agy-conversations
 mkdir -p "$OUT"
 rm -rf "$OUT/stop" "$store"
@@ -98,6 +106,7 @@ docker-compose --profile crew run --rm --build \
   -e THINKING -e MAX_TURNS -e TIMEOUT_S -e TOKEN_BUDGET \
   -e MODEL -e AGY_EFFORT \
   -e GOOGLE_GEMINI_BASE_URL="$gemini_base_url" \
+  "$@" \
   -v "$run_dir:$(to_container "$run_dir")" \
   -v "$crew_root/.uv-cache:/crew/.uv-cache" \
   antigravity-cli >&2 || container_rc=$?

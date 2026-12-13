@@ -173,12 +173,12 @@ class Cases(unittest.TestCase):
     mcp.sh, 10r where it does not (ADR 0073)."""
 
     def test_order_with_and_without_mcp(self):
-        self.assertEqual(harness.case_ids(True), ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c", "8"])
-        self.assertEqual(harness.case_ids(False), ["0", "1", "2", "3", "4", "5", "6", "7", "9", "10a", "10r", "8"])
+        self.assertEqual(harness.case_ids(True), ["0", "1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c", "8"])
+        self.assertEqual(harness.case_ids(False), ["0", "1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10r", "8"])
 
     def test_case_8_reads_every_case_that_ran_a_harness(self):
-        self.assertEqual(harness.read_by_case_8(True), ["1", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c"])
-        self.assertEqual(harness.read_by_case_8(False), ["1", "2", "3", "4", "5", "6", "7", "9", "10a", "10r"])
+        self.assertEqual(harness.read_by_case_8(True), ["1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10b", "10c"])
+        self.assertEqual(harness.read_by_case_8(False), ["1", "1s", "2", "3", "4", "5", "6", "7", "9", "10a", "10r"])
 
     def test_case_ids_are_unique(self):
         ids = [c.id for c in harness.CASES]
