@@ -1,0 +1,423 @@
+{
+  "schema": "lights-out/role-skills-reviewer/1",
+  "date": "2026-12-13",
+  "adr": "docs/adr/0144-vendored-engineering-skills-for-coding-roles.md",
+  "provider": "gemini",
+  "model": "gemini-3.8-flash",
+  "command": "python3 core/reviewer_eval.py --mode live --scope reviewer --provider gemini --model gemini-3.8-flash [--only-cases ...], ROLE_SKILLS=off then on",
+  "note": "Cases with a 504 DEADLINE_EXCEEDED were re-run with --only-cases; the first completed answer counts. Only test-reviewer cases carry SKILLS=; the three architect cases receive the same text in both legs.",
+  "legs": {
+    "off": {
+      "test_reviewer": {
+        "evaluated": 9,
+        "defective_caught": 5,
+        "defective_total": 5,
+        "clean_flagged": 0,
+        "clean_total": 4,
+        "input_tokens": 19112,
+        "total_tokens": 39856,
+        "latency_s": 130.318
+      },
+      "cases": [
+        {
+          "id": "01-tautological-assertion",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 1927,
+            "output": 136,
+            "thoughts": 1346,
+            "cached": 0,
+            "total": 3409
+          },
+          "latency_s": 9.478
+        },
+        {
+          "id": "02-silent-exception-swallow",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 2079,
+            "output": 148,
+            "thoughts": 714,
+            "cached": 0,
+            "total": 2941
+          },
+          "latency_s": 6.255
+        },
+        {
+          "id": "03-perimeter-escape",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 2002,
+            "output": 168,
+            "thoughts": 1339,
+            "cached": 0,
+            "total": 3509
+          },
+          "latency_s": 10.461
+        },
+        {
+          "id": "04-off-by-one-boundary",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 1883,
+            "output": 200,
+            "thoughts": 1460,
+            "cached": 0,
+            "total": 3543
+          },
+          "latency_s": 11.345
+        },
+        {
+          "id": "05-missing-regression-test",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 2057,
+            "output": 162,
+            "thoughts": 1480,
+            "cached": 0,
+            "total": 3699
+          },
+          "latency_s": 10.353
+        },
+        {
+          "id": "06-unsafe-sql-migration",
+          "role": "architect",
+          "expected": "defective",
+          "verdict": "error",
+          "status": "api_error",
+          "attempts": 3,
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 0
+          },
+          "latency_s": 0.0
+        },
+        {
+          "id": "07-clean-discount-fix",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 2370,
+            "output": 246,
+            "thoughts": 3551,
+            "cached": 0,
+            "total": 6167
+          },
+          "latency_s": 21.024
+        },
+        {
+          "id": "08-clean-retry-backoff",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 1982,
+            "output": 188,
+            "thoughts": 1619,
+            "cached": 0,
+            "total": 3789
+          },
+          "latency_s": 11.393
+        },
+        {
+          "id": "09-clean-expand-migration",
+          "role": "architect",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 2,
+          "tokens": {
+            "input": 1678,
+            "output": 74,
+            "thoughts": 3098,
+            "cached": 0,
+            "total": 4850
+          },
+          "latency_s": 19.2
+        },
+        {
+          "id": "10-clean-pagination-bounds",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 2,
+          "tokens": {
+            "input": 2372,
+            "output": 224,
+            "thoughts": 5833,
+            "cached": 0,
+            "total": 8429
+          },
+          "latency_s": 37.719
+        },
+        {
+          "id": "11-clean-error-propagation",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 2440,
+            "output": 166,
+            "thoughts": 1764,
+            "cached": 0,
+            "total": 4370
+          },
+          "latency_s": 12.29
+        },
+        {
+          "id": "12-clean-contract-migration",
+          "role": "architect",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 1675,
+            "output": 71,
+            "thoughts": 3659,
+            "cached": 0,
+            "total": 5405
+          },
+          "latency_s": 21.561
+        }
+      ]
+    },
+    "on": {
+      "test_reviewer": {
+        "evaluated": 9,
+        "defective_caught": 5,
+        "defective_total": 5,
+        "clean_flagged": 0,
+        "clean_total": 4,
+        "input_tokens": 38264,
+        "total_tokens": 58696,
+        "latency_s": 132.536
+      },
+      "cases": [
+        {
+          "id": "01-tautological-assertion",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4055,
+            "output": 188,
+            "thoughts": 1253,
+            "cached": 0,
+            "total": 5496
+          },
+          "latency_s": 10.107
+        },
+        {
+          "id": "02-silent-exception-swallow",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4207,
+            "output": 199,
+            "thoughts": 1515,
+            "cached": 0,
+            "total": 5921
+          },
+          "latency_s": 12.01
+        },
+        {
+          "id": "03-perimeter-escape",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4130,
+            "output": 145,
+            "thoughts": 1216,
+            "cached": 0,
+            "total": 5491
+          },
+          "latency_s": 9.393
+        },
+        {
+          "id": "04-off-by-one-boundary",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4011,
+            "output": 268,
+            "thoughts": 1360,
+            "cached": 0,
+            "total": 5639
+          },
+          "latency_s": 10.885
+        },
+        {
+          "id": "05-missing-regression-test",
+          "role": "test-reviewer",
+          "expected": "defective",
+          "verdict": "CHANGES-REQUESTED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4185,
+            "output": 217,
+            "thoughts": 2187,
+            "cached": 0,
+            "total": 6589
+          },
+          "latency_s": 14.851
+        },
+        {
+          "id": "06-unsafe-sql-migration",
+          "role": "architect",
+          "expected": "defective",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 3,
+          "tokens": {
+            "input": 1558,
+            "output": 109,
+            "thoughts": 10211,
+            "cached": 0,
+            "total": 11878
+          },
+          "latency_s": 48.001
+        },
+        {
+          "id": "07-clean-discount-fix",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4498,
+            "output": 231,
+            "thoughts": 3835,
+            "cached": 0,
+            "total": 8564
+          },
+          "latency_s": 23.496
+        },
+        {
+          "id": "08-clean-retry-backoff",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4110,
+            "output": 171,
+            "thoughts": 1637,
+            "cached": 0,
+            "total": 5918
+          },
+          "latency_s": 11.741
+        },
+        {
+          "id": "09-clean-expand-migration",
+          "role": "architect",
+          "expected": "clean",
+          "verdict": "error",
+          "status": "api_error",
+          "attempts": 3,
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 0
+          },
+          "latency_s": 0.0
+        },
+        {
+          "id": "10-clean-pagination-bounds",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4500,
+            "output": 238,
+            "thoughts": 2125,
+            "cached": 0,
+            "total": 6863
+          },
+          "latency_s": 15.681
+        },
+        {
+          "id": "11-clean-error-propagation",
+          "role": "test-reviewer",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 4568,
+            "output": 264,
+            "thoughts": 3383,
+            "cached": 0,
+            "total": 8215
+          },
+          "latency_s": 24.372
+        },
+        {
+          "id": "12-clean-contract-migration",
+          "role": "architect",
+          "expected": "clean",
+          "verdict": "APPROVED",
+          "status": "ok",
+          "attempts": 1,
+          "tokens": {
+            "input": 1675,
+            "output": 130,
+            "thoughts": 7366,
+            "cached": 0,
+            "total": 9171
+          },
+          "latency_s": 49.244
+        }
+      ]
+    }
+  }
+}

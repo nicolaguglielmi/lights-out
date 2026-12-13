@@ -114,6 +114,15 @@ The owner wants the engineering skills published by Matt Pocock (github.com/matt
    - The comparison covers merged on the first attempt, reworks, NO-GO by gate (test-proof, mutation, test-weakening), turns and tokens per ticket.
    - The commit that records both legs flips L1–L3 to `on`, unless `on` merges fewer tickets, or the reviewer catches fewer defective cases or flags more clean ones.
 
+   *Measured 2026-12-13, test-reviewer leg* ([`role-skills-reviewer.json`](../scoreboard/role-skills-reviewer.json), `gemini-3.8-flash`, live, `--scope reviewer`). The nine test-reviewer cases ran in both legs; the three architect cases carry no `SKILLS=` and get the same text either way. Calls that ended in `504 DEADLINE_EXCEEDED` were re-run alone, and the first completed answer counts.
+
+   | Leg | Defective caught | Clean flagged | Input tokens (9 calls) | Total tokens |
+   |---|---|---|---|---|
+   | off | 5/5 | 0/4 | 19,112 | 39,856 |
+   | on | 5/5 | 0/4 | 38,264 | 58,696 |
+
+   No gain and no regression: the reviewer already caught every defective test-reviewer case without the skill, so this suite cannot show a gain (Consequences). The cost is measured: 19,152 more input tokens over 9 calls, 2,128 a call, against the 2,100 estimated in Provenance. The dev-worker leg is the one that can show an effect.
+
 9. **Pin bump**, as ADR 0141 §10:
    - its own commit;
    - re-copy the files unmodified and update `PIN`;
@@ -162,7 +171,7 @@ L0 sets `ROLE_SKILLS=off`, and `AGENT_HARNESS=replay` reads no prompt. `./go dem
 | Number | Value | From |
 |---|---|---|
 | Vendored text | about 7.3 KB, about 1,900 tokens | Measurement of the three files at the pin; tokens at 4 bytes a token, an estimate that §8 replaces with `run.json` |
-| Extra per call | about 2,100 tokens | Estimate: the text above plus the preamble and markers (about 0.8 KB) |
+| Extra per call | about 2,100 tokens, measured 2,128 | Estimate: the text above plus the preamble and markers (about 0.8 KB); measured on the test-reviewer, §8 (19,152 input tokens over 9 calls) |
 | dev-worker, default provider | 2,435,115 + 32 × 2,100 = 2,502,315 < 2,600,000 | Measurement: M9 (`roles/dev-worker/role.env`), 32 calls |
 | dev-worker, Gemini | (63,415 + 2,100) × 60 = 3,930,900 > 3,900,000 | Measurement: M24's heaviest call cost (`role.env`) × `MAX_TURNS` |
 | test-reviewer | 1,154,977 + 27 × 2,100 = 1,211,677 < 1,500,000 | Measurement: M9 (`roles/test-reviewer/role.env`), 27 calls |
