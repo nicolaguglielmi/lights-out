@@ -1750,7 +1750,7 @@ class Suite:
             pass
         with open(self.dir + "/key.json", "w", encoding="utf-8") as fh:
             fh.write('{"type": "service_account"}\n')
-        for over, what in (({"INVESTIGATE_TOKEN_FILE": None}, "INVESTIGATE_TOKEN_FILE"),
+        for over, what in (({"INVESTIGATE_TOKEN_FILE": None}, "INVESTIGATE_TOKEN_FILE"),  # nosec B105 - an environment variable's name, not a credential
                            ({"INVESTIGATE_TOKEN_FILE": self.dir + "/no-such-token"}, "INVESTIGATE_TOKEN_FILE"),
                            ({"INVESTIGATE_TOKEN_FILE": self.dir + "/empty"}, "INVESTIGATE_TOKEN_FILE"),
                            ({"GOOGLE_APPLICATION_CREDENTIALS": self.dir + "/key.json"}, "GOOGLE_APPLICATION_CREDENTIALS")):
