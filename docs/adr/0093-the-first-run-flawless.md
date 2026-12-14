@@ -337,7 +337,9 @@ rough edges. The demo's path was not one of them. Each now has a test:
    `run`: what it pulls and about how much it downloads. The sizes are a
    measurement: the 1.0.0 manifests on ghcr.io, 2026-12-14, summed layer
    by layer: gates 188 MB (amd64) and 185 MB (arm64), full 414 and
-   410 MB. The wrapper rounds them to 190 and 410.
+   410 MB. The wrapper rounds them to 190 and 410. Measured again on
+   the 1.1.0 manifests, the same day: gates 188 and 186 MB, full 415 and
+   411 MB, so the rounded figures hold.
 3. `lights-out help` printed 56 lines, internal commands among them
    (`m24-check`, `map-brief-eval`, `jury`). It now prints the first day's
    five commands, the guide and `help --all`. `help --all` is the whole

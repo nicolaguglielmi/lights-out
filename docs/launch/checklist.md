@@ -392,7 +392,7 @@ with OpenAI, Z.ai and the GitHub end-to-end not done (ADR 0139, amendment
   signed images, `lights-out-gates` `1.0.0` on PyPI, synced Actions, wiki,
   and Marketplace drafts.
 
-### Release 1.1.0 (prepared 2026-12-14)
+### Release 1.1.0 (published 2026-12-14)
 
 1.0.0 plus `M98`–`M102`: the wrapper's release builds the committed HEAD
 (ADR 0140), eight real repositories weekly (ADR 0142) and the fixes their
@@ -405,7 +405,7 @@ skill, off (ADR 0144), and the first-day fixes on your own repository
   `pyproject.toml`, the three plugin manifests, Actions, CI surfaces,
   `site/index.html`, active docs at `1.1.0`, and prose in
   `docs/releases/v1.1.0.md`.
-- [ ] **On `main` through green workflows** (package, self, stranger,
+- [x] **On `main` through green workflows** (package, self, stranger,
   podman, ci, site), then **a dry run** of `package.yml`
   (`workflow_dispatch`, `dry_run`), then **tag `v1.1.0`** to publish both
   signed images, `lights-out-gates` `1.1.0` on PyPI, synced Actions, wiki,
