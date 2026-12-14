@@ -190,12 +190,12 @@ class ApplyDraftTest(unittest.TestCase):
         repo.commit({"README.md": "v1\n", ".gitignore": ".*\n!.gitignore\n"}, "init")
         _write(Path(repo.dir) / ".env", "SECRET=x\n")
 
-        summary = init_apply.apply_draft(self.draft, repo.dir, ".lights-out", commit=True)
+        summary = init_apply.apply_draft(self.draft, repo.dir, ".contract", commit=True)
         sha = summary["commit_sha"]
         self.assertRegex(sha, r"^[0-9a-f]{40}$")
         committed = set(repo.git("diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
         self.assertEqual(committed, set(summary["applied_files"]))
-        self.assertIn(".lights-out/workload.env", committed)
+        self.assertIn(".contract/workload.env", committed)
         self.assertNotIn(".env", repo.git("ls-files").splitlines())
 
     def test_switches_to_existing_branch_and_rejects_invalid_paths_or_branches(self) -> None:
