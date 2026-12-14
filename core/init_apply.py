@@ -428,7 +428,9 @@ def _place_files_atomically(
 
 
 def _commit_scoped_paths(repo_path: str, paths: list[str] | tuple[str, ...], message: str) -> str | None:
-    _git(repo_path, "add", "--", *paths)
+    # -f: the paths are named one by one, and a .gitignore with ".*" covers
+    # .lights-out/ too (ADR 0143 §5, ADR 0093 amendment 2026-12-14 §4).
+    _git(repo_path, "add", "-f", "--", *paths)
     should_commit = not _has_head(repo_path)
     if not should_commit:
         diff_proc = _git(repo_path, "diff", "--cached", "--quiet", "--", *paths, check=False)

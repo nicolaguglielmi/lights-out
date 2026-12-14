@@ -1188,7 +1188,7 @@ run here.
 
 The same gates run from one script, `lights-out`, and an image.
 
-The image is published: `ghcr.io/nicolaguglielmi/lights-out:0.2.0`.
+The images are published: `ghcr.io/nicolaguglielmi/lights-out-gates:1.0.0` for init and the gates, `ghcr.io/nicolaguglielmi/lights-out:1.0.0` for the rest.
 One install gives you both `lights-out` and `lights-out-gates`:
 
 ```sh
@@ -1202,7 +1202,7 @@ or download the wrapper of the same version directly with `curl`):
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v0.2.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.0.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -1216,6 +1216,10 @@ cp -R ~/.local/state/lights-out/your-repo/.lights-out/. .lights-out/
 git add .lights-out && git commit -m "add lights-out contract"
 lights-out gates
 ```
+
+`lights-out init --apply --commit` does the three middle lines in one,
+also when the repository's `.gitignore` covers `.lights-out/`; without
+`--apply` you read the draft before it enters the repository.
 
 `./go demo-package` runs this path in CI on `workloads/minimal` as a
 repository of its own:

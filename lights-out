@@ -6,6 +6,15 @@
 # with no clone of lights-out (docs/adr/0045, docs/adr/0105). The host needs
 # a container engine (podman or docker) and git, nothing else.
 #
+#. The first day (lights-out help --all for every command):
+#.   lights-out doctor                 engine, git, image, key: one line each
+#.   lights-out init --apply --commit  write .lights-out/ into this repository and commit it
+#.   lights-out gates                  judge the last commit: eight gates, one line
+#.   lights-out-gates --light          the gates that need only git and Python, no engine (after init)
+#.   lights-out next                   what to do next, from this repository's state
+#. Guide: https://github.com/nicolaguglielmi/lights-out/blob/main/docs/use-on-your-repo.md
+#. Every command: lights-out help --all
+#
 # Read-only & gates (socket-free by default; --engine or LIGHTS_OUT_ENGINE_GATES=1 opts into engine socket for custom/compose toolchains):
 #   lights-out init [--engine] [--apply [--branch <name>] [--commit] [--force]] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [HEAD=]  draft .lights-out/ for this repository (or apply directly with --apply)
 #   lights-out genesis --brief <text> [--stack <stack>] [--port <n>] [--no-commit]  scaffold a greenfield repository (/repo:rw with stderr notice)
@@ -195,8 +204,9 @@ emit_completion() {
   esac
 }
 
+# usage [--all]: the first day's lines (#.), or the whole reference (#   ).
 usage() {
-  sed -n 's/^#   //p' "$0" >&2
+  if [ "${1:-}" = --all ]; then sed -n 's/^#   //p' "$0" >&2; else sed -n 's/^#\. \{0,1\}//p' "$0" >&2; fi
 }
 
 # --json / --jsonl may lead (lights-out --json ticket assign ...): they join the arguments below.
@@ -232,7 +242,7 @@ case "$cmd" in
   start|intake|answer|intake-confirm|assign|up|down|smoke|release|promote|console|evidence|provenance) ;;
   try|watch|request|resume|audit|production-readiness) ;;
   --version) cmd=version ;;
-  help|-h|--help) usage; exit 0 ;;
+  help|-h|--help) usage "${1:-}"; exit 0 ;;
   completion)
     [ -z "$lead" ] || usage_die "completion takes no --json or --jsonl"
     [ $# -eq 1 ] || usage_die "completion takes exactly one shell: bash zsh fish"
@@ -806,6 +816,13 @@ while [ "$i" -lt "$n" ]; do
   i=$((i + 1))
 done
 
+# The first run of an image pulls it: say so, and what it costs (ADR 0093,
+# amendment 2026-12-14 §2). Download sizes, measurement: the 1.0.0 manifests on
+# ghcr.io, 2026-12-14, gates 188 MB amd64 and 185 MB arm64, full 414 MB and 410 MB.
+if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
+  case "$image" in "$gates_image") mb=190 ;; *) mb=410 ;; esac
+  printf 'lights-out: the first %s pulls %s, about %s MB to download, once\n' "$cmd" "$image" "$mb" >&2
+fi
 rc=0
 "$engine" run "$@" || rc=$?
 if [ "$rc" = 125 ]; then

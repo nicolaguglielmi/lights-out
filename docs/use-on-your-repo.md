@@ -367,7 +367,7 @@ Without Python, download the wrapper of the same version directly:
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v0.2.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.0.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -379,17 +379,24 @@ Then, in your repository:
 
 ```sh
 lights-out doctor
-lights-out init
-cp -R ~/.local/state/lights-out/your-repo/.lights-out/. .lights-out/
-git add .lights-out && git commit -m "add lights-out contract"
+lights-out init --apply --commit
 lights-out gates
 lights-out start     # or lights-out next to follow the guided end-to-end flow
 ```
 
-- `init` writes the draft to `~/.local/state/lights-out/<repo name>/.lights-out`
-  and prints the path. `LIGHTS_OUT_OUT` moves it. It is never written into
-  your repository. Keep the `/.` in the `cp` command: a plain `cp -R` into
-  an existing `.lights-out/` nests the draft inside it.
+- `init --apply --commit` writes the contract into `.lights-out/` and
+  commits those files only, also when the repository's `.gitignore` covers
+  them. Like `genesis`, it mounts your repository read-write, and it
+  says so on stderr.
+- To read the draft first, run `init` without `--apply`: it writes the
+  draft to `~/.local/state/lights-out/<repo name>/.lights-out` and prints
+  the path (`LIGHTS_OUT_OUT` moves it), never into your repository. Then
+  `cp -R ~/.local/state/lights-out/your-repo/.lights-out/. .lights-out/`
+  and `git add -f .lights-out && git commit -m "add lights-out contract"`.
+  Keep the `/.` in the `cp` command: a plain `cp -R` into an existing
+  `.lights-out/` nests the draft inside it.
+- `lights-out help` lists the first day's commands, `help --all` every one.
+  The first run of each image pulls it once and says so, with its size.
 - `gates` judges the last commit, or `BASE=<ref> HEAD=<ref>`. `STAGED=1`
   judges what is staged as one commit. A name relative to HEAD
   (`HEAD=HEAD~1`) is the commit it names here; in 0.3.0 `test-proof` read

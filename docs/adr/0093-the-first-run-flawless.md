@@ -325,6 +325,45 @@ checks in any. The target is not met: the slowest is 568 s, and what
 remains is the plane's own stages beside the checks, not the checks'
 verdict. The budgets stay as they are.
 
+*Amended 2026-12-14:* the first run on someone's own repository, read as a
+newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six
+rough edges. The demo's path was not one of them. Each now has a test:
+
+1. On a repository with no contract, `lights-out-gates --light` sent the
+   user to `lights-out init` and did not say that init needs podman or
+   docker. The line now says so (`core/light.py`).
+2. The first `lights-out next` pulled the full image with no word before
+   it. The first run of an image now prints one stderr line before
+   `run`: what it pulls and about how much it downloads. The sizes are a
+   measurement: the 1.0.0 manifests on ghcr.io, 2026-12-14, summed layer
+   by layer: gates 188 MB (amd64) and 185 MB (arm64), full 414 and
+   410 MB. The wrapper rounds them to 190 and 410.
+3. `lights-out help` printed 56 lines, internal commands among them
+   (`m24-check`, `map-brief-eval`, `jury`). It now prints the first day's
+   five commands, the guide and `help --all`. `help --all` is the whole
+   reference.
+4. The README's contract step took three commands by hand (`init`, `cp -R`,
+   `git add`), and the `git add` fails under a `.gitignore` of `.*`
+   (ADR 0143 §5). `lights-out init --apply --commit` already wrote and
+   committed the contract, but its commit used `git add` without `-f`, so
+   it failed under the same `.gitignore`. It now adds the files it
+   applied by name, with `-f`, and nothing else. It is the documented
+   path, and `package/demo.sh` proves it on a repository whose
+   `.gitignore` holds `.*`. `init` without `--apply` stays the way to
+   read the draft first.
+5. The README still said "Version 0.3.0 was published" and "until the next
+   release", and gave the full image as `0.9.0`. The guide and the
+   tutorial installed the `v0.2.0` wrapper and named the `0.2.0` image.
+   All now name 1.0.0.
+6. `lights-out-gates --version` printed `NO-GO: gates`. It now prints the
+   version line, as `version` does.
+
+The console's long paragraph moved from the README to the reference
+(`#the-console`), and the 26 `./go` commands after the quick start fold
+into a `<details>` block, so the README reaches the first command sooner.
+Items 1, 2, 3, 4 and 6 reach users with the next release's image and
+wrapper. The docs in item 5 are right for 1.0.0 now.
+
 ## Tests, from this ADR
 
 `ci/first-run.sh`, a `./go ci` check, runs `core/preflight.sh` and

@@ -233,6 +233,46 @@ class WrapperUsageTests(WrapperParityBase):
             self.assertIn(verb, res.stdout)
         self.assertFalse(self.log.exists())
 
+    def test_help_is_the_first_day_and_points_at_all(self):
+        """ADR 0093, amendment 2026-12-14 §3: `lights-out`, `help`, `-h` and `--help`
+        print the first day's commands only, on stderr, exit 0, no engine; the
+        last line names `help --all`."""
+        for argv in ([], ["help"], ["-h"], ["--help"]):
+            self.fresh()
+            res = self.run_w(argv)
+            self.assertEqual(res.returncode, 0, argv)
+            lines = res.stderr.strip().splitlines()
+            self.assertLessEqual(len(lines), 15, f"{argv}: {res.stderr}")
+            for first_day in ("doctor", "init --apply", "gates", "lights-out-gates --light", "next"):
+                self.assertIn(first_day, res.stderr, argv)
+            self.assertIn("help --all", lines[-1], argv)
+            for internal in ("m24-check", "map-brief-eval", "jury", "spec-split", "demo-loop"):
+                self.assertNotIn(internal, res.stderr, argv)
+            self.assertFalse(self.log.exists(), f"{argv} touched the engine")
+
+    def test_help_all_lists_every_command(self):
+        """ADR 0093, amendment 2026-12-14 §3: `help --all` is the whole reference."""
+        self.fresh()
+        res = self.run_w(["help", "--all"])
+        self.assertEqual(res.returncode, 0)
+        for command in image_commands():
+            self.assertRegex(res.stderr, rf"lights-out {command.flat}\b")
+        self.assertFalse(self.log.exists())
+
+    def test_the_first_pull_is_announced_once_with_its_size(self):
+        """ADR 0093, amendment 2026-12-14 §2: when the image is not on this machine,
+        one stderr line before the run names it and what it costs to download;
+        when it is there, nothing."""
+        self.fresh()
+        res = self.run_w(["next"], extra_env={"FAKE_IMAGE_PRESENT": "false"})
+        notes = [ln for ln in res.stderr.splitlines() if "pulls" in ln]
+        self.assertEqual(len(notes), 1, res.stderr)
+        self.assertIn(f"{IMAGE_PREFIX}:", notes[0])
+        self.assertRegex(notes[0], r"about \d+ MB")
+        self.fresh()
+        res = self.run_w(["next"])
+        self.assertEqual([ln for ln in res.stderr.splitlines() if "pulls" in ln], [], res.stderr)
+
     def test_gate_shaped_commands_refuse_json_flags(self):
         for flat in GATE_SHAPED:
             for flag in ("--json", "--jsonl"):

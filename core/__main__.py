@@ -8,7 +8,7 @@ its amendment of 2026-11-09: PyPI refused the name `lights-out`).
                                                the project map at HEAD, one line (docs/adr/0054)
     lights-out-gates mcp [--repo DIR] [--map FILE]
                                                the read-only MCP server over stdio (docs/adr/0069)
-    lights-out-gates version                   the package's version
+    lights-out-gates version                   the package's version (or --version)
     lights-out-gates help
 
 From a clone, `python3 -m core gates --light`. The eight gates of the full
@@ -46,7 +46,7 @@ def main(argv=None):
     if cmd in ("help", "-h", "--help"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 0
-    if cmd == "version":
+    if cmd in ("version", "--version"):
         print(f"lights-out-gates {version()} (the light tier: --light)")
         return 0
     if cmd in TOOLS:
@@ -120,7 +120,7 @@ def gates_main(argv=None):
     """The console script `lights-out-gates`: `gates` implied, so
     `lights-out-gates --light` is `gates --light` (the amendment's §2)."""
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] in ("help", "-h", "--help", "version", *TOOLS):
+    if argv and argv[0] in ("help", "-h", "--help", "version", "--version", *TOOLS):
         return main(argv)
     return main(["gates", *argv])
 

@@ -151,7 +151,7 @@ class Contract:
                     rc, overrides = git_try(rng.top, "cat-file", "-p", f"{rev}:{where}policy.env")
                     self.overrides = overrides if rc == 0 else ""
                     return
-        raise Refused(f"no {prefix}.lights-out/workload.env at the base or the head; lights-out init drafts one")
+        raise Refused(f"no {prefix}.lights-out/workload.env at the base or the head; lights-out init drafts one, from the image: it needs podman or docker")
 
 
 def platform_policy():

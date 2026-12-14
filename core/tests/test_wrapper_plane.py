@@ -179,7 +179,7 @@ case "$*" in
   *"RemoteSocket.Exists"*) printf '%s\\n' "${{FAKE_REMOTE_EXISTS:-true}}"; exit 0 ;;
   *"Client.Version"*) printf '5.0.0\\n'; exit 0 ;;
   "info"*) exit 0 ;;
-  "image inspect"*) exit 0 ;;
+  "image inspect"*) [ "${{FAKE_IMAGE_PRESENT:-true}}" = true ]; exit $? ;;
   "manifest inspect"*) exit 0 ;;
 esac
 exit 0

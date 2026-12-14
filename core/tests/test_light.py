@@ -276,6 +276,13 @@ class TheGatesScript(LightCase):
         r.commit()
         return r
 
+    def test_dash_dash_version_is_version(self):
+        """ADR 0093, amendment 2026-12-14 §6: --version prints the version line, as version does."""
+        r = self.changed()
+        want, got = self.script(r, "version"), self.script(r, "--version")
+        self.assertEqual((got.returncode, got.stdout), (0, want.stdout))
+        self.assertTrue(got.stdout.startswith("lights-out-gates "), got.stdout)
+
     def test_light_prints_the_line_gates_light_prints(self):
         r = self.changed()
         want, got = self.light(r), self.script(r, "--light")
@@ -941,6 +948,16 @@ class BaseContract(LightCase):
         r.write(r.calc, CALC_PLUS)
         r.commit()
         self.assert_nogo(self.light(r), f"NO-GO: gates-light {DASH} ")
+
+    def test_no_contract_says_init_needs_an_engine(self):
+        """ADR 0093, amendment 2026-12-14 §1: the light tier cannot draft a contract,
+        and the line that sends a newcomer to init says init needs podman or docker."""
+        r = self.repo(contract=False)
+        r.write(r.calc, CALC_PLUS)
+        r.commit()
+        line = self.light(r).stdout
+        self.assertIn("lights-out init drafts one", line)
+        self.assertIn("podman or docker", line)
 
     def test_the_bases_policy_env_is_read(self):
         """§7: policy.env from the base, over the platform policy."""

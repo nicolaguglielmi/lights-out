@@ -33,6 +33,7 @@
 #   a commit that removes it      NO-GO: gates, a change cannot remove the contract that judges it
 #   lights-out init HEAD=<c>      drafts from <c>, an older commit: workload.env names <c>
 #   lights-out init HEAD=<junk>   NO-GO: init, HEAD= is not a commit of the repository
+#   init --apply --commit         the contract written and committed, also under a .gitignore of ".*"
 #   init/summary.md               the heading, init's line, the three files, one line per file
 #                                 under runners/ with its bytes, no /tmp/ and no output path
 #   init, no pyproject.toml       NO-GO: init, and the summary says no draft is offered
@@ -226,6 +227,22 @@ out=$(lor "$ih" "$work/out-bad" init HEAD=not-a-commit) && nogo "init HEAD=not-a
 want="NO-GO: init — HEAD=not-a-commit is not a commit of the repository (a shallow checkout? fetch-depth: 0)"
 [ "$out" = "$want" ] || nogo "init HEAD=not-a-commit did not print the unknown-commit line: $out"
 
+# init --apply --commit writes the contract into the repository and commits it,
+# also where a .gitignore holds ".*" (ADR 0093, amendment 2026-12-14 §4; go-httpbin's,
+# docs/adr/0143 §5), and nothing else the .gitignore covers.
+ap=$work/applied
+mk "$ap"
+git -C "$ap" rm -r -q .lights-out
+printf '.*\n!.gitignore\n' > "$ap/.gitignore"
+printf 'SECRET=x\n' > "$ap/.env"
+git -C "$ap" add .gitignore
+gitc "$ap" commit -q -m "no contract, and a .gitignore that ignores dotfiles"
+line=$(lor "$ap" "$work/out-ap" init --apply --commit) || nogo "lights-out init --apply --commit: $line"
+case "$line" in "GO: init"*) ;; *) nogo "init --apply --commit was not GO: $line" ;; esac
+git -C "$ap" ls-files --error-unmatch .lights-out/workload.env >/dev/null 2>&1 || nogo "init --apply --commit did not commit .lights-out/workload.env: $line"
+! git -C "$ap" ls-files --error-unmatch .env >/dev/null 2>&1 || nogo "init --apply --commit committed .env, which the .gitignore covers"
+printf '[demo-package] init --apply --commit, .gitignore ".*": %s\n' "$line" >&2
+
 # No stack (no pyproject.toml, no package.json): NO-GO, and the summary offers no draft.
 ns=$work/nostack
 mkdir -p "$ns"
@@ -242,4 +259,4 @@ grep -qF -- "$out" "$nsm" || nogo "init/summary.md does not hold the NO-GO line:
 grep -qF "no draft is offered" "$nsm" || nogo "init/summary.md does not say that no draft is offered"
 printf '[demo-package] no stack: %s\n' "$out" >&2
 
-go_with "init and gates ${elapsed}s in workbench (budget ${budget}s), test-proof and test-integrity GO and NO-GO, a staged break NO-GO at test, the first run (no contract, a removal, init HEAD=, its summary, no stack), image $LIGHTS_OUT_IMAGE, $size"
+go_with "init and gates ${elapsed}s in workbench (budget ${budget}s), test-proof and test-integrity GO and NO-GO, a staged break NO-GO at test, the first run (no contract, a removal, init HEAD=, its summary, init --apply --commit, no stack), image $LIGHTS_OUT_IMAGE, $size"
