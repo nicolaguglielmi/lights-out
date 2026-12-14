@@ -1394,6 +1394,7 @@ Oggi il wrapper si installa con un `curl` e il light tier con `uv tool install l
 *Stato 2026-11-25, sera:* l'owner sceglie di pubblicare `M65`–`M97` come `0.9.0`, non `1.0.0`: le prove dal vivo (Anthropic, OpenAI, Z.ai, end-to-end su GitHub, conformance cloud) non sono fatte. La `1.0.0` aspetta quelle. Note in `docs/releases/v0.9.0.md`.
 *Stato 2026-11-26:* `v0.9.0` pubblicata (package.yml run 45796655433).
 *Stato 2026-11-30:* l'owner taglia la `1.0.0` perché gli serve pubblicarla. Fatte dal vivo: la conformance cloud su GCP (run 45873384128) e le eval L1 Anthropic (run 46412534188, `GO: record-evals`). Restano aperte e dichiarate: OpenAI e Z.ai (nessuna chiave) e l'end-to-end su GitHub. `self` è di nuovo verde su `main` grazie a un runner self-hosted (ADR 0074, emendamento 2026-11-28). Le otto ADR ancora `proposed` sono `accepted` (ADR 0139, emendamento 2026-11-30). Note in `docs/releases/v1.0.0.md`.
+*Stato 2026-12-14:* l'owner sceglie di pubblicare `M98`–`M102` e le correzioni del primo giorno sul proprio repository (ADR 0093, emendamento 2026-12-14) come `1.1.0` prima di riprendere il board. Restano aperte e dichiarate: OpenAI e Z.ai, l'end-to-end su GitHub, l'indagine GCP dal vivo (ADR 0141 resta `proposed`).
 
 #### Dopo la 1.0: repository veri (M98–M100)
 

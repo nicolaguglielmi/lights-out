@@ -392,6 +392,25 @@ with OpenAI, Z.ai and the GitHub end-to-end not done (ADR 0139, amendment
   signed images, `lights-out-gates` `1.0.0` on PyPI, synced Actions, wiki,
   and Marketplace drafts.
 
+### Release 1.1.0 (prepared 2026-12-14)
+
+1.0.0 plus `M98`–`M102`: the wrapper's release builds the committed HEAD
+(ADR 0140), eight real repositories weekly (ADR 0142) and the fixes their
+board asked for (ADR 0143, 5 of 8 at the rollback), the opt-in GCP
+investigation, not run live (ADR 0141, `proposed`), the vendored `tdd`
+skill, off (ADR 0144), and the first-day fixes on your own repository
+(ADR 0093, amendment 2026-12-14).
+
+- [x] **The release commit**: wrapper `lights-out` (`version=1.1.0`),
+  `pyproject.toml`, the three plugin manifests, Actions, CI surfaces,
+  `site/index.html`, active docs at `1.1.0`, and prose in
+  `docs/releases/v1.1.0.md`.
+- [ ] **On `main` through green workflows** (package, self, stranger,
+  podman, ci, site), then **a dry run** of `package.yml`
+  (`workflow_dispatch`, `dry_run`), then **tag `v1.1.0`** to publish both
+  signed images, `lights-out-gates` `1.1.0` on PyPI, synced Actions, wiki,
+  and Marketplace drafts.
+
 ### The Python package on PyPI (M35)
 
 The light tier, `lights-out-gates --light`, is a Python package built from

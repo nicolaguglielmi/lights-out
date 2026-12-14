@@ -32,7 +32,7 @@ The plane half (section 2) adds the services, the canary and the rollback.
 | A codebase that was not written for lights-out | **Tried once**, M24 on tenacity: ten small, low-risk tickets, one run per provider, merged 10 of 10 on Anthropic (`claude-code`) and 7 of 10 on Gemini (`gemini-cli`, three stopped at `TOKEN_BUDGET`). No review and no human gate ran; nothing was released ([the scoreboard](scoreboard/m24-tenacity.json)) |
 | The wrapper, from `init` to the automatic rollback, on eight open-source repositories (ADR 0142) | **Measured weekly**, on podman. Latest board, 2026-12-11: 5 of 8 reach the rollback; `init` passes on 1 of 8 and drafts a contract without a mutation baseline on 6 more. The first, 2026-12-10: 1 of 8. [The board](scoreboard/real-repos.md) says where each one stops |
 
-Release flow on an attached repository ([ADR 0140](adr/0140-wrapper-canary-from-the-users-repo.md), M98, on main after 1.0.0):
+Release flow on an attached repository ([ADR 0140](adr/0140-wrapper-canary-from-the-users-repo.md), M98, from 1.1.0):
 
 1. `lights-out up` on a good commit. It publishes that commit as the stable.
 2. Commit a change.
@@ -367,7 +367,7 @@ Without Python, download the wrapper of the same version directly:
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.0.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.1.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -851,7 +851,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/lights-out@v1.0.0
+  - uses: nicolaguglielmi/lights-out@v1.1.0
 ```
 
 - **The check run's summary** has one line per gate, the gates that did not
@@ -868,12 +868,12 @@ steps:
   that the tests a change adds or changes fail on its base.
   `test-integrity` runs test-weakening, then mutation on the changed lines.
 - **Two standalone Actions** run one of those each:
-  `nicolaguglielmi/lights-out/actions/test-proof@v1.0.0` and
-  `nicolaguglielmi/lights-out/actions/test-integrity@v1.0.0`. Their sources
+  `nicolaguglielmi/lights-out/actions/test-proof@v1.1.0` and
+  `nicolaguglielmi/lights-out/actions/test-integrity@v1.1.0`. Their sources
   are `actions/test-proof/` and `actions/test-integrity/`. Each also has a
   repository of its own for its Marketplace page, with a copy at the same
-  version: `nicolaguglielmi/test-proof@v1.0.0` and
-  `nicolaguglielmi/test-integrity@v1.0.0`.
+  version: `nicolaguglielmi/test-proof@v1.1.0` and
+  `nicolaguglielmi/test-integrity@v1.1.0`.
 - Linux runners only. The Action needs docker.
 - A fork PR's token cannot write checks. The post is skipped with a warning,
   and the job status still carries the verdict.

@@ -1188,7 +1188,7 @@ run here.
 
 The same gates run from one script, `lights-out`, and an image.
 
-The images are published: `ghcr.io/nicolaguglielmi/lights-out-gates:1.0.0` for init and the gates, `ghcr.io/nicolaguglielmi/lights-out:1.0.0` for the rest.
+The images are published: `ghcr.io/nicolaguglielmi/lights-out-gates:1.1.0` for init and the gates, `ghcr.io/nicolaguglielmi/lights-out:1.1.0` for the rest.
 One install gives you both `lights-out` and `lights-out-gates`:
 
 ```sh
@@ -1202,7 +1202,7 @@ or download the wrapper of the same version directly with `curl`):
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.0.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.1.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -1271,7 +1271,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/lights-out@v1.0.0
+  - uses: nicolaguglielmi/lights-out@v1.1.0
 ```
 
 **Proven on one outside repository.** With `@v0.3.0` published, the Action

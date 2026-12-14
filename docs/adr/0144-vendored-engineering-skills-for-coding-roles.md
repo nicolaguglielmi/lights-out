@@ -1,6 +1,7 @@
 # ADR 0144 — Vendored engineering skills for the coding roles: one pinned, unmodified, credited skill (`tdd`) composed host-side after the role prompt, behind `ROLE_SKILLS`, off until measured
 
-- Status: accepted (2026-12-13). The vendoring, the pin, the composition and the switch are in; the default stays `off` until §8's dev-worker leg runs, deferred by the owner on 2026-12-13. Amendment A1 (2026-12-13) adds the runner workflow that measures it; it has not been dispatched.
+- Status: accepted (2026-12-13). The vendoring, the pin, the composition and the switch are in; the default stays `off` until §8's dev-worker leg runs, deferred by the owner on 2026-12-13. Amendment A1 (2026-12-13) adds the runner workflow that measures it.
+- Note (2026-12-14): A1 dispatched once on Gemini (m24-skills.yml run 49243856204): `GO: m24-skills — off 7/10 merged, 1 at TOKEN_BUDGET, $2.11 ledger; on 8/10 merged, 1 at TOKEN_BUDGET, $2.47 ledger`. `on` merged no fewer tickets and the test-reviewer leg showed no regression, so §8's rule flips L1–L3 to `on`; the profiles still say `off` until the owner confirms the flip.
 - Date: 2026-12-13
 - Milestone: M102
 - Amends: [ADR 0141](0141-sre-plugin-investigation-source.md) §2 and §10 (one `PIN` format, checked in `./go ci` as well as at image build); [ADR 0020](0020-adk-agents-and-go-for-launch-at-m7.md) §6 (the prompts check also reads vendored text); [ADR 0137](0137-labeled-diff-reviewer-and-catch-rate-eval.md) (the eval loads the composed instruction). Follows [ADR 0054](0054-the-project-map.md) §5 for the switch.
@@ -203,7 +204,7 @@ L0 sets `ROLE_SKILLS=off`, and `AGENT_HARNESS=replay` reads no prompt. `./go dem
 
 - `./go ci` passes. `./go demo` is green and unchanged.
 - `./go harness-conformance` prints `GO` for each CLI harness.
-- §8's test-reviewer leg is recorded (done, 2026-12-13). The dev-worker leg and any change of default wait for a dispatch of `.github/workflows/m24-skills.yml` (A1), which needs the owner's yes on its spend.
+- §8's test-reviewer leg is recorded (done, 2026-12-13). The dev-worker leg and any change of default wait for a dispatch of `.github/workflows/m24-skills.yml` (A1), which needs the owner's yes on its spend. The first dispatch (2026-12-14, run 49243856204) gave off 7/10, on 8/10.
 
 ## Provenance
 
