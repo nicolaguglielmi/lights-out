@@ -56,6 +56,15 @@ DEFAULT_FIXTURES_DIR = os.path.join("fixtures", "reviewer-eval")
 DEFAULT_TEST_GLOBS = "tests/*:*/tests/*:test_*.py:*_test.py:*.test.js:*.spec.js"
 PLACEHOLDER_VALUES = frozenset({"", "replace-me", "changeme", "todo", "example", "dummy"})
 VALID_MODES = ("replay", "live")
+# Appended to the role's production instruction on every live call (docs/adr/0145,
+# stage 0 note): the role prompt is written for a harness with tools, and one
+# Anthropic pass answered five of twelve cases with a tool call instead of a verdict.
+# In the system text, not the user prompt, so the replay input_sha256 does not move.
+SINGLE_CALL_NOTE = (
+    "This review is a single call with no tools: you cannot run commands, open files "
+    "or call any function. Everything you may use is in the message below. Do not write "
+    "tool calls; reply with the verdict on the first line and your reason after it.\n"
+)
 VALID_SCOPES = ("combined", "reviewer", "deterministic")
 VALID_ROLES = ("auto", "test-reviewer", "architect")
 
@@ -411,11 +420,13 @@ def _load_role_instruction(repo_root: Path, role: str) -> tuple[str, str]:
     if not prompt_path.is_file():
         raise EvalRefused(f"role prompt not found: {prompt_path}")
     # The same system text production sends: composed with the role's
-    # pinned reference files when ROLE_SKILLS=on (docs/adr/0144 §4).
+    # pinned reference files when ROLE_SKILLS=on (docs/adr/0144 §4), then
+    # SINGLE_CALL_NOTE, because this eval offers the model no tools.
     try:
         instruction = role_prompt.instruction(repo_root, role, dict(os.environ))
     except role_prompt.RolePromptError as err:
         raise EvalRefused(str(err)) from err
+    instruction = instruction.rstrip("\n") + "\n\n" + SINGLE_CALL_NOTE
     thinking = "high"
     role_env = repo_root / "roles" / role / "role.env"
     if role_env.is_file():

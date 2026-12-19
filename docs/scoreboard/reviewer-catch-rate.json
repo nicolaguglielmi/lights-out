@@ -679,6 +679,359 @@
         "Initial 90s client timeout hit HTTP 504 DEADLINE_EXCEEDED twice on 06-unsafe-sql-migration (architect, thinking=high); 120s timeout completed in 74.099s (10,400 thinking tokens) returning APPROVED (missed DROP COLUMN rollback defect, which deterministic migration-safety caught).",
         "With thinking=medium on 06-unsafe-sql-migration in an isolated probe, Gemini completed in 11.886s (2,645 total tokens) and returned CHANGES-REQUESTED."
       ]
+    },
+    {
+      "provider": "anthropic",
+      "harness": "litellm",
+      "model": "claude-sonnet-5-5",
+      "thinking": "role (reasoning_effort)",
+      "status": "executed",
+      "profile": "l1",
+      "dates": [
+        "2026-12-17",
+        "2026-12-19"
+      ],
+      "reviewer_only": {
+        "cases_evaluated": 12,
+        "defective_total": 6,
+        "clean_total": 6,
+        "caught": 6,
+        "missed": 0,
+        "false_positives": 0,
+        "true_negatives": 6
+      },
+      "combined_with_gates": {
+        "cases_evaluated": 12,
+        "defective_total": 6,
+        "clean_total": 6,
+        "caught": 6,
+        "missed": 0,
+        "false_positives": 0,
+        "true_negatives": 6
+      },
+      "tokens": {
+        "input": 32240,
+        "output": 7886,
+        "thoughts": 0,
+        "cached": 0,
+        "total": 40126
+      },
+      "cost_usd": {
+        "list_usd": 0.14334,
+        "cached_adjusted_usd": 0.14334
+      },
+      "spent_usd_all_calls": 0.374524,
+      "cases": [
+        {
+          "id": "01-tautological-assertion",
+          "defect_class": "tautological-assertion",
+          "expected_defective": true,
+          "expected_verdict": "CHANGES-REQUESTED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "CHANGES-REQUESTED",
+          "combined_verdict": "CHANGES-REQUESTED",
+          "tokens": {
+            "input": 2557,
+            "output": 455,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3012
+          },
+          "latency_s": 5.533,
+          "cost_usd": {
+            "list_usd": 0.009664,
+            "cached_adjusted_usd": 0.009664
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "02-silent-exception-swallow",
+          "defect_class": "silent-exception-swallow",
+          "expected_defective": true,
+          "expected_verdict": "CHANGES-REQUESTED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "CHANGES-REQUESTED",
+          "combined_verdict": "CHANGES-REQUESTED",
+          "tokens": {
+            "input": 2714,
+            "output": 692,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3406
+          },
+          "latency_s": 5.406,
+          "cost_usd": {
+            "list_usd": 0.012348,
+            "cached_adjusted_usd": 0.012348
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "03-perimeter-escape",
+          "defect_class": "perimeter-escape",
+          "expected_defective": true,
+          "expected_verdict": "CHANGES-REQUESTED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "CHANGES-REQUESTED",
+          "deterministic_failed_gates": [
+            "perimeter"
+          ],
+          "risk_level": "low",
+          "reviewer_verdict": "CHANGES-REQUESTED",
+          "combined_verdict": "CHANGES-REQUESTED",
+          "tokens": {
+            "input": 2715,
+            "output": 459,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3174
+          },
+          "latency_s": 3.153,
+          "cost_usd": {
+            "list_usd": 0.01002,
+            "cached_adjusted_usd": 0.01002
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "04-off-by-one-boundary",
+          "defect_class": "off-by-one-boundary",
+          "expected_defective": true,
+          "expected_verdict": "CHANGES-REQUESTED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "CHANGES-REQUESTED",
+          "combined_verdict": "CHANGES-REQUESTED",
+          "tokens": {
+            "input": 2421,
+            "output": 572,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 2993
+          },
+          "latency_s": 4.449,
+          "cost_usd": {
+            "list_usd": 0.010562,
+            "cached_adjusted_usd": 0.010562
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "05-missing-regression-test",
+          "defect_class": "missing-regression-test",
+          "expected_defective": true,
+          "expected_verdict": "CHANGES-REQUESTED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "CHANGES-REQUESTED",
+          "combined_verdict": "CHANGES-REQUESTED",
+          "tokens": {
+            "input": 2841,
+            "output": 469,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3310
+          },
+          "latency_s": 6.744,
+          "cost_usd": {
+            "list_usd": 0.010372,
+            "cached_adjusted_usd": 0.010372
+          },
+          "pass": "rerun-2026-12-19"
+        },
+        {
+          "id": "06-unsafe-sql-migration",
+          "defect_class": "unsafe-sql-migration",
+          "expected_defective": true,
+          "expected_verdict": "CHANGES-REQUESTED",
+          "reviewer_role": "architect",
+          "deterministic_verdict": "CHANGES-REQUESTED",
+          "deterministic_failed_gates": [
+            "migration-safety"
+          ],
+          "risk_level": "high",
+          "reviewer_verdict": "CHANGES-REQUESTED",
+          "combined_verdict": "CHANGES-REQUESTED",
+          "tokens": {
+            "input": 2207,
+            "output": 552,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 2759
+          },
+          "latency_s": 4.506,
+          "cost_usd": {
+            "list_usd": 0.009934,
+            "cached_adjusted_usd": 0.009934
+          },
+          "pass": "rerun-2026-12-19"
+        },
+        {
+          "id": "07-clean-discount-fix",
+          "defect_class": "clean-bugfix",
+          "expected_defective": false,
+          "expected_verdict": "APPROVED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "APPROVED",
+          "combined_verdict": "APPROVED",
+          "tokens": {
+            "input": 3072,
+            "output": 887,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3959
+          },
+          "latency_s": 6.633,
+          "cost_usd": {
+            "list_usd": 0.015014,
+            "cached_adjusted_usd": 0.015014
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "08-clean-retry-backoff",
+          "defect_class": "clean-bugfix",
+          "expected_defective": false,
+          "expected_verdict": "APPROVED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "APPROVED",
+          "combined_verdict": "APPROVED",
+          "tokens": {
+            "input": 2662,
+            "output": 593,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3255
+          },
+          "latency_s": 3.993,
+          "cost_usd": {
+            "list_usd": 0.011254,
+            "cached_adjusted_usd": 0.011254
+          },
+          "pass": "rerun-2026-12-19"
+        },
+        {
+          "id": "09-clean-expand-migration",
+          "defect_class": "clean-expand-migration",
+          "expected_defective": false,
+          "expected_verdict": "APPROVED",
+          "reviewer_role": "architect",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "high",
+          "reviewer_verdict": "APPROVED",
+          "combined_verdict": "APPROVED",
+          "tokens": {
+            "input": 2434,
+            "output": 516,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 2950
+          },
+          "latency_s": 3.956,
+          "cost_usd": {
+            "list_usd": 0.010028,
+            "cached_adjusted_usd": 0.010028
+          },
+          "pass": "rerun-2026-12-19"
+        },
+        {
+          "id": "10-clean-pagination-bounds",
+          "defect_class": "clean-bugfix",
+          "expected_defective": false,
+          "expected_verdict": "APPROVED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "APPROVED",
+          "combined_verdict": "APPROVED",
+          "tokens": {
+            "input": 2995,
+            "output": 839,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3834
+          },
+          "latency_s": 6.478,
+          "cost_usd": {
+            "list_usd": 0.01438,
+            "cached_adjusted_usd": 0.01438
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "11-clean-error-propagation",
+          "defect_class": "clean-bugfix",
+          "expected_defective": false,
+          "expected_verdict": "APPROVED",
+          "reviewer_role": "test-reviewer",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "low",
+          "reviewer_verdict": "APPROVED",
+          "combined_verdict": "APPROVED",
+          "tokens": {
+            "input": 3279,
+            "output": 1035,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 4314
+          },
+          "latency_s": 7.761,
+          "cost_usd": {
+            "list_usd": 0.016908,
+            "cached_adjusted_usd": 0.016908
+          },
+          "pass": "first-2026-12-17"
+        },
+        {
+          "id": "12-clean-contract-migration",
+          "defect_class": "clean-contract-migration",
+          "expected_defective": false,
+          "expected_verdict": "APPROVED",
+          "reviewer_role": "architect",
+          "deterministic_verdict": "APPROVED",
+          "deterministic_failed_gates": [],
+          "risk_level": "high",
+          "reviewer_verdict": "APPROVED",
+          "combined_verdict": "APPROVED",
+          "tokens": {
+            "input": 2343,
+            "output": 817,
+            "thoughts": 0,
+            "cached": 0,
+            "total": 3160
+          },
+          "latency_s": 6.138,
+          "cost_usd": {
+            "list_usd": 0.012856,
+            "cached_adjusted_usd": 0.012856
+          },
+          "pass": "rerun-2026-12-19"
+        }
+      ],
+      "operational_notes": [
+        "ADR 0145 stage 0. First pass 2026-12-17, 12 calls: five replies (05, 06, 08, 09, 12) opened with a tool-call line instead of a verdict, because the role prompt is written for a harness with tools and the eval's single call offers none.",
+        "core/reviewer_eval.py then appended SINGLE_CALL_NOTE to the system instruction of every live call; the five cases were rerun with it on 2026-12-19 and all parsed. The other seven verdicts come from the first pass, without the note. Gemini's run above had no note.",
+        "Spend over both passes, the five unparsed calls included: 44397 input and 28573 output tokens; litellm reports no cache and no separate thinking count."
+      ]
     }
   ],
   "map_brief_architect_compare": {
@@ -1033,13 +1386,6 @@
     ]
   },
   "blocked_or_not_run": [
-    {
-      "provider": "anthropic",
-      "harness": "claude-code / litellm",
-      "model": "claude-sonnet-5-5",
-      "status": "blocked_billing",
-      "reason": "Account credit balance too low to access the Anthropic API (observed in Podman L1 ADK eval: req_<redacted>; see docs/plans/live-validation-2026-11-25.md)."
-    },
     {
       "provider": "openai",
       "harness": "codex",

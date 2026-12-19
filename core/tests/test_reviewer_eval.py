@@ -257,6 +257,32 @@ class LivePluggableAndQuotaTests(unittest.TestCase):
             self.assertFalse((fdir / "cases" / "02-case" / "replay.json").exists())
             self.assertNotIn("CANARY-SYNTH-CRED-9999", json.dumps(report))
 
+    def test_live_call_says_it_has_no_tools_after_the_production_instruction(self) -> None:
+        # ADR 0145, stage 0 note: the live system text is the role's production
+        # instruction, then a statement that the call has no tools.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fdir = self._build_synth_suite(root)
+            seen: list[str] = []
+
+            def fake_reviewer(**kw: object) -> dict[str, object]:
+                seen.append(str(kw["system_instruction"]))
+                return {"raw_response": "APPROVED\n\nFine.", "model": "synth-1",
+                        "tokens": {"input": 1, "output": 1, "total": 2}, "latency_s": 0.0}
+
+            reviewer_eval.evaluate_suite(
+                fdir, mode="live", repo_root=root, use_gitleaks=False,
+                reviewer_fn=fake_reviewer, environ={"SYNTH_ALPHA_CRED": "synth-cred"},
+            )
+            self.assertTrue(seen)
+            note = reviewer_eval.SINGLE_CALL_NOTE
+            self.assertIn("no tools", note)
+            for text in seen:
+                self.assertTrue(text.endswith(note))
+                production = text[: -len(note)].rstrip("\n")
+                self.assertTrue(production)
+                self.assertNotIn("no tools", production)
+
     def test_live_runtime_refuses_missing_or_placeholder_cred_and_no_secret_leak(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -382,7 +408,12 @@ class WrapperContractAndGovernanceTests(unittest.TestCase):
         scoreboard = json.loads((ROOT / "docs" / "scoreboard" / "reviewer-catch-rate.json").read_text(encoding="utf-8"))
         self.assertEqual(scoreboard["schema"], "lights-out/reviewer-catch-rate/1")
         statuses = {item["provider"]: item["status"] for item in scoreboard["blocked_or_not_run"]}
-        self.assertEqual(statuses["anthropic"], "blocked_billing")
+        self.assertNotIn("anthropic", statuses)
+        # ADR 0145 stage 0: the Anthropic reviewer measured on all twelve cases.
+        executed = {run["provider"]: run for run in scoreboard["runs"]}
+        self.assertEqual(executed["anthropic"]["status"], "executed")
+        self.assertEqual(len(executed["anthropic"]["cases"]), 12)
+        self.assertEqual(executed["anthropic"]["reviewer_only"]["cases_evaluated"], 12)
         self.assertEqual(statuses["openai"], "not_run")
         self.assertEqual(statuses["zai"], "not_run")
 
