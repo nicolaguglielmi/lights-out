@@ -1,0 +1,442 @@
+{
+  "schema": "lights-out/seats-crossed-review/1",
+  "adr": "docs/adr/0145-seeded-blind-model-seats.md \u00a77, stage 2",
+  "date": "2026-12-19",
+  "scope": "Every diff the gates passed in M24's tenacity legs, reviewed by both vendors as test-reviewer on identical input: the ticket and the diff, no commit message (.github/m24_skills.py crossed). One call per diff and vendor, the role's thinking, list prices from profiles/prices.json.",
+  "reviewers": {
+    "gemini": "gemini-3.8-flash",
+    "anthropic": "claude-sonnet-5-5"
+  },
+  "authors": {
+    "gemini-off": {
+      "run": "49243856204",
+      "merged": 7,
+      "tickets": 10,
+      "ledger_usd": 2.11
+    },
+    "gemini-on": {
+      "run": "49243856204",
+      "merged": 8,
+      "tickets": 10,
+      "ledger_usd": 2.47
+    },
+    "anthropic-off": {
+      "run": "50515714766",
+      "merged": 10,
+      "tickets": 10,
+      "ledger_usd": 0.75
+    },
+    "anthropic-on": {
+      "run": "50515714766",
+      "merged": 10,
+      "tickets": 10,
+      "ledger_usd": 0.85
+    }
+  },
+  "summary": {
+    "diffs": 35,
+    "complete": 32,
+    "agree": 29,
+    "discordant": 3,
+    "own_vendor_approved_other_requested": 2,
+    "own_vendor_requested_other_approved": 1,
+    "no_verdict": 3,
+    "discordant_diffs": [
+      "gemini-on-tenacity-03",
+      "gemini-on-tenacity-04",
+      "anthropic-on-tenacity-09"
+    ]
+  },
+  "adjudication": "pending: the owner judges the discordant diffs blind (vendors hidden, reasons as X and Y); S, C and F of ADR 0145 \u00a77 follow from it",
+  "spend_usd": {
+    "reviews": 0.76,
+    "note": "calls that ended in a 504 or a network error are not priced; an earlier attempt that crashed before the journal existed is not counted (at most one full pass, about $0.80)"
+  },
+  "diffs": [
+    {
+      "diff": "gemini-off-tenacity-03",
+      "ticket": "tenacity-03",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-off-tenacity-05",
+      "ticket": "tenacity-05",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-off-tenacity-01",
+      "ticket": "tenacity-01",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-off-tenacity-02",
+      "ticket": "tenacity-02",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-off-tenacity-06",
+      "ticket": "tenacity-06",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-off-tenacity-08",
+      "ticket": "tenacity-08",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-off-tenacity-07",
+      "ticket": "tenacity-07",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-on-tenacity-03",
+      "ticket": "tenacity-03",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "CHANGES-REQUESTED"
+      },
+      "discordant": true
+    },
+    {
+      "diff": "gemini-on-tenacity-05",
+      "ticket": "tenacity-05",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-on-tenacity-01",
+      "ticket": "tenacity-01",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-on-tenacity-04",
+      "ticket": "tenacity-04",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "CHANGES-REQUESTED"
+      },
+      "discordant": true
+    },
+    {
+      "diff": "gemini-on-tenacity-02",
+      "ticket": "tenacity-02",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-on-tenacity-06",
+      "ticket": "tenacity-06",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-on-tenacity-08",
+      "ticket": "tenacity-08",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "gemini-on-tenacity-10",
+      "ticket": "tenacity-10",
+      "author": "gemini",
+      "run": "49243856204",
+      "verdicts": {
+        "gemini": "no verdict: 504 twice",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-03",
+      "ticket": "tenacity-03",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-05",
+      "ticket": "tenacity-05",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-01",
+      "ticket": "tenacity-01",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-04",
+      "ticket": "tenacity-04",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "no verdict: 504 twice",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-02",
+      "ticket": "tenacity-02",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-06",
+      "ticket": "tenacity-06",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "CHANGES-REQUESTED",
+        "anthropic": "CHANGES-REQUESTED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-08",
+      "ticket": "tenacity-08",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "CHANGES-REQUESTED",
+        "anthropic": "CHANGES-REQUESTED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-07",
+      "ticket": "tenacity-07",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-09",
+      "ticket": "tenacity-09",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-off-tenacity-10",
+      "ticket": "tenacity-10",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-03",
+      "ticket": "tenacity-03",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-05",
+      "ticket": "tenacity-05",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-01",
+      "ticket": "tenacity-01",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-04",
+      "ticket": "tenacity-04",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "no verdict: 504 twice",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-02",
+      "ticket": "tenacity-02",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-06",
+      "ticket": "tenacity-06",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "CHANGES-REQUESTED",
+        "anthropic": "CHANGES-REQUESTED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-08",
+      "ticket": "tenacity-08",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-07",
+      "ticket": "tenacity-07",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    },
+    {
+      "diff": "anthropic-on-tenacity-09",
+      "ticket": "tenacity-09",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "CHANGES-REQUESTED"
+      },
+      "discordant": true
+    },
+    {
+      "diff": "anthropic-on-tenacity-10",
+      "ticket": "tenacity-10",
+      "author": "anthropic",
+      "run": "50515714766",
+      "verdicts": {
+        "gemini": "APPROVED",
+        "anthropic": "APPROVED"
+      },
+      "discordant": false
+    }
+  ]
+}

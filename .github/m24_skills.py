@@ -451,33 +451,53 @@ def blind_order(seed: str, case_id: str, providers: list[str]) -> list[str]:
 
 
 def crossed_review(cases: list[dict], texts: dict[str, str], providers: list[str], call,
-                   max_usd: float, day: str) -> dict:
-    """Each case reviewed by each provider on identical input, until max_usd is spent."""
+                   max_usd: float, day: str, journal: Path | None = None) -> dict:
+    """Each case reviewed by each provider on identical input, until max_usd is spent.
+
+    Every call goes to the journal (one JSON line) as soon as it returns, so a
+    crash loses nothing that was paid for; a rerun on the same journal calls
+    only what has no verdict yet. A call that fails is recorded, not fatal.
+    """
     meta = json.loads(PROVIDERS.read_text(encoding="utf-8"))["providers"]
-    rows, spent, stopped = [], 0.0, None
+    done: dict[tuple[str, str], dict] = {}
+    if journal is not None and journal.is_file():
+        for line in journal.read_text(encoding="utf-8").splitlines():
+            entry = json.loads(line)
+            done[(entry["case"], entry["provider"])] = entry["review"]
+    spent = sum(r["usd"] or 0 for r in done.values())
+    rows, stopped = [], None
     for case in cases:
         reviews = {}
         for provider in providers:
+            prior = done.get((case["id"], provider))
+            if prior is not None and prior["verdict"] in VERDICTS:
+                reviews[provider] = prior
+                continue
             if stopped:
-                break
+                continue
             if spent >= max_usd:
                 stopped = f"the cap of ${max_usd:.2f} was reached"
-                break
+                continue
             model = meta[provider]["default_model"]
-            got = call(provider=provider, model=model, ticket=texts[case["ticket"]], diff=case["diff"])
+            try:
+                got = call(provider=provider, model=model, ticket=texts[case["ticket"]], diff=case["diff"])
+            except Exception as exc:  # noqa: BLE001 - a vendor error is recorded, the review goes on
+                got = {"verdict": "error", "reason": f"{type(exc).__name__}: {exc}"[:500], "tokens": {}}
             tokens = got.get("tokens") or {}
             price = list_price(provider, model, day)
             usd = None
-            if price is not None:
+            if price is not None and tokens:
                 usd = round((tokens.get("input", 0) * price[0] + tokens.get("output", 0) * price[1]) / 1e6, 6)
                 spent += usd
             reviews[provider] = {
                 "model": got.get("model") or model, "verdict": got["verdict"], "reason": got.get("reason", ""),
                 "tokens": tokens, "usd": usd,
             }
+            if journal is not None:
+                with journal.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"case": case["id"], "provider": provider, "review": reviews[provider]}) + "\n")
+            print(f"[crossed] {case['id']} {provider}: {got['verdict']} (${spent:.2f} so far)", file=sys.stderr, flush=True)
         rows.append({**{k: case[k] for k in ("id", "ticket", "author", "run")}, "reviews": reviews})
-        if stopped:
-            break
     return {"rows": rows, "spent_usd": round(spent, 6), "stopped": stopped}
 
 
@@ -556,7 +576,8 @@ def cmd_crossed(ns: argparse.Namespace) -> int:
         if not cases:
             raise Refused("no gates-passed diff in the legs given")
         call = ns.call or live_reviewer(dict(os.environ))
-        result = crossed_review(cases, texts, providers, call, ns.max_usd, ns.day)
+        ns.out.mkdir(parents=True, exist_ok=True)
+        result = crossed_review(cases, texts, providers, call, ns.max_usd, ns.day, ns.out / "journal.jsonl")
     except Refused as why:
         print(f"NO-GO: m24-crossed — {why}")
         return 1
@@ -573,7 +594,8 @@ def cmd_crossed(ns: argparse.Namespace) -> int:
             f"{s['discordant']} discordant ({s['own_vendor_approved_other_requested']} approved by the "
             f"author's vendor only), ${result['spent_usd']:.2f}")
     if result["stopped"] or s["complete"] < len(cases):
-        print(f"NO-GO: m24-crossed — {result['stopped'] or 'a reply had no verdict'}: {tail}")
+        why = result["stopped"] or f"{len(cases) - s['complete']} diff(s) without both verdicts; rerun to resume"
+        print(f"NO-GO: m24-crossed — {why}: {tail}")
         return 1
     print(f"GO: m24-crossed — {tail}")
     return 0

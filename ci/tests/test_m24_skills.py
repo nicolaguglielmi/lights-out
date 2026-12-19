@@ -505,6 +505,41 @@ class CrossedTest(unittest.TestCase):
         self.assertEqual(len(self.seen), 1)
         self.assertTrue((d / "crossed.json").is_file())
 
+    def test_a_failed_call_is_recorded_and_the_review_goes_on(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO", "tenacity-02": "GO"})]
+        works = self.fake({"gemini": "APPROVED", "anthropic": "APPROVED"})
+
+        def flaky(**kw: object) -> dict:
+            if kw["provider"] == "gemini" and "tenacity-01" in str(kw["diff"]):
+                raise RuntimeError("504 DEADLINE_EXCEEDED")
+            return works(**kw)
+
+        rc, out, d = self.run_crossed(legs, flaky)
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(out.splitlines()), 1)
+        self.assertIn("NO-GO: m24-crossed — 1 diff(s) without both verdicts; rerun to resume", out)
+        self.assertEqual(len(self.seen), 3)
+        doc = json.loads((d / "crossed.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["rows"][0]["reviews"]["gemini"]["verdict"], "error")
+
+    def test_a_rerun_calls_only_what_has_no_verdict_yet(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO", "tenacity-02": "GO"})]
+        works = self.fake({"gemini": "APPROVED", "anthropic": "CHANGES-REQUESTED"})
+
+        def flaky(**kw: object) -> dict:
+            if kw["provider"] == "gemini" and "tenacity-01" in str(kw["diff"]):
+                raise RuntimeError("504 DEADLINE_EXCEEDED")
+            return works(**kw)
+
+        self.run_crossed(legs, flaky)
+        self.seen.clear()
+        rc, out, d = self.run_crossed(legs, works)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([(p, "tenacity-01" in diff) for p, _, diff in self.seen], [("gemini", True)])
+        self.assertIn("2/2 diffs reviewed by 2", out)
+        journal = (d / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(journal), 5)
+
     def test_fewer_than_two_live_providers_is_refused(self) -> None:
         legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO"})]
         for providers in ("gemini", "gemini,replay"):
