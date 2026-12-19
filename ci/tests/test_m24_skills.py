@@ -202,7 +202,8 @@ class RequestTest(unittest.TestCase):
             want = providers[name]
             self.assertEqual(
                 m24.provider_args(name),
-                [f"MODEL_PROVIDER={name}", f"MODEL={want['default_model']}", f"AGENT_HARNESS={want['default_harness']}"],
+                [f"MODEL_PROVIDER={name}", f"MODEL={want['default_model']}", f"AGENT_HARNESS={want['default_harness']}",
+                 f"DECIDE={want['decide']}"],
             )
 
     def test_no_model_id_in_the_driver(self) -> None:
@@ -386,6 +387,132 @@ class CompareTest(unittest.TestCase):
             self.assertNotIn("\x1b", out)
             saved = json.loads((Path(tmp) / "c" / "comparison.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["line"], out.strip())
+
+
+# --- the crossed review (docs/adr/0145 §7, stage 2) ---------------------------
+#
+# Spec: every diff the gates passed in the legs' artifacts is reviewed by each
+# provider (two or more) as test-reviewer, on identical input (the ticket and
+# the diff, no commit message); the review stops at a spend cap; the diffs the
+# reviewers disagree on go to a blind sheet with the reasons as X and Y in an
+# order drawn per diff, the vendors in a separate key; one line on stdout.
+
+PATCH = ("From abc Mon Sep 17 00:00:00 2001\nFrom: lights-out-crew <crew@lights-out.invalid>\n"
+         "Subject: [PATCH] written by a model\n\nMessage body.\n---\n a.py | 1 +\n\n"
+         "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -0,0 +1 @@\n+x = 1\n-- \n2.43.0\n")
+
+
+def crossed_leg(root: Path, provider: str, skills: str, tickets: dict[str, str]) -> Path:
+    """A leg artifact: tickets maps id to its gates verdict, GO with a patch or NO-GO without."""
+    d = root / f"{provider}-leg-{skills}"
+    rows = []
+    for t, verdict in tickets.items():
+        doc = {"ci": {"verdict": verdict}}
+        if verdict == "GO":
+            doc["task"] = {"patch": {"text": PATCH.replace("x = 1", f"x = '{t}'"), "truncated": False}}
+        (d / "runs" / t).mkdir(parents=True)
+        (d / "runs" / t / "ticket.json").write_text(json.dumps(doc), encoding="utf-8")
+        rows.append({"ticket": t, "merged": verdict == "GO", "stop": None, "ledger_usd": 0.1,
+                     "cost_unknown": False, "dev_worker_tokens": {"input": 1, "output": 1}})
+    leg_doc = {"schema": m24.SCHEMA, "skills": skills, "provider": provider, "run": "1", "rows": rows}
+    (d / "leg.json").write_text(json.dumps(leg_doc), encoding="utf-8")
+    return d
+
+
+class CrossedTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.texts = {"tenacity-01": "# ticket one\n", "tenacity-02": "# ticket two\n"}
+        self.seen: list[tuple[str, str, str]] = []
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def fake(self, verdicts: dict[str, str], usd_tokens: int = 1000):
+        def call(*, provider: str, model: str, ticket: str, diff: str) -> dict:
+            self.seen.append((provider, ticket, diff))
+            return {"model": model, "verdict": verdicts[provider], "reason": f"because, reason {len(provider)}",
+                    "tokens": {"input": usd_tokens, "output": 0}}
+        return call
+
+    def run_crossed(self, legs: list[Path], call, max_usd: str = "10") -> tuple[int, str, Path]:
+        out = self.root / "out"
+        with mock.patch.object(m24, "ticket_texts", return_value=self.texts), \
+                mock.patch.object(m24, "live_reviewer", return_value=call):
+            rc, stdout = run_main("crossed", "--legs", *map(str, legs), "--out", str(out),
+                                  "--max-usd", max_usd, "--day", "2026-12-19")
+        return rc, stdout, out
+
+    def test_the_ten_tickets_texts_come_from_the_bases_diffs(self) -> None:
+        texts = m24.ticket_texts()
+        self.assertEqual(sorted(texts), [f"tenacity-{n:02d}" for n in range(1, 11)])
+        self.assertTrue(all(t.startswith(f"# {k}") for k, t in texts.items()))
+
+    def test_the_diff_carries_no_commit_message_or_signature(self) -> None:
+        diff = m24.patch_diff(PATCH)
+        self.assertTrue(diff.startswith("diff --git a/a.py b/a.py\n"))
+        self.assertNotIn("written by a model", diff)
+        self.assertNotIn("lights-out-crew", diff)
+        self.assertNotIn("2.43.0", diff)
+
+    def test_only_gates_passed_diffs_with_their_authors(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO", "tenacity-02": "NO-GO"}),
+                crossed_leg(self.root, "anthropic", "on", {"tenacity-02": "GO"})]
+        cases = m24.crossed_cases(legs, self.texts)
+        self.assertEqual([(c["id"], c["author"]) for c in cases],
+                         [("gemini-off-tenacity-01", "gemini"), ("anthropic-on-tenacity-02", "anthropic")])
+
+    def test_each_provider_reviews_each_diff_on_identical_input(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO", "tenacity-02": "GO"})]
+        rc, out, d = self.run_crossed(legs, self.fake({"gemini": "APPROVED", "anthropic": "APPROVED"}))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(out.splitlines()), 1)
+        self.assertTrue(out.startswith("GO: m24-crossed — 2/2 diffs reviewed by 2, 2 agree, 0 discordant"))
+        by_case: dict[tuple[str, str], set[str]] = {}
+        for provider, ticket, diff in self.seen:
+            by_case.setdefault((ticket, diff), set()).add(provider)
+        self.assertEqual(list(by_case.values()), [{"gemini", "anthropic"}] * 2)
+
+    def test_a_disagreement_goes_to_a_blind_sheet_and_the_vendors_to_a_key(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO"})]
+        rc, out, d = self.run_crossed(legs, self.fake({"gemini": "APPROVED", "anthropic": "CHANGES-REQUESTED"}))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("1 discordant (1 approved by the author's vendor only)", out)
+        sheet = (d / "adjudication.md").read_text(encoding="utf-8")
+        for name in ("gemini", "anthropic", "claude", "sonnet", "flash"):
+            self.assertNotIn(name, sheet.lower())
+        self.assertIn("### Reviewer X:", sheet)
+        self.assertIn("### Reviewer Y:", sheet)
+        key = json.loads((d / "key.json").read_text(encoding="utf-8"))
+        self.assertEqual(key["diff-1"]["case"], "gemini-off-tenacity-01")
+        self.assertEqual({key["diff-1"]["X"], key["diff-1"]["Y"]}, {"gemini", "anthropic"})
+
+    def test_the_blind_order_is_drawn_per_diff_and_reproducible(self) -> None:
+        orders = {tuple(m24.blind_order("s", f"case-{n}", ["gemini", "anthropic"])) for n in range(20)}
+        self.assertEqual(len(orders), 2)
+        self.assertEqual(m24.blind_order("s", "case-1", ["gemini", "anthropic"]),
+                         m24.blind_order("s", "case-1", ["anthropic", "gemini"]))
+
+    def test_the_cap_stops_the_review_in_one_no_go_line(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO", "tenacity-02": "GO"})]
+        # 1,000,000 input tokens at Gemini's list input price is more than the cap of $0.50.
+        rc, out, d = self.run_crossed(legs, self.fake({"gemini": "APPROVED", "anthropic": "APPROVED"},
+                                                      usd_tokens=1_000_000), max_usd="0.5")
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(out.splitlines()), 1)
+        self.assertIn("NO-GO: m24-crossed — the cap of $0.50 was reached", out)
+        self.assertEqual(len(self.seen), 1)
+        self.assertTrue((d / "crossed.json").is_file())
+
+    def test_fewer_than_two_live_providers_is_refused(self) -> None:
+        legs = [crossed_leg(self.root, "gemini", "off", {"tenacity-01": "GO"})]
+        for providers in ("gemini", "gemini,replay"):
+            with mock.patch.object(m24, "ticket_texts", return_value=self.texts):
+                rc, out = run_main("crossed", "--legs", str(legs[0]), "--out", str(self.root / "o"),
+                                   "--max-usd", "1", "--providers", providers)
+            self.assertEqual(rc, 1)
+            self.assertIn("NO-GO: m24-crossed — providers", out)
 
 
 # --- the workflow --------------------------------------------------------------

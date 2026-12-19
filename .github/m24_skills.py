@@ -10,12 +10,19 @@ amendment A1). Run by .github/workflows/m24-skills.yml.
       PROFILE=l1, live: D/leg.json, D/spend.txt, D/runs/, D/leg.log
   m24_skills.py compare --legs D --out D
       D/*/leg.json side by side: D/comparison.json and the one line
+  m24_skills.py crossed --legs D [D ...] --out D --max-usd N
+      every gates-passed diff of the legs' artifacts reviewed by each
+      provider on identical input (docs/adr/0145 §7, stage 2): D/crossed.json,
+      and for the diffs the reviewers disagree on a blind sheet,
+      D/adjudication.md, with the vendors in D/key.json
 
 Every subcommand prints exactly one line, GO or NO-GO (CLAUDE.md, the gate
 contract); what ./go and git print goes to leg.log, never to stdout, where
 it could carry workflow commands. `leg` spends the owner's key and runs
-third-party code: it refuses to start outside a GitHub runner. Standard
-library only.
+third-party code: it refuses to start outside a GitHub runner. `crossed`
+spends the keys too but sends only text, so it runs where the keys are; its
+calls go through core/reviewer_eval.py, which imports a vendor SDK only when
+a call is made. Standard library only otherwise.
 """
 
 from __future__ import annotations
@@ -135,7 +142,9 @@ def prepare(work: Path, manifest: dict, upstream: str, bases_dir: Path = M24) ->
 
 
 def provider_args(provider: str, providers: Path = PROVIDERS) -> list[str]:
-    """The pair profiles/providers.json names for the provider: no model id here."""
+    """The pair profiles/providers.json names for the provider, and its Decide adapter
+    (docs/adr/0091 §1: PROFILE=l1 names gemini-decisions, which needs a Gemini key):
+    no model id here."""
     entry = json.loads(providers.read_text(encoding="utf-8"))["providers"].get(provider)
     if not entry or not entry.get("default_model") or provider == "replay":
         raise Refused(f"{provider} is not a live provider of profiles/providers.json")
@@ -143,6 +152,7 @@ def provider_args(provider: str, providers: Path = PROVIDERS) -> list[str]:
         f"MODEL_PROVIDER={provider}",
         f"MODEL={entry['default_model']}",
         f"AGENT_HARNESS={entry['default_harness']}",
+        f"DECIDE={entry['decide']}",
     ]
 
 
@@ -359,6 +369,216 @@ def compare(legs: dict[str, dict]) -> tuple[int, str, dict]:
     return 0, f"GO: m24-skills — {side('off')}; {side('on')}", doc
 
 
+# --- the crossed review (docs/adr/0145 §7, stage 2) -------------------------
+
+PRICES = ROOT / "profiles/prices.json"
+CROSSED_SCHEMA = "lights-out/m24-crossed/1"
+REVIEWER_ROLE = "test-reviewer"
+VERDICTS = ("APPROVED", "CHANGES-REQUESTED")
+
+
+def ticket_texts(bases_dir: Path = M24) -> dict[str, str]:
+    """Each ticket's markdown, as the bases' diffs add it under .lights-out/tickets/."""
+    texts: dict[str, str] = {}
+    for diff in sorted(bases_dir.glob("*.diff")):
+        name, lines = "", []
+        for line in diff.read_text(encoding="utf-8").splitlines() + ["diff --git end"]:
+            if line.startswith("diff --git "):
+                if name:
+                    texts[name] = "\n".join(lines) + "\n"
+                name, lines = "", []
+                path = line.split(" b/", 1)[-1]
+                if path.startswith(".lights-out/tickets/") and path.endswith(".md"):
+                    name = Path(path).stem
+            elif name and line.startswith("+") and not line.startswith("+++"):
+                lines.append(line[1:])
+    return texts
+
+
+def patch_diff(text: str) -> str:
+    """The diff of a format-patch: no commit message, no signature, as the reviewer's input has it."""
+    start = text.find("diff --git ")
+    if start < 0:
+        return ""
+    body = text[start:].splitlines()
+    if "-- " in body:
+        body = body[: body.index("-- ")]
+    return "\n".join(body).rstrip("\n") + "\n"
+
+
+def crossed_cases(leg_dirs: list[Path], texts: dict[str, str]) -> list[dict]:
+    """Every diff the gates passed, in the legs' artifacts, with its author's provider."""
+    cases = []
+    for leg_dir in leg_dirs:
+        leg = json.loads((leg_dir / "leg.json").read_text(encoding="utf-8"))
+        flaw = leg_flaw(leg)
+        if flaw:
+            raise Refused(f"{leg_dir.name}: {flaw}")
+        for row in leg["rows"]:
+            doc_path = leg_dir / "runs" / row["ticket"] / "ticket.json"
+            if not doc_path.is_file():
+                continue
+            doc = json.loads(doc_path.read_text(encoding="utf-8"))
+            patch = ((doc.get("task") or {}).get("patch") or {})
+            if (doc.get("ci") or {}).get("verdict") != "GO" or not patch.get("text"):
+                continue
+            if patch.get("truncated"):
+                raise Refused(f"{leg_dir.name}/{row['ticket']}: the patch was truncated")
+            if row["ticket"] not in texts:
+                raise Refused(f"{row['ticket']}: no ticket text in the bases' diffs")
+            cases.append({
+                "id": f"{leg['provider']}-{leg['skills']}-{row['ticket']}",
+                "ticket": row["ticket"],
+                "author": leg["provider"],
+                "run": leg.get("run"),
+                "diff": patch_diff(patch["text"]),
+            })
+    return cases
+
+
+def list_price(provider: str, model: str, day: str, prices: Path = PRICES) -> tuple[float, float] | None:
+    """(input, output) USD a million tokens on that day, or None: a model with no price."""
+    for p in json.loads(prices.read_text(encoding="utf-8"))["prices"]:
+        if p["provider"] == provider and p["model"] == model \
+                and p.get("from", "") <= day <= p.get("until", "9999-12-31"):
+            return float(p["input"]), float(p["output"])
+    return None
+
+
+def blind_order(seed: str, case_id: str, providers: list[str]) -> list[str]:
+    """X, Y, ... for one diff: the providers ranked by sha256, so the sheet hides who said what."""
+    return sorted(providers, key=lambda p: hashlib.sha256(f"{seed}:{case_id}:{p}".encode()).hexdigest())
+
+
+def crossed_review(cases: list[dict], texts: dict[str, str], providers: list[str], call,
+                   max_usd: float, day: str) -> dict:
+    """Each case reviewed by each provider on identical input, until max_usd is spent."""
+    meta = json.loads(PROVIDERS.read_text(encoding="utf-8"))["providers"]
+    rows, spent, stopped = [], 0.0, None
+    for case in cases:
+        reviews = {}
+        for provider in providers:
+            if stopped:
+                break
+            if spent >= max_usd:
+                stopped = f"the cap of ${max_usd:.2f} was reached"
+                break
+            model = meta[provider]["default_model"]
+            got = call(provider=provider, model=model, ticket=texts[case["ticket"]], diff=case["diff"])
+            tokens = got.get("tokens") or {}
+            price = list_price(provider, model, day)
+            usd = None
+            if price is not None:
+                usd = round((tokens.get("input", 0) * price[0] + tokens.get("output", 0) * price[1]) / 1e6, 6)
+                spent += usd
+            reviews[provider] = {
+                "model": got.get("model") or model, "verdict": got["verdict"], "reason": got.get("reason", ""),
+                "tokens": tokens, "usd": usd,
+            }
+        rows.append({**{k: case[k] for k in ("id", "ticket", "author", "run")}, "reviews": reviews})
+        if stopped:
+            break
+    return {"rows": rows, "spent_usd": round(spent, 6), "stopped": stopped}
+
+
+def crossed_summary(rows: list[dict], providers: list[str]) -> dict:
+    complete = [r for r in rows if all(r["reviews"].get(p, {}).get("verdict") in VERDICTS for p in providers)]
+    discordant = [r for r in complete if len({r["reviews"][p]["verdict"] for p in providers}) > 1]
+    own_approved = [r for r in discordant if r["reviews"].get(r["author"], {}).get("verdict") == "APPROVED"]
+    return {
+        "diffs": len(rows),
+        "complete": len(complete),
+        "agree": len(complete) - len(discordant),
+        "discordant": len(discordant),
+        # S's candidates (ADR 0145 §7): the author's own vendor approved, the other asked for changes.
+        "own_vendor_approved_other_requested": len(own_approved),
+        "own_vendor_requested_other_approved": len(discordant) - len(own_approved),
+        "discordant_ids": [r["id"] for r in discordant],
+    }
+
+
+def adjudication_sheet(rows: list[dict], cases: dict[str, dict], texts: dict[str, str],
+                       providers: list[str], seed: str) -> tuple[str, dict]:
+    """The discordant diffs with the reasons as X, Y: no vendor, no author. The key is apart."""
+    out = ["# ADR 0145 stage 2: blind adjudication", "",
+           "For each diff: did it need changes? Write `needed` or `fine` after **Your call**.",
+           "The reviewers are X and Y in an order drawn per diff; `key.json` says who is who.", ""]
+    key = {}
+    summary = crossed_summary(rows, providers)
+    by_id = {r["id"]: r for r in rows}
+    for n, cid in enumerate(summary["discordant_ids"], 1):
+        row, order = by_id[cid], blind_order(seed, cid, providers)
+        letters = {p: chr(ord("X") + i) for i, p in enumerate(order)}
+        key[f"diff-{n}"] = {"case": cid, **{letters[p]: p for p in order}}
+        out += [f"## diff-{n} ({row['ticket']})", "", "### Ticket", "", texts[row["ticket"]].rstrip(), "",
+                "### Diff", "", "```diff", cases[cid]["diff"].rstrip(), "```", ""]
+        for p in order:
+            r = row["reviews"][p]
+            out += [f"### Reviewer {letters[p]}: {r['verdict']}", "", r["reason"].rstrip(), ""]
+        out += ["**Your call:** ", ""]
+    return "\n".join(out) + "\n", key
+
+
+def live_reviewer(environ: dict):
+    """One review call per diff and provider, through core/reviewer_eval.py's live path."""
+    sys.path.insert(0, str(ROOT))
+    from core import reviewer_eval  # noqa: PLC0415 - imported only when keys are spent
+
+    instruction, thinking = reviewer_eval._load_role_instruction(ROOT, REVIEWER_ROLE)
+
+    def call(*, provider: str, model: str, ticket: str, diff: str) -> dict:
+        runtime = reviewer_eval.resolve_live_runtime(ROOT, provider=provider, model=model,
+                                                     thinking=thinking, environ=environ)
+        prompt = reviewer_eval.build_review_prompt(ticket, diff)
+        for attempt in range(2):
+            try:
+                got = reviewer_eval._default_live_call(system_instruction=instruction, prompt=prompt,
+                                                       runtime=runtime, environ=environ)
+                break
+            except reviewer_eval.LiveCallError:
+                if attempt:
+                    raise
+        parsed = reviewer_eval.parse_review_verdict(got["raw_response"])
+        return {"model": got["model"], "verdict": parsed["verdict"], "reason": parsed["reason"],
+                "tokens": got["tokens"]}
+
+    return call
+
+
+def cmd_crossed(ns: argparse.Namespace) -> int:
+    providers = [p for p in ns.providers.split(",") if p]
+    meta = json.loads(PROVIDERS.read_text(encoding="utf-8"))["providers"]
+    try:
+        if len(providers) < 2 or any(p not in meta or p == "replay" for p in providers):
+            raise Refused(f"providers {ns.providers!r}: two or more live providers of profiles/providers.json")
+        texts = ticket_texts()
+        cases = crossed_cases(ns.legs, texts)
+        if not cases:
+            raise Refused("no gates-passed diff in the legs given")
+        call = ns.call or live_reviewer(dict(os.environ))
+        result = crossed_review(cases, texts, providers, call, ns.max_usd, ns.day)
+    except Refused as why:
+        print(f"NO-GO: m24-crossed — {why}")
+        return 1
+    summary = crossed_summary(result["rows"], providers)
+    doc = {"schema": CROSSED_SCHEMA, "providers": providers, "role": REVIEWER_ROLE, "seed": ns.seed,
+           "max_usd": ns.max_usd, **result, "summary": summary}
+    sheet, key = adjudication_sheet(result["rows"], {c["id"]: c for c in cases}, texts, providers, ns.seed)
+    ns.out.mkdir(parents=True, exist_ok=True)
+    (ns.out / "crossed.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    (ns.out / "adjudication.md").write_text(sheet, encoding="utf-8")
+    (ns.out / "key.json").write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8")
+    s = summary
+    tail = (f"{s['complete']}/{s['diffs']} diffs reviewed by {len(providers)}, {s['agree']} agree, "
+            f"{s['discordant']} discordant ({s['own_vendor_approved_other_requested']} approved by the "
+            f"author's vendor only), ${result['spent_usd']:.2f}")
+    if result["stopped"] or s["complete"] < len(cases):
+        print(f"NO-GO: m24-crossed — {result['stopped'] or 'a reply had no verdict'}: {tail}")
+        return 1
+    print(f"GO: m24-crossed — {tail}")
+    return 0
+
+
 # --- the command line -------------------------------------------------------
 
 
@@ -424,8 +644,16 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("compare")
     p.add_argument("--legs", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("crossed")
+    p.add_argument("--legs", type=Path, nargs="+", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--providers", default="gemini,anthropic")
+    p.add_argument("--max-usd", type=float, required=True)
+    p.add_argument("--seed", default="adr-0145-stage-2")
+    p.add_argument("--day", default=time.strftime("%Y-%m-%d", time.gmtime()))
     ns = parser.parse_args(argv)
-    return {"prepare": cmd_prepare, "leg": cmd_leg, "compare": cmd_compare}[ns.cmd](ns)
+    ns.call = None
+    return {"prepare": cmd_prepare, "leg": cmd_leg, "compare": cmd_compare, "crossed": cmd_crossed}[ns.cmd](ns)
 
 
 if __name__ == "__main__":
