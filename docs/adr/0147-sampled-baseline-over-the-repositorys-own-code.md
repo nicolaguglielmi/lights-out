@@ -87,3 +87,16 @@ Predictions:
 | podinfo | 1,343 → 97 | passed; **at risk** | 97 × 20 s / about 3 shards ≈ 650–750 s, plus about 100 s of setup |
 
 A predicted `init` that does not pass is reported here with its reason. The target does not move to fit the run.
+
+## Measured
+
+The board of run 50921305238 (commit 234f22e), 2026-12-21: `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back, 3 inits passed`. **The target of 4 is missed by one**: podinfo.
+
+| Repository | `init` | Baseline | `init` time |
+|---|---|---|---|
+| whoami | passed | 16/59 = 0.27, the whole population | 182 s |
+| go-httpbin | passed | 78/97 = 0.80, a sample of 97 of 601 | 216 s |
+| pypiserver | passed | 94/97 = 0.97, a sample of 97 of 1,265 (`bottle.py` left out) | 140 s |
+| podinfo | no baseline: out of time after 900 s | none; the runner had drawn 97 of 1,343 and started 4 shards | 1,007 s |
+
+Why podinfo missed: the estimate assumed about 20 s per mutant and about three shards' worth of speedup. The run shows less: 97 mutants in 4 shards, about 25 per shard, plus the module download and the clean run, did not end inside 900 s. That puts each mutant above 30 s in its shard, against 15 to 19 s for one whole `go test ./...` measured alone. The runner prints no time per mutant, so the split is not measured. The likely cause is that the four shards share the runner's 4 vCPU while each `go test ./...` already builds and tests its packages in parallel, so sharding adds little here. The three rows that passed finished in under 4 minutes. The follow-up named under Alternatives, selecting Go tests by package, would let a mutant that cannot reach `pkg/api/http` skip its 12 s of tests; it is not in this ADR, and whether it is enough is not measured.

@@ -30,7 +30,7 @@ The plane half (section 2) adds the services, the canary and the rollback.
 | An adapter outside the repository, admitted by the hash of its tree and a conformance GO (ADR 0058, ADR 0104) | Proven for `STATE_STORE`, `DELIVERY` and `CODE_HOST` by `ci/outside.sh` in `./go ci`. Four cloud Delivery plugins (`plugins/cloud/`) are contract-tested locally against stateful stub CLIs (`ci/tests/test_cloud_plugins.py`), not yet run against live cloud accounts. Not proven: `EVENT_BUS`; `AGENT_HARNESS` is refused |
 | Jenkins as a surface: the line posted as `lights-out/jenkins` | Proven with Jenkinsfile Runner by `./go demo-jenkins`. Not proven on a real Jenkins controller |
 | A codebase that was not written for lights-out | **Tried once**, M24 on tenacity: ten small, low-risk tickets, one run per provider, merged 10 of 10 on Anthropic (`claude-code`) and 7 of 10 on Gemini (`gemini-cli`, three stopped at `TOKEN_BUDGET`). No review and no human gate ran; nothing was released ([the scoreboard](scoreboard/m24-tenacity.json)) |
-| The wrapper, from `init` to the automatic rollback, on eight open-source repositories (ADR 0142) | **Measured weekly**, on podman. Latest board, 2026-12-21: 7 of 8 reach the rollback; `init` passes on 1 of 8 and drafts a contract without a mutation baseline on 6 more. The first, 2026-12-10: 1 of 8. [The board](scoreboard/real-repos.md) says where each one stops |
+| The wrapper, from `init` to the automatic rollback, on eight open-source repositories (ADR 0142) | **Measured weekly**, on podman. Latest board, 2026-12-21: 7 of 8 reach the rollback; `init` passes on 3 of 8 and drafts a contract without a mutation baseline on 4 more. The first, 2026-12-10: 1 of 8. [The board](scoreboard/real-repos.md) says where each one stops |
 
 Release flow on an attached repository ([ADR 0140](adr/0140-wrapper-canary-from-the-users-repo.md), M98, from 1.1.0):
 
@@ -68,10 +68,9 @@ Known limits today, before you start:
   plane targets hand lights-out's toolchain container your container
   engine's socket, which means full control of the engine (README, "What
   is real"). Attach only a repository you would run on this machine.
-- **The 300 s budget holds for small suites only.** Init measures the whole
-  scope. The bundled app's whole-package run took 792 s, so init on a
-  codebase that size would miss the budget on the baseline alone. The
-  default baseline run stops after 900 s and leaves the key empty (section
+- **The 300 s budget holds for small suites only.** On a large scope the
+  default baseline scores a sample of mutants, not all of them, and can
+  still take most of its 900 s; past them it leaves the key empty (section
   1, "What init infers").
 - **A first commit is judged whole.** `./go gates` with no range judges the
   last commit, and on a repository with one commit that is the whole tree.
@@ -304,6 +303,15 @@ NO-GO that names the socket. It never falls back to the workbench.
 - **`MUTATION_BASELINE`.** Init runs `MUTATION_CMD` once over the whole scope,
   on the same toolchain, and writes the score. The default run stops after
   900 s, inside the toolchain, and no partial score is written.
+  Over the whole scope the default run scores a uniform sample: 97 mutants
+  at the default `MUTATION_MARGIN` of 0.10, drawn with the HEAD sha as the
+  seed, so the same commit draws the same mutants; the provenance comment
+  says `a sample of <n> of <P> mutants` and the score's ±, at 95 %
+  ([ADR 0147](adr/0147-sampled-baseline-over-the-repositorys-own-code.md)
+  §2). A scope with no more mutants than that is scored whole. The Go runner
+  leaves out files marked `Code generated … DO NOT EDIT.`, and the Python
+  runner the modules your coverage.py configuration omits (§1); the gate's
+  changed lines are judged as before.
   When the toolchain started but gave no usable baseline, init still hands
   over the draft and exits 0 with the key empty. The reason goes in the
   provenance comment and on the line: `GO: init — <stack>, draft in <path>,

@@ -2,10 +2,10 @@
   "schema": "lights-out/real-repos/1",
   "scope": "How far lights-out gets on repositories its authors did not write, with no edit to its draft or to them. It measures lights-out's coverage, not the quality of these projects.",
   "measured_at": "2026-12-21",
-  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/50863176445",
+  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/50921305238",
   "lights_out": {
     "version": "1.1.0",
-    "commit": "4e4d68a6012d6995ef414f9ac2ccfb5e4b99d17b",
+    "commit": "234f22e789c2d43a66b0cef2ea5a29a9e8e9e015",
     "source": "build"
   },
   "control": {
@@ -22,10 +22,10 @@
     "line": "",
     "port": 8000,
     "seconds": {
-      "init": 30,
-      "up": 40,
+      "init": 20,
+      "up": 46,
       "smoke": 2,
-      "bad-commit": 72,
+      "bad-commit": 75,
       "rollback": 2
     }
   },
@@ -44,11 +44,11 @@
       "line": "",
       "port": 80,
       "seconds": {
-        "init": 408,
-        "up": 55,
-        "smoke": 2,
-        "bad-commit": 83,
-        "rollback": 1
+        "init": 182,
+        "up": 73,
+        "smoke": 1,
+        "bad-commit": 85,
+        "rollback": 2
       }
     },
     {
@@ -65,10 +65,10 @@
       "line": "",
       "port": 9898,
       "seconds": {
-        "init": 1006,
-        "up": 134,
+        "init": 1007,
+        "up": 125,
         "smoke": 2,
-        "bad-commit": 144,
+        "bad-commit": 164,
         "rollback": 2
       }
     },
@@ -78,18 +78,18 @@
       "licence": "MIT",
       "stack": "go",
       "init": {
-        "result": "no-baseline",
-        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
+        "result": "passed",
+        "line": ""
       },
       "outcome": "rolled-back",
       "stage": null,
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 912,
-        "up": 65,
-        "smoke": 1,
-        "bad-commit": 69,
+        "init": 216,
+        "up": 51,
+        "smoke": 2,
+        "bad-commit": 71,
         "rollback": 1
       }
     },
@@ -107,11 +107,11 @@
       "line": "",
       "port": 8000,
       "seconds": {
-        "init": 24,
+        "init": 15,
         "up": 46,
-        "smoke": 2,
-        "bad-commit": 80,
-        "rollback": 2
+        "smoke": 1,
+        "bad-commit": 74,
+        "rollback": 1
       }
     },
     {
@@ -120,18 +120,18 @@
       "licence": "MIT and zlib",
       "stack": "python",
       "init": {
-        "result": "no-baseline",
-        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
+        "result": "passed",
+        "line": ""
       },
       "outcome": "rolled-back",
       "stage": null,
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 903,
-        "up": 153,
+        "init": 140,
+        "up": 156,
         "smoke": 1,
-        "bad-commit": 69,
+        "bad-commit": 72,
         "rollback": 1
       }
     },
@@ -166,10 +166,10 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 6,
-        "up": 59,
+        "init": 7,
+        "up": 72,
         "smoke": 2,
-        "bad-commit": 74,
+        "bad-commit": 73,
         "rollback": 2
       }
     },
@@ -187,10 +187,10 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 482,
-        "up": 90,
+        "init": 377,
+        "up": 104,
         "smoke": 2,
-        "bad-commit": 116,
+        "bad-commit": 109,
         "rollback": 2
       }
     }

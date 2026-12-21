@@ -1,6 +1,7 @@
 # ADR 0074 — Judge what was never judged: a push's range starts at its last green ancestor, every green check records its range, and mutation skips the lines a recorded green already judged
 
 - Status: accepted (amends ADR 0049 §2 [the range of a push]; ADR 0015 §3 [which lines mutation mutates])
+- Amended by [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) (2026-12-21): the Go runner runs in shards too, `MUTATION_SHARDS` defaulting to the processors
 - Date: 2026-11-11
 
 ## Context
