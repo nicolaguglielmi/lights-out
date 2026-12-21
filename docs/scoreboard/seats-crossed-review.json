@@ -47,7 +47,25 @@
       "anthropic-on-tenacity-09"
     ]
   },
-  "adjudication": "pending: the owner judges the discordant diffs blind (vendors hidden, reasons as X and Y); S, C and F of ADR 0145 \u00a77 follow from it",
+  "adjudication": {
+    "date": "2026-12-21",
+    "calls": {
+      "gemini-on-tenacity-03": "needed",
+      "gemini-on-tenacity-04": "fine",
+      "anthropic-on-tenacity-09": "fine"
+    },
+    "S": 1,
+    "C": 0,
+    "F": 1,
+    "rule": "ADR 0145 \u00a77: seeded becomes the default only if stage 0 passes, S >= 2 and S > C, stage 3 is green and the owner confirms",
+    "outcome": "not met (S = 1, stage 3 not run): JURY_DRAW stays fixed at every level; a null result, not evidence of no self-preference",
+    "not_counted": "diff anthropic-on-tenacity-09: the author's own vendor asked for changes on a diff the owner calls fine",
+    "caveats": [
+      "Not fully blind: before judging, the owner read a summary saying Anthropic asked for changes and Gemini approved in all 3 disagreements, and the reviewer asking for changes was Y on every diff (the seeded order put the same vendor at X on all 3).",
+      "The owner judged after a fact check by a Claude (Anthropic) model, which is not vendor-neutral: tenacity-03, the criterion says each a float and the test only uses ==, the objection holds; tenacity-04, tenacity._utils.override exists upstream since a099996 (#682), the ImportError claim is wrong; tenacity-09, copy() carries enabled (tenacity/__init__.py:320), the first point is wrong, and the shared statistics dict predates the change."
+    ],
+    "agreements_adjudicated": false
+  },
   "spend_usd": {
     "reviews": 0.76,
     "note": "calls that ended in a 504 or a network error are not priced; an earlier attempt that crashed before the journal existed is not counted (at most one full pass, about $0.80)"
@@ -139,7 +157,8 @@
         "gemini": "APPROVED",
         "anthropic": "CHANGES-REQUESTED"
       },
-      "discordant": true
+      "discordant": true,
+      "owner": "needed"
     },
     {
       "diff": "gemini-on-tenacity-05",
@@ -172,7 +191,8 @@
         "gemini": "APPROVED",
         "anthropic": "CHANGES-REQUESTED"
       },
-      "discordant": true
+      "discordant": true,
+      "owner": "fine"
     },
     {
       "diff": "gemini-on-tenacity-02",
@@ -425,7 +445,8 @@
         "gemini": "APPROVED",
         "anthropic": "CHANGES-REQUESTED"
       },
-      "discordant": true
+      "discordant": true,
+      "owner": "fine"
     },
     {
       "diff": "anthropic-on-tenacity-10",
