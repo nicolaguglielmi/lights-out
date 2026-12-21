@@ -22,7 +22,7 @@ import sys
 import tarfile
 import tempfile
 
-from core.gates import DEVNULL, PIPE, NoGo, proc, toolchain
+from .gates import DEVNULL, PIPE, NoGo, proc, toolchain
 
 SCRIPT = "image-inputs.sh"
 ROOT = ".crew/image-context"

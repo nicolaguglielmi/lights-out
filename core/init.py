@@ -707,8 +707,8 @@ def observe_ports(env, contract):
 
     `backend` is built and started as `up` does, alone, under a project of its
     own; the scan runs in the plane's probe container, on its network."""
-    from core import image_inputs
-    from core.gates import NoGo
+    from . import image_inputs
+    from .gates import NoGo
 
     wait = int(env.get("READY_TIMEOUT") or 180)
     try:
@@ -992,7 +992,7 @@ def run_driver(argv, env):
 
     # The port nobody declared (docs/adr/0146 §1): only with an engine, and
     # never over what the repository has committed.
-    from core.gates import toolchain
+    from .gates import toolchain
 
     container = init_plane.detect_container(target_workload, service=cfg["WORKLOAD_TEST_ROOT"].rstrip("/"))
     if (
