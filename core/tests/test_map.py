@@ -1541,6 +1541,16 @@ SLICE_FILES = {
 SLICE_TICKET = "# 9999 — Slice me\n\n## Perimeter\n\n- `svc/a_main.py`\n- `svc/b_*.py`\n\n## Problem\n\nText.\n"
 
 
+def listed(out):
+    """The items of the slice's lists, one per line, as written after `- `.
+
+    §5 says what the lists hold and that each is sorted; the rest of the slice
+    (its headings, and the line that names the base sha) is wording the ADR
+    leaves open. A ticket id is four digits, so a search over the whole slice
+    could find it inside the sha: look only at the items."""
+    return "\n".join(line[2:] for line in out.splitlines() if line.startswith("- "))
+
+
 class Slice(MapCase):
     @classmethod
     def setUpClass(cls):
@@ -1581,21 +1591,21 @@ class Slice(MapCase):
             "Cfg.load",
             "helper",
         ):
-            self.assertIn(want, res.out, want)
+            self.assertIn(want, listed(res.out), want)
 
     def test_it_leaves_out_what_the_perimeter_does_not_reach(self):
         res = self.slice()
         for unwanted in ("svc/c_extra.py", "docs/unrelated.md", "lib/unrelated.py", "0079", "docs/adr/0044-lib.md"):
-            self.assertNotIn(unwanted, res.out, unwanted)
+            self.assertNotIn(unwanted, listed(res.out), unwanted)
 
     def test_a_ticket_that_touched_a_path_by_history_or_by_perimeter_is_listed(self):
         # 0077 only by the commit that names it, 0078 only by its perimeter.
         res = self.slice()
-        self.assertIn("0077", res.out)
-        self.assertIn("0078", res.out)
+        self.assertIn("0077", listed(res.out))
+        self.assertIn("0078", listed(res.out))
 
     def test_every_list_is_sorted(self):
-        out = self.slice().out
+        out = listed(self.slice().out)
         for first, second in (
             ("svc/a_main.py", "svc/b_util.py"),
             ("docs/adr/0042-the-app.md", "docs/adr/0043-other.md"),
@@ -1670,6 +1680,31 @@ class Slice(MapCase):
         res = self.slice("# T\n\n## Problem\n\nText.\n")
         self.assertRefused(res)
         self.assertIn("perimeter", res.err.lower())
+
+
+class SliceAtAShaThatSpellsTicketIds(Slice):
+    """Every slice test again, on the same map stamped with a base sha that
+    holds 0078 and 0079: the sha a commit gets is random, and the slice names
+    it, so no test may read a ticket id out of it."""
+
+    SHA = "00780079" + "f" * 32
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        planted = cls.workdir() / "planted.sqlite"
+        shutil.copy(cls.out, planted)
+        con = sqlite3.connect(str(planted))
+        try:
+            con.execute("UPDATE meta SET value = ? WHERE key = 'sha'", (cls.SHA,))
+            con.commit()
+        finally:
+            con.close()
+        cls.out, cls.sha = planted, cls.SHA
+
+    def test_the_map_read_is_stamped_with_the_planted_sha(self):
+        self.assertEqual(meta(self.out)["sha"], self.SHA)
+        self.assertEqual(self.slice().code, 0)
 
 
 # ----------------------------------------------------------- §4 after merge
