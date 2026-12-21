@@ -2,10 +2,10 @@
   "schema": "lights-out/real-repos/1",
   "scope": "How far lights-out gets on repositories its authors did not write, with no edit to its draft or to them. It measures lights-out's coverage, not the quality of these projects.",
   "measured_at": "2026-12-21",
-  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/50853002975",
+  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/50863176445",
   "lights_out": {
     "version": "1.1.0",
-    "commit": "80c1631d97df65778c9d6a7086c384d3ff2c58f6",
+    "commit": "4e4d68a6012d6995ef414f9ac2ccfb5e4b99d17b",
     "source": "build"
   },
   "control": {
@@ -22,10 +22,10 @@
     "line": "",
     "port": 8000,
     "seconds": {
-      "init": 40,
-      "up": 43,
+      "init": 30,
+      "up": 40,
       "smoke": 2,
-      "bad-commit": 76,
+      "bad-commit": 72,
       "rollback": 2
     }
   },
@@ -44,11 +44,11 @@
       "line": "",
       "port": 80,
       "seconds": {
-        "init": 433,
-        "up": 61,
+        "init": 408,
+        "up": 55,
         "smoke": 2,
-        "bad-commit": 95,
-        "rollback": 2
+        "bad-commit": 83,
+        "rollback": 1
       }
     },
     {
@@ -65,10 +65,10 @@
       "line": "",
       "port": 9898,
       "seconds": {
-        "init": 994,
-        "up": 116,
+        "init": 1006,
+        "up": 134,
         "smoke": 2,
-        "bad-commit": 133,
+        "bad-commit": 144,
         "rollback": 2
       }
     },
@@ -86,11 +86,11 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 915,
-        "up": 78,
-        "smoke": 2,
-        "bad-commit": 73,
-        "rollback": 2
+        "init": 912,
+        "up": 65,
+        "smoke": 1,
+        "bad-commit": 69,
+        "rollback": 1
       }
     },
     {
@@ -107,11 +107,11 @@
       "line": "",
       "port": 8000,
       "seconds": {
-        "init": 21,
-        "up": 58,
-        "smoke": 1,
-        "bad-commit": 72,
-        "rollback": 1
+        "init": 24,
+        "up": 46,
+        "smoke": 2,
+        "bad-commit": 80,
+        "rollback": 2
       }
     },
     {
@@ -128,11 +128,11 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 904,
-        "up": 211,
-        "smoke": 2,
-        "bad-commit": 73,
-        "rollback": 2
+        "init": 903,
+        "up": 153,
+        "smoke": 1,
+        "bad-commit": 69,
+        "rollback": 1
       }
     },
     {
@@ -166,10 +166,10 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 9,
-        "up": 49,
+        "init": 6,
+        "up": 59,
         "smoke": 2,
-        "bad-commit": 77,
+        "bad-commit": 74,
         "rollback": 2
       }
     },
@@ -187,10 +187,10 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 399,
-        "up": 106,
+        "init": 482,
+        "up": 90,
         "smoke": 2,
-        "bad-commit": 106,
+        "bad-commit": 116,
         "rollback": 2
       }
     }

@@ -1591,6 +1591,15 @@ socket.socket = Socket
 """
 
 
+# The script under its own file name, so a coverage hook sees its lines.
+SCAN_RUN = """
+import sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    source = fh.read()
+exec(compile(source, sys.argv[1], "exec"), {"__name__": "__main__"})
+"""
+
+
 class PortScanScriptTest(unittest.TestCase):
     """docs/adr/0146 §1: `python3 - < core/portscan.py`, in the probe
     container, prints on one line the open TCP ports of the host `backend`,
@@ -1600,8 +1609,6 @@ class PortScanScriptTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        with open(os.path.join(self.tmp, "sitecustomize.py"), "w", encoding="utf-8") as fh:
-            fh.write(SCAN_SITE)
         self.listeners = []
         self.addCleanup(lambda: [s.close() for s in self.listeners])
 
@@ -1620,10 +1627,9 @@ class PortScanScriptTest(unittest.TestCase):
 
     def scan(self, *open_ports):
         got = subprocess.run(
-            [sys.executable, "-"], input=(REPO_ROOT / "core" / "portscan.py").read_text(encoding="utf-8"),
+            [sys.executable, "-c", SCAN_SITE + SCAN_RUN, str(REPO_ROOT / "core" / "portscan.py")],
             cwd=self.tmp, capture_output=True, text=True, check=False, timeout=120,
-            env={"PATH": os.environ["PATH"], "PYTHONPATH": self.tmp,
-                 "FAKE_ONLY_PORTS": ",".join(str(p) for p in open_ports)},
+            env=dict(os.environ, FAKE_ONLY_PORTS=",".join(str(p) for p in open_ports)),
         )
         self.assertEqual(got.returncode, 0, got.stderr)
         return got.stdout
