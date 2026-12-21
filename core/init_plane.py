@@ -16,6 +16,7 @@ import os
 import posixpath
 import re
 import shlex
+import subprocess  # nosec B404 - git ls-files, an explicit argv list
 
 DEFAULT_PORT = 8000
 DEFAULT_CANARY_VERSION = "0.2.0-canary"
@@ -335,6 +336,129 @@ def detect_container(repo: str | os.PathLike[str], service: str | None = None) -
         "has_test": has_test,
         "stateful_deps": detect_stateful_deps(root, service=norm_service),
     }
+
+
+def _copy_sources(text: str) -> list[str]:
+    """The COPY and ADD sources that come from the build context, as written.
+
+    Left out: another stage or image (--from), a URL, a here-document, and a
+    source with a variable (docs/adr/0146 §3)."""
+    sources: list[str] = []
+    until: list[str] = []
+    kept: list[str] = []
+    for raw in text.splitlines():  # a here-document's body is not instructions
+        if until:
+            if raw.strip() == until[0]:
+                until.pop(0)
+            continue
+        kept.append(raw)
+        if re.match(r"\s*(?:RUN|COPY|ADD)\s", raw, re.IGNORECASE):
+            until = re.findall(r"<<-?\s*[\"']?([A-Za-z_]\w*)[\"']?", raw)
+    for line in _logical_lines("\n".join(kept)):
+        m = re.match(r"^(?:COPY|ADD)\s+((?:--\S+\s+)*)(.+)$", line, re.IGNORECASE)
+        if not m or "--from=" in m.group(1).lower():
+            continue
+        rest = m.group(2).strip()
+        try:
+            words = json.loads(rest) if rest.startswith("[") else shlex.split(rest)
+        except ValueError:
+            continue
+        if not all(isinstance(w, str) for w in words):
+            continue
+        for src in words[:-1]:
+            if re.search(r"\$[A-Za-z_{]", src):
+                continue
+            if src.startswith("<<") or re.match(r"[a-z][a-z0-9+.-]*://|git@", src, re.IGNORECASE):
+                continue
+            sources.append(src)
+    return sources
+
+
+def _glob_regex(pattern: str) -> re.Pattern[str]:
+    """Go's filepath.Match as a Dockerfile uses it: * and ? stop at a slash."""
+    out = []
+    for part in re.split(r"(\*\*/?|\*|\?)", pattern):
+        out.append({"**": ".*", "**/": "(?:.*/)?", "*": "[^/]*", "?": "[^/]"}.get(part, re.escape(part)))
+    return re.compile("".join(out) + r"(?:/.*)?")  # a directory stands for what it holds
+
+
+def _tracked(root: str) -> list[str]:
+    got = subprocess.run(  # nosec B603 B607 - explicit git argv list, shell=False
+        ["git", "-C", root, "ls-files", "-z"], capture_output=True, check=False
+    )
+    return [p for p in got.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+
+
+def missing_inputs(repo: str | os.PathLike[str], dockerfile: str) -> list[str]:
+    """What the Dockerfile copies from the build context, the repository's
+    root, and git does not hold (docs/adr/0146 §3)."""
+    root = os.fspath(repo)
+    tracked = _tracked(root)
+    if not tracked:  # not a git work tree: nothing to compare with
+        return []
+    with open(os.path.join(root, dockerfile), encoding="utf-8", errors="replace") as fh:
+        sources = _copy_sources(fh.read())
+    missing: list[str] = []
+    for src in sources:
+        rel = posixpath.normpath(src.lstrip("/") or ".")
+        if rel == "." or rel in missing:
+            continue
+        rx = _glob_regex(rel)
+        if not any(rx.fullmatch(p) for p in tracked):
+            missing.append(rel)
+    return missing
+
+
+def _render_image_inputs(repo: str, missing: list[str], service: str) -> str | None:
+    """image-inputs.sh for a Maven build, the one case with a known command
+    (docs/adr/0146 §3); None in every other. The paths come from the
+    repository's Dockerfile and go into a shell script: plain characters only."""
+    tracked = _tracked(repo)
+    if service or "pom.xml" not in tracked:
+        return None
+    for path in missing:
+        if not re.fullmatch(r"[A-Za-z0-9_.*?/][A-Za-z0-9_.*?/-]*", path):
+            return None
+        if ".." in path.split("/") or "target" not in path.split("/"):
+            return None
+    mvn = "sh ./mvnw" if "mvnw" in tracked else "mvn"
+    return (
+        "#!/bin/sh\n"
+        "# Drafted by lights-out init (docs/adr/0146): the Dockerfile copies files that\n"
+        "# git does not hold, and this makes them. It runs from the repository's root\n"
+        "# in a throwaway container of TOOLCHAIN_IMAGE, and writes a tar of them to\n"
+        "# stdout; everything else goes to stderr. The tests are the gates' to run.\n"
+        "set -eu\n"
+        f"{mvn} -B -ntp -DskipTests package >&2\n"
+        f"tar -cf - -- {' '.join(missing)}\n"
+    )
+
+
+def draft_image_inputs(
+    repo: str | os.PathLike[str],
+    contract_dir: str | os.PathLike[str],
+    info: dict,
+    service: str = "",
+    kept: bool = False,
+) -> str:
+    """Draft image-inputs.sh when the build needs it; the line init prints, or
+    ''. KEPT: the repository's committed contract has the script already."""
+    missing = missing_inputs(repo, info["dockerfile"])
+    if not missing:
+        return ""
+    names = ", ".join(" ".join(p.split()) for p in missing)
+    said = f"{info['dockerfile']} copies {names}, not in git"
+    path = os.path.join(os.fspath(contract_dir), "image-inputs.sh")
+    if kept or os.path.exists(path):
+        return f"{said}; image-inputs.sh is kept"
+    script = _render_image_inputs(os.fspath(repo), missing, service)
+    if script is None:
+        return (
+            f"{said}: the image will not build until they are committed, or an image-inputs.sh in the contract "
+            "directory makes them (docs/adr/0146 §2)"
+        )
+    _write_if_missing(path, script, executable=True)
+    return f"{said}; image-inputs.sh drafted, which makes them with Maven (docs/adr/0146)"
 
 
 def _render_stateful_hints(info: dict) -> str:

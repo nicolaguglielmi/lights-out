@@ -184,10 +184,17 @@ def main(
             cmd_util.nogo(_GATE, "unsigned image")
         sys.stderr.write(f"[launchpad] {canary_tag} is not in the registry: publishing the checked-out HEAD\n")
         sys.stderr.flush()
+        pub_env = dict(cur_env)
+        # What the Makefile's IMAGE_CONTEXT does for `up` and `publish`.
+        if (Path(cur_env.get("WORKLOAD_CONTRACT") or "") / "image-inputs.sh").is_file():
+            made = cmd_util.run_cmd(["python3", "-m", "core.image_inputs"], env=cur_env, capture_stdout=True)
+            if made.returncode != 0:
+                cmd_util.nogo(_GATE, f"image-inputs.sh failed for {canary_tag}; see above")
+            pub_env["WORKLOAD"] = made.stdout.rstrip("\r\n")
         if cmd_util.run_sh(
             Path("adapters") / registry_name / "publish.sh",
             canary_tag,
-            env=cur_env,
+            env=pub_env,
             capture_stdout=True,
         ).returncode != 0:
             cmd_util.nogo(_GATE, f"publish of {canary_tag} failed; see above")

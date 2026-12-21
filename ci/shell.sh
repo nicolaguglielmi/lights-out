@@ -8,7 +8,7 @@
 # verify/ or e2e/ once those exist, the stacks' gate runners that ./go init
 # copies (stacks/*/runners/*.sh, docs/adr/0042 §6), and every workload's
 # own scripts (app/, workloads/*/, docs/adr/0030 §5): smoke.sh, load.sh,
-# the optional crew-prepare.sh, each in-image runner (tests/mutation/run.sh,
+# the optional crew-prepare.sh and image-inputs.sh, each in-image runner (tests/mutation/run.sh,
 # tests/sast/run.sh) found by suffix, not by a fixed depth — a workload
 # with no backend/-style subdirectory places them one level shallower than
 # app/'s do — and the runners under its contract's runners/.
@@ -36,9 +36,9 @@ trap 'rm -f "$tmp"' EXIT
   for w in app workloads/*; do
     [ -d "$w" ] || continue
     for c in "$w" "$w/.lights-out"; do
-      [ -f "$c/smoke.sh" ] && printf '%s\n' "$c/smoke.sh"
-      [ -f "$c/load.sh" ] && printf '%s\n' "$c/load.sh"
-      [ -f "$c/crew-prepare.sh" ] && printf '%s\n' "$c/crew-prepare.sh"
+      for s in smoke load crew-prepare image-inputs; do
+        [ -f "$c/$s.sh" ] && printf '%s\n' "$c/$s.sh"
+      done
     done
     find "$w" \( -path '*/tests/mutation/run.sh' -o -path '*/tests/sast/run.sh' -o -path '*/.lights-out/runners/*.sh' \) -type f
   done

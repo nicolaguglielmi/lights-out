@@ -615,6 +615,12 @@ def _write_draft_with_info(repo, out, stacks, today, commit, service=None, basel
             f"init: plane: {container['dockerfile']} port {container['port']}, probe {plane['WORKLOAD_HEALTH_PROBE'][0]}",
             file=sys.stderr,
         )
+        inputs = init_plane.draft_image_inputs(
+            repo, out, container, service=effective_service,
+            kept=os.path.exists(os.path.join(repo, ".lights-out", "image-inputs.sh")),
+        )
+        if inputs:
+            print(f"init: plane: {inputs}", file=sys.stderr)
         if container.get("stateful_deps"):
             print(
                 f"init: plane: stateful deps ({', '.join(container['stateful_deps'])}) -> annotated hints in compose.yaml",
@@ -670,28 +676,102 @@ def _policy_margin(contract):
     raise Undraftable("MUTATION_MARGIN is set in neither the draft's policy.env nor policy/merge.env")
 
 
-def set_baseline(path, score, provenance):
+def _set_key(path, name, value, provenance):
+    """Set one key of the draft, and the provenance comment directly above it."""
     with open(path) as fh:
         lines = fh.read().split("\n")
     out = []
-    i = 0
     found = False
-    while i < len(lines):
-        line = lines[i]
-        if line.startswith("MUTATION_BASELINE="):
-            # Replace the provenance comment block directly above it too.
+    for line in lines:
+        if line.startswith(f"{name}="):
             while out and out[-1].startswith("# Provenance,"):
                 out.pop()
-            out.append(f"# Provenance, measurement: {provenance}")
-            out.append(f"MUTATION_BASELINE={score}")
+            out.append(f"# Provenance, {provenance}")
+            out.append(f"{name}={value}")
             found = True
         else:
             out.append(line)
-        i += 1
     if not found:
-        raise Undraftable(f"{path} has no MUTATION_BASELINE line to set")
+        raise Undraftable(f"{path} has no {name} line to set")
     with open(path, "w") as fh:
         fh.write("\n".join(out))
+
+
+def set_baseline(path, score, provenance):
+    _set_key(path, "MUTATION_BASELINE", score, f"measurement: {provenance}")
+
+
+def observe_ports(env, contract):
+    """The ports the application's container opens, and why there is not one
+    (docs/adr/0146 §1): ([9898], ""), ([80, 9000], "it opens …") or ([], "…").
+
+    `backend` is built and started as `up` does, alone, under a project of its
+    own; the scan runs in the plane's probe container, on its network."""
+    from core import image_inputs
+    from core.gates import NoGo
+
+    wait = int(env.get("READY_TIMEOUT") or 180)
+    try:
+        env = dict(env, WORKLOAD=image_inputs.context(env))
+    except NoGo as no:
+        return [], no.reason
+    files = ["-p", "lo-observe", "-f", "compose.yaml", "-f", os.path.join(contract, "compose.yaml")]
+
+    def compose(*args, stdin=subprocess.DEVNULL, stdout=2):
+        return subprocess.run(  # nosec B603 B607 - explicit docker-compose argv list, shell=False
+            ["docker-compose", *files, *args], env=env, stdin=stdin, stdout=stdout, text=True, check=False
+        )
+
+    def scan():
+        with open(os.path.join("core", "portscan.py")) as fh:
+            got = compose("run", "--rm", "-T", "--no-deps", "--entrypoint", "python3", "probe", "-",
+                          stdin=fh, stdout=subprocess.PIPE)
+        return [int(p) for p in got.stdout.split() if p.isdigit()] if got.returncode == 0 else []
+
+    if compose("build", "backend").returncode != 0:
+        return [], "the image did not build"
+    try:
+        if compose("up", "-d", "--no-deps", "backend").returncode != 0:
+            return [], "the container did not start"
+        deadline = time.monotonic() + wait
+        last = []
+        while True:
+            ports = scan()
+            if ports and ports == last:
+                return ports, "" if len(ports) == 1 else f"it opens {', '.join(map(str, ports))}, and init does not choose"
+            last = ports
+            if not compose("ps", "-q", "--status", "running", "backend", stdout=subprocess.PIPE).stdout.strip():
+                return [], "the container exited"
+            if time.monotonic() >= deadline:
+                return [], f"no port was open, the same in two scans, within {wait} s"
+            time.sleep(1)
+    finally:
+        compose("down", "-v", "--remove-orphans", "-t", "0")
+
+
+def _observe_into(draft, contract, container, env, when):
+    """Put the observed port in the draft, or why there is none in its comment."""
+    ports, why = observe_ports(env, contract)
+    probe = _read_env_keys(draft, ("WORKLOAD_HEALTH_PROBE",))["WORKLOAD_HEALTH_PROBE"]
+    if why:
+        _set_key(draft, "WORKLOAD_HEALTH_PROBE", probe,
+                 f"inferred: {container['health_evidence']}. {container['dockerfile']} declares no port, and init "
+                 f"observed none to draft: {why} (docs/adr/0146 §1); set WORKLOAD_PORT if it is not {container['port']}")
+        print(f"init: plane: no port observed: {why}; the draft keeps {container['port']}", file=sys.stderr)
+        return
+    port = ports[0]
+    seen = (f"measurement: {container['dockerfile']} declares no port; ./go init started the image {when} and "
+            f"{port} was the only port open, the same in two scans (docs/adr/0146 §1)")
+    if probe.startswith("tcp:"):
+        probe = f"tcp:{port}"
+        _set_key(draft, "WORKLOAD_HEALTH_PROBE", probe, seen)
+    if port != container["port"]:
+        with open(draft) as fh:
+            text = fh.read()
+        line = f"WORKLOAD_HEALTH_PROBE={probe}\n"
+        with open(draft, "w") as fh:
+            fh.write(text.replace(line, f"{line}\n# Provenance, {seen}\nWORKLOAD_PORT={port}\n", 1))
+    print(f"init: plane: port {port} observed, probe {probe}", file=sys.stderr)
 
 
 class _DriverParser(argparse.ArgumentParser):
@@ -802,6 +882,7 @@ def run_driver(argv, env):
     commit = rev.stdout.strip()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     service = ns.service if ns.service is not None else (env.get("INIT_SERVICE") or None)
+    committed = _read_committed(target_workload)
 
     if ns.workspace:
         manifest, summary = _run_workspace(
@@ -908,6 +989,19 @@ def run_driver(argv, env):
         why = pre.stdout.strip() or "the toolchain preflight failed; see stderr"
         raise Undraftable(why)
     toolchain_where = pre.stdout.strip()
+
+    # The port nobody declared (docs/adr/0146 §1): only with an engine, and
+    # never over what the repository has committed.
+    from core.gates import toolchain
+
+    container = init_plane.detect_container(target_workload, service=cfg["WORKLOAD_TEST_ROOT"].rstrip("/"))
+    if (
+        container is not None
+        and not container["port_explicit"]
+        and not {"WORKLOAD_PORT", "WORKLOAD_HEALTH_PROBE"} & set(committed)
+        and toolchain.socket_path(env)
+    ):
+        _observe_into(draft, target_contract, container, sub_env, f"on {today} at {commit}")
 
     if baseline_mode == "incremental" and inc_scope is not None and inc_scope.mutation_lines:
         sub_env["MUTATION_LINES"] = inc_scope.mutation_lines

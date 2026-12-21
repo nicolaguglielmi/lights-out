@@ -161,6 +161,12 @@ export DOCKER_BUILDKIT
 
 COMPOSE := docker-compose
 
+# Where the workload's image is built from, in $$ctx: WORKLOAD, or a clone of
+# its HEAD with the files the contract's image-inputs.sh makes, which
+# core/image_inputs.py prints (docs/adr/0146 §2). A failed script stops the
+# recipe before any build.
+IMAGE_CONTEXT = ctx="$(WORKLOAD)"; [ ! -f "$(WORKLOAD_CONTRACT)/image-inputs.sh" ] || ctx=$$(python3 -m core.image_inputs) || exit 1
+
 # Workbench reaches a port compose publishes on the engine host through this
 # alias (docs/adr/0011, 0012 §6); it is the one place the hostname is written.
 PLANE_HOST ?= host.containers.internal
@@ -433,8 +439,8 @@ demo: ## The demo, as far as the current milestone takes it (ADR 0003, 0013 §7,
 up: ## Start the L0 plane, wait until every adapter is ready, then publish the signed stable image (docs/adr/0012 §6, 0025 §3)
 	@[ -f "$(WORKLOAD_CONTRACT)/compose.yaml" ] || { printf 'NO-GO: up — %s has no compose.yaml: this workload has the gates half of the contract only (docs/adr/0042 §7); ./go gates runs without the plane, docs/use-on-your-repo.md says what the plane half needs\n' "$(WORKLOAD_CONTRACT)"; exit 1; }
 	@[ -f .crew/cosign.key ] || { mkdir -p .crew && COSIGN_PASSWORD= cosign generate-key-pair --output-key-prefix .crew/cosign </dev/null >&2; }
-	@$(COMPOSE) build >&2 || { \
-		printf 'lights-out: an image did not build (the error is above). lights-out builds the committed HEAD: a file git does not hold, such as a build output the Dockerfile copies, is not there (docs/adr/0143 §8).\n' >&2; \
+	@$(IMAGE_CONTEXT); WORKLOAD="$$ctx" $(COMPOSE) build >&2 || { \
+		printf 'lights-out: an image did not build (the error is above). lights-out builds the committed HEAD: a file git does not hold, such as a build output the Dockerfile copies, is not there (docs/adr/0143 §8) unless image-inputs.sh in the contract makes it (docs/adr/0146 §2).\n' >&2; \
 		exit 1; }
 	@$(COMPOSE) up -d >&2 || { \
 		printf 'lights-out: compose up failed (see above). If a port is already taken: the plane publishes %s, %s, 5050, %s, %s and %s on the host (8085 and 8086 too with the emulators); ./go up and ./go demo move a busy one by themselves (docs/adr/0093), and APP_PORT, CODE_HOST_PORT, METRICS_PORT, DELIVERY_ADMIN_PORT or FLAGS_PORT in .env choose one.\n' "$(APP_PORT)" "$(CODE_HOST_PORT)" "$(FLAGS_PORT)" "$(METRICS_PORT)" "$(DELIVERY_ADMIN_PORT)" >&2; \
@@ -616,7 +622,7 @@ demo-console: ## Prove go-for-launch pressed from the console: a held canary rol
 
 .PHONY: publish
 publish: ## Build, push and sign the image at TAG (docs/adr/0025 §1-§3)
-	@sh "adapters/$(REGISTRY)/publish.sh" "$(TAG)"
+	@$(IMAGE_CONTEXT); WORKLOAD="$$ctx" sh "adapters/$(REGISTRY)/publish.sh" "$(TAG)"
 
 .PHONY: smoke
 smoke: ## Run the workload's happy path through Envoy (its contract's smoke.sh)
