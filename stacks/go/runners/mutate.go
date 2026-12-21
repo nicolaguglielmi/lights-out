@@ -5,11 +5,19 @@
 // runs <test command> in an isolated copy with 10x clean timeout (floor 1s),
 // prints {"total","killed","survived","score"} JSON on stdout and
 // "SURVIVOR file:line mutator" lines on stderr.
+//
+// docs/adr/0147: a whole-scope run leaves out files Go marks as generated;
+// MUTATION_SAMPLE=<n> with MUTATION_SEED=<seed> scores a uniform sample of
+// n mutants (and the JSON line then names the population); MUTATION_SHARDS
+// (default: the processors) runs the mutants in that many copies at once,
+// with one sequential run's score and survivors.
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,9 +29,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -43,10 +54,68 @@ type mutant struct {
 }
 
 type scoreOutput struct {
-	Total    int      `json:"total"`
-	Killed   int      `json:"killed"`
-	Survived int      `json:"survived"`
-	Score    *float64 `json:"score"`
+	Total      int      `json:"total"`
+	Killed     int      `json:"killed"`
+	Survived   int      `json:"survived"`
+	Score      *float64 `json:"score"`
+	Population *int     `json:"population,omitempty"`
+}
+
+// Go's marker for a generated file (go.dev/s/generatedcode), on a line
+// before the package clause.
+var generatedMarker = regexp.MustCompile(`^// Code generated .* DO NOT EDIT\.$`)
+
+func isGenerated(src []byte) bool {
+	for _, line := range strings.Split(string(src), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "package ") {
+			return false
+		}
+		if generatedMarker.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// positiveEnv reads a positive integer, or def when unset; anything else
+// stops the runner before anything runs.
+func positiveEnv(name string, def int) int {
+	raw, set := os.LookupEnv(name)
+	if !set || raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || strings.HasPrefix(raw, "+") || strings.HasPrefix(raw, "0") {
+		fmt.Fprintf(os.Stderr, "mutation.sh: %s=%s is not a positive integer\n", name, raw)
+		os.Exit(1)
+	}
+	return n
+}
+
+// mutantKey describes a mutant the same way whatever order the mutants are
+// listed in (docs/adr/0147 §2).
+func mutantKey(m mutant) string {
+	return fmt.Sprintf("%s:%d:%d:%s:%s", m.File, m.StartOff, m.EndOff, m.Mutator, m.Replacement)
+}
+
+// drawSample keeps the n mutants whose SHA-256 of "<seed>:<key>" is lowest.
+func drawSample(mutants []mutant, n int, seed string) []mutant {
+	type ranked struct {
+		rank string
+		m    mutant
+	}
+	all := make([]ranked, len(mutants))
+	for i, m := range mutants {
+		sum := sha256.Sum256([]byte(seed + ":" + mutantKey(m)))
+		all[i] = ranked{hex.EncodeToString(sum[:]), m}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].rank < all[j].rank })
+	kept := make([]mutant, n)
+	for i := 0; i < n; i++ {
+		kept[i] = all[i].m
+	}
+	return kept
 }
 
 func main() {
@@ -78,6 +147,13 @@ func main() {
 		fmt.Fprintf(os.Stderr, "mutate: invalid MUTATION_LINES: %v\n", err)
 		os.Exit(1)
 	}
+	sample := positiveEnv("MUTATION_SAMPLE", 0)
+	seed := os.Getenv("MUTATION_SEED")
+	if sample > 0 && seed == "" {
+		fmt.Fprintln(os.Stderr, "mutation.sh: MUTATION_SAMPLE needs MUTATION_SEED, the commit the sample is drawn for")
+		os.Exit(1)
+	}
+	shards := positiveEnv("MUTATION_SHARDS", runtime.NumCPU())
 
 	// Clean run in cwd first: proves the baseline passes and measures timeout.
 	cleanStart := time.Now()
@@ -126,6 +202,11 @@ func main() {
 		if rerr != nil {
 			return rerr
 		}
+		if !scoped && isGenerated(src) {
+			// Not the repository's own code: a whole-scope run leaves it
+			// out; a run over changed lines never does (docs/adr/0147 §1).
+			return nil
+		}
 		fileMutants, perr := generateMutants(rel, src)
 		if perr != nil {
 			return fmt.Errorf("parse %s: %w", rel, perr)
@@ -152,20 +233,16 @@ func main() {
 	}
 
 	if len(mutants) == 0 {
-		emitScore(0, 0, 0, nil)
+		emitScore(0, 0, 0, nil, nil)
 		return
 	}
 
-	workDir, err := os.MkdirTemp("", "lights-out-go-mutate-*")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "mutate: mktemp: %v\n", err)
-		os.Exit(1)
-	}
-	defer os.RemoveAll(workDir)
-
-	if err := copyTree(cwd, workDir); err != nil {
-		fmt.Fprintf(os.Stderr, "mutate: copy workspace: %v\n", err)
-		os.Exit(1)
+	var population *int
+	if sample > 0 && len(mutants) > sample {
+		p := len(mutants)
+		population = &p
+		mutants = drawSample(mutants, sample, seed)
+		fmt.Fprintf(os.Stderr, "mutation.sh: a sample of %d of %d mutants (docs/adr/0147 §2)\n", sample, p)
 	}
 
 	sort.Slice(mutants, func(i, j int) bool {
@@ -181,45 +258,111 @@ func main() {
 		return mutants[i].Mutator < mutants[j].Mutator
 	})
 
+	if shards > len(mutants) {
+		shards = len(mutants)
+	}
+	// Each shard tests its mutants in its own copy of the tree; the
+	// outcomes are kept by the mutant's place in the sorted list, so the
+	// score and the survivors are one sequential run's (docs/adr/0147 §3).
+	const (
+		outKilled = iota + 1
+		outSurvived
+		outExcluded
+	)
+	outcomes := make([]int, len(mutants))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	var failMu sync.Mutex
+	var failure error
+	fail := func(e error) {
+		failMu.Lock()
+		if failure == nil {
+			failure = e
+		}
+		failMu.Unlock()
+	}
+	workDirs := make([]string, shards)
+	for w := 0; w < shards; w++ {
+		dir, err := os.MkdirTemp("", "lights-out-go-mutate-*")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mutate: mktemp: %v\n", err)
+			os.Exit(1)
+		}
+		defer os.RemoveAll(dir)
+		if err := copyTree(cwd, dir); err != nil {
+			fmt.Fprintf(os.Stderr, "mutate: copy workspace: %v\n", err)
+			os.Exit(1)
+		}
+		workDirs[w] = dir
+	}
+	if shards > 1 {
+		fmt.Fprintf(os.Stderr, "mutation.sh: %d mutants in %d shards\n", len(mutants), shards)
+	}
+	for w := 0; w < shards; w++ {
+		wg.Add(1)
+		go func(workDir string) {
+			defer wg.Done()
+			for i := range jobs {
+				m := mutants[i]
+				orig := originals[m.File]
+				mutated := make([]byte, 0, len(orig)-(m.EndOff-m.StartOff)+len(m.Replacement))
+				mutated = append(mutated, orig[:m.StartOff]...)
+				mutated = append(mutated, m.Replacement...)
+				mutated = append(mutated, orig[m.EndOff:]...)
+
+				target := filepath.Join(workDir, filepath.FromSlash(m.File))
+				if err := os.WriteFile(target, mutated, 0644); err != nil {
+					fail(fmt.Errorf("write %s: %w", m.File, err))
+					continue
+				}
+				merr, out := runSuite(workDir, testCmd, timeout)
+				if werr := os.WriteFile(target, orig, 0644); werr != nil {
+					fail(fmt.Errorf("restore %s: %w", m.File, werr))
+					continue
+				}
+				switch {
+				case errors.Is(merr, context.DeadlineExceeded):
+					outcomes[i] = outKilled
+				case merr == nil:
+					outcomes[i] = outSurvived
+				case isCompileFailure(out):
+					outcomes[i] = outExcluded
+				default:
+					outcomes[i] = outKilled
+				}
+			}
+		}(workDirs[w])
+	}
+	for i := range mutants {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	if failure != nil {
+		fmt.Fprintf(os.Stderr, "mutate: %v\n", failure)
+		os.Exit(1)
+	}
+
 	killed := 0
 	survived := 0
 	excluded := 0
 	var survivors []string
-
-	for _, m := range mutants {
-		orig := originals[m.File]
-		mutated := make([]byte, 0, len(orig)-(m.EndOff-m.StartOff)+len(m.Replacement))
-		mutated = append(mutated, orig[:m.StartOff]...)
-		mutated = append(mutated, m.Replacement...)
-		mutated = append(mutated, orig[m.EndOff:]...)
-
-		target := filepath.Join(workDir, filepath.FromSlash(m.File))
-		if err := os.WriteFile(target, mutated, 0644); err != nil {
-			fmt.Fprintf(os.Stderr, "mutate: write %s: %v\n", m.File, err)
-			os.Exit(1)
-		}
-		merr, out := runSuite(workDir, testCmd, timeout)
-		if werr := os.WriteFile(target, orig, 0644); werr != nil {
-			fmt.Fprintf(os.Stderr, "mutate: restore %s: %v\n", m.File, werr)
-			os.Exit(1)
-		}
-
-		if errors.Is(merr, context.DeadlineExceeded) {
+	for i, m := range mutants {
+		switch outcomes[i] {
+		case outKilled:
 			killed++
-		} else if merr == nil {
+		case outSurvived:
 			survived++
 			survivors = append(survivors, fmt.Sprintf("SURVIVOR %s:%d %s", m.File, m.Line, m.Mutator))
-		} else if isCompileFailure(out) {
+		default:
 			excluded++
-		} else {
-			killed++
 		}
 	}
 
-	emitScore(killed, survived, excluded, survivors)
+	emitScore(killed, survived, excluded, survivors, population)
 }
 
-func emitScore(killed, survived, excluded int, survivors []string) {
+func emitScore(killed, survived, excluded int, survivors []string, population *int) {
 	for _, s := range survivors {
 		fmt.Fprintln(os.Stderr, s)
 	}
@@ -231,10 +374,11 @@ func emitScore(killed, survived, excluded int, survivors []string) {
 		score = &v
 	}
 	b, _ := json.Marshal(scoreOutput{
-		Total:    total,
-		Killed:   killed,
-		Survived: survived,
-		Score:    score,
+		Total:      total,
+		Killed:     killed,
+		Survived:   survived,
+		Score:      score,
+		Population: population,
 	})
 	fmt.Println(string(b))
 }

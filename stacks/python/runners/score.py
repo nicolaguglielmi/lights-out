@@ -7,6 +7,8 @@ Reads `cosmic-ray dump SESSION_FILE` output on stdin: one JSON array
 `[work_item, result_or_null]` per line (cosmic_ray.cli:dump, 8.7.0). Prints
 one JSON line to stdout: `{"total": N, "killed": K, "survived": S, "score":
 <killed/total, or null when total is 0>}`.
+With `--population P` (the runner drew a sample, docs/adr/0147 §2) the line
+also carries `"population": P`.
 
 Population = killed + survived, over mutants on the changed lines (the
 session was already scoped and filtered by mutation.sh before
@@ -50,6 +52,12 @@ import sys
 
 
 def main() -> int:
+    population = None
+    if sys.argv[1:2] == ["--population"] and len(sys.argv) == 3 and sys.argv[2].isdigit():
+        population = int(sys.argv[2])
+    elif sys.argv[1:]:
+        print(f"score: usage: score.py [--population N], not {sys.argv[1:]}", file=sys.stderr)
+        return 2
     killed = 0
     survived = 0
     excluded = 0
@@ -97,7 +105,10 @@ def main() -> int:
     total = killed + survived
     score = (killed / total) if total > 0 else None
 
-    print(json.dumps({"total": total, "killed": killed, "survived": survived, "score": score}))
+    line = {"total": total, "killed": killed, "survived": survived, "score": score}
+    if population is not None:
+        line["population"] = population
+    print(json.dumps(line))
 
     for line in survivor_lines:
         print(line, file=sys.stderr)

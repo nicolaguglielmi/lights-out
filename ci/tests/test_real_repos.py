@@ -683,7 +683,7 @@ class BoardTest(BoardCase):
         rows = [good(e) for e in ENTRIES[:5]] + [stopped(e, "up") for e in ENTRIES[5:]]
         self.put(rows)
         rc, line = self.board()
-        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 5 rolled back"))
+        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 5 rolled back, 8 inits passed"))
         board = json.loads((self.out / "real-repos.json").read_text())
         self.assertEqual(board["schema"], "lights-out/real-repos/1")
         self.assertEqual(set(board), {"schema", "scope", "measured_at", "run", "lights_out", "control", "rows"})
@@ -692,7 +692,7 @@ class BoardTest(BoardCase):
 
     def test_zero_rolled_back_is_still_go(self) -> None:
         self.put([stopped(e, "init", init={"result": "stopped", "line": "NO-GO: init — refused"}) for e in ENTRIES])
-        self.assertEqual(self.board()[1], "GO: real-repos — 8/8 measured, control rolled back, 0 rolled back")
+        self.assertEqual(self.board()[1], "GO: real-repos — 8/8 measured, control rolled back, 0 rolled back, 0 inits passed")
 
     def test_a_missing_row_is_no_go_and_writes_nothing(self) -> None:
         self.put([good(e) for e in ENTRIES])
@@ -804,13 +804,41 @@ def no_baseline_row(entry: dict, **over) -> dict:
     return good(entry, init={"result": "no-baseline", "line": f"no mutation baseline: {NO_BASELINE_REASON}"}, **over)
 
 
+class InitsPassedOnTheLineTest(BoardCase):
+    """docs/adr/0147 §4: the GO line counts the inits that passed; a
+    no-baseline is not one (ADR 0143 §10), nor a stopped or over-budget init,
+    and the control is not a row."""
+
+    def test_only_a_passed_init_is_counted(self) -> None:
+        rows = [
+            good(ENTRIES[0]),
+            stopped(ENTRIES[1], "smoke"),
+            no_baseline_row(ENTRIES[2]),
+            no_baseline_row(ENTRIES[3]),
+            stopped(ENTRIES[4], "init", init={"result": "stopped", "line": "NO-GO: init — refused"}),
+            good(ENTRIES[5]),
+            good(ENTRIES[6], outcome="over-budget", stage="init", line="stopped after 1800 s",
+                 init={"result": "over-budget", "line": "stopped after 1800 s"}, port=None),
+            good(ENTRIES[7]),
+        ]
+        self.put(rows)
+        rc, line = self.board()
+        self.assertEqual(rc, 0, line)
+        self.assertTrue(line.endswith(", 4 inits passed"), line)
+
+    def test_the_count_is_the_last_clause_and_the_rest_is_unchanged(self) -> None:
+        self.put([good(e) for e in ENTRIES])
+        rc, line = self.board()
+        self.assertRegex(line, r"^GO: real-repos — 8/8 measured, control rolled back, 8 rolled back, \d+ inits passed$")
+
+
 class NoBaselineBoardTest(BoardCase):
     """docs/adr/0143 §10: shown with its reason, not counted as an init that passed."""
 
     def test_a_board_with_one_is_written_and_shows_the_reason(self) -> None:
         self.put([no_baseline_row(ENTRIES[0])] + [good(e) for e in ENTRIES[1:]])
         rc, line = self.board()
-        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back"))
+        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back, 7 inits passed"))
         page = (self.out / "real-repos.md").read_text()
         self.assertIn(NO_BASELINE_REASON, page)
         board = json.loads((self.out / "real-repos.json").read_text())
@@ -917,7 +945,7 @@ class RegressionTest(BoardCase):
     def test_an_improvement_is_green(self) -> None:
         e = ENTRIES[0]
         rc, line = self.run_board(self.with_first(stopped(e, "up")), self.all_good())
-        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back"))
+        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back, 8 inits passed"))
 
     def test_regressions_function_agrees(self) -> None:
         e = ENTRIES[0]

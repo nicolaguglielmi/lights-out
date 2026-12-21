@@ -41,6 +41,13 @@
 # whole suite when the statement ran outside any test or the clean run
 # recorded no test (docs/adr/0076, select.py).
 #
+# MUTATION_SAMPLE=<n> with MUTATION_SEED=<seed> (docs/adr/0147 §2): when
+# more than n mutants are pending, n of them are drawn, the n whose SHA-256
+# of "<seed>:<module path>:<operator>:<occurrence>" is lowest, the others
+# marked skipped as the shards do; the JSON line then carries `population`.
+# A whole-scope run (MUTATION_LINES unset or `all`) leaves out what the
+# repository's own coverage.py configuration omits (docs/adr/0147 §1).
+#
 # timeout: 10 x the clean run measured here, floor 1 s before the factor
 # (docs/adr/0015 §3's rule, measured at every run instead of once because
 # the suite is not ours to know). The operators filter is the one
@@ -58,6 +65,12 @@ shards=${MUTATION_SHARDS:-$(nproc 2>/dev/null || echo 1)}
 case "$shards" in ''|*[!0-9]*|0*) printf 'mutation.sh: MUTATION_SHARDS=%s is not a positive integer\n' "$shards" >&2; exit 1 ;; esac
 selection=${MUTATION_SELECT:-on}
 case "$selection" in on|off) ;; *) printf 'mutation.sh: MUTATION_SELECT=%s is not on or off\n' "$selection" >&2; exit 1 ;; esac
+sample=${MUTATION_SAMPLE:-}
+case "$sample" in
+  '') ;;
+  *[!0-9]*|0*) printf 'mutation.sh: MUTATION_SAMPLE=%s is not a positive integer\n' "$sample" >&2; exit 1 ;;
+  *) [ -n "${MUTATION_SEED:-}" ] || { printf 'mutation.sh: MUTATION_SAMPLE needs MUTATION_SEED, the commit the sample is drawn for\n' >&2; exit 1; } ;;
+esac
 # A runner started by a suite this runner measures measures nothing of it.
 unset LIGHTS_OUT_COV_DIR LIGHTS_OUT_COV_SITE LIGHTS_OUT_COV_CONTEXT LIGHTS_OUT_SELECT LIGHTS_OUT_SELECT_DIR
 
@@ -130,10 +143,69 @@ elif [ "${MUTATION_SELECT:-on}" = off ]; then
   printf 'mutation.sh: MUTATION_SELECT=off: every mutant runs the whole suite\n' >&2
 fi
 
-python3 - "$config" "$module" "$cr_cmd" "$timeout" "$scoped" "$mutation_lines" <<'PY' >&2
+# What the repository's own coverage.py configuration omits, for a
+# whole-scope run only (docs/adr/0147 §1): .coveragerc whenever it exists,
+# as coverage.py reads it, else the first of setup.cfg and tox.ini with a
+# [coverage:run] section, else pyproject.toml's [tool.coverage.run]. A
+# leading */ is read as **/ and a trailing /* as /**, coverage.py's own
+# rules, for cosmic-ray's recursive glob.
+omit=
+if [ "$scoped" = false ]; then
+  omit=$("$bin/python" - <<'PY'
+import configparser
+import os
+import tomllib
+
+
+def ini(path, *sections):
+    cp = configparser.ConfigParser(interpolation=None)
+    try:
+        cp.read(path, encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError):
+        return None
+    for section in sections:
+        if cp.has_section(section):
+            raw = cp.get(section, "omit", fallback="")
+            return [p.strip() for p in raw.replace(",", "\n").splitlines() if p.strip()]
+    return None
+
+
+def patterns():
+    if os.path.isfile(".coveragerc"):
+        return ini(".coveragerc", "run", "coverage:run") or []
+    for path in ("setup.cfg", "tox.ini"):
+        if os.path.isfile(path):
+            got = ini(path, "coverage:run")
+            if got is not None:
+                return got
+    if os.path.isfile("pyproject.toml"):
+        try:
+            with open("pyproject.toml", "rb") as fh:
+                run = tomllib.load(fh).get("tool", {}).get("coverage", {}).get("run")
+        except (OSError, tomllib.TOMLDecodeError):
+            return []
+        if isinstance(run, dict):
+            omit = run.get("omit", [])
+            return [omit] if isinstance(omit, str) else [p for p in omit if isinstance(p, str)]
+    return []
+
+
+for p in patterns():
+    if p.startswith("./"):
+        p = p[2:]
+    if p.startswith("*/"):
+        p = "**/" + p[2:]
+    if p.endswith("/*"):
+        p = p[:-2] + "/**"
+    print(p)
+PY
+)
+  [ -z "$omit" ] || printf 'mutation.sh: left out, as the repository'"'"'s coverage configuration omits it: %s\n' "$(printf '%s' "$omit" | tr '\n' ' ')" >&2
+fi
+python3 - "$config" "$module" "$cr_cmd" "$timeout" "$scoped" "$mutation_lines" "$omit" <<'PY' >&2
 import sys
 
-config_path, module, test_cmd, timeout, scoped, mutation_lines = sys.argv[1:7]
+config_path, module, test_cmd, timeout, scoped, mutation_lines, omit = sys.argv[1:8]
 
 def toml_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -141,7 +213,8 @@ def toml_str(s):
 lines = [
     "[cosmic-ray]",
     f"module-path = {toml_str(module)}",
-    "excluded-modules = [" + toml_str(module + "/**/tests/**/*.py") + ", " + toml_str(module + "/**/test_*.py") + "]",
+    "excluded-modules = [" + ", ".join(toml_str(p) for p in
+                                     [module + "/**/tests/**/*.py", module + "/**/test_*.py", *omit.split("\n")] if p) + "]",
     f"test-command = {toml_str(test_cmd)}",
     f"timeout = {timeout}",
     "",
@@ -184,6 +257,33 @@ if [ "$scoped" = true ]; then
 fi
 "$bin/cr-filter-operators" "$session" "$config" >&2
 "$bin/cr-filter-pragma" "$session" >&2
+# The sample (docs/adr/0147 §2), drawn from the mutants still pending.
+population=
+if [ -n "$sample" ]; then
+  population=$("$bin/python" - "$session" "$sample" "$MUTATION_SEED" <<'PY'
+import hashlib
+import sqlite3
+import sys
+
+db = sqlite3.connect(sys.argv[1])
+n, seed = int(sys.argv[2]), sys.argv[3]
+keys = {}
+for job, path, operator, occurrence in db.execute(
+        "select job_id, module_path, operator_name, occurrence from mutation_specs "
+        "where job_id not in (select job_id from work_results) order by job_id"):
+    keys.setdefault(job, []).append(f"{path}:{operator}:{occurrence}")
+if len(keys) > n:
+    ranked = sorted(keys, key=lambda j: hashlib.sha256(f"{seed}:{'|'.join(sorted(keys[j]))}".encode()).hexdigest())
+    db.executemany(
+        "insert into work_results (worker_outcome, output, test_outcome, diff, job_id) "
+        "values ('SKIPPED', 'Filtered sample', NULL, NULL, ?)",
+        [(j,) for j in ranked[n:]])
+    db.commit()
+    print(len(keys))
+PY
+)
+  [ -z "$population" ] || printf 'mutation.sh: a sample of %s of %s mutants (docs/adr/0147 §2)\n' "$sample" "$population" >&2
+fi
 
 if ! "$bin/cosmic-ray" --verbosity=CRITICAL baseline "$config" >&2; then
   printf 'mutation.sh: cosmic-ray baseline failed -- the unmutated test suite does not pass under cosmic-ray; not a mutation score\n' >&2
@@ -266,4 +366,4 @@ if [ "$selection" = on ]; then
     END { printf "mutation.sh: %d mutants ran no test, %d a selection, %d the whole suite\n", n, s, a }' \
     "$work/select/runs" >&2
 fi
-"$bin/cosmic-ray" --verbosity=CRITICAL dump "$session" | python3 "$here/score.py"
+"$bin/cosmic-ray" --verbosity=CRITICAL dump "$session" | python3 "$here/score.py" ${population:+--population "$population"}

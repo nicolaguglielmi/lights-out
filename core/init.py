@@ -20,6 +20,7 @@ versions workbench/Containerfile installs, read on 2026-11-03.
 
 import argparse
 import json
+import math
 import os
 import posixpath
 import re
@@ -662,6 +663,23 @@ def write_draft(repo, out, stacks, today, commit, service=None, baseline_mode="f
 # decision of 2026-12-11 (docs/adr/0143 §2).
 BASELINE_TIMEOUT_SECONDS = 900
 
+# The default baseline's sample (docs/adr/0147 §2): 95 % confidence, the
+# owner's decision of 2026-12-21; 1.96 is its two-sided normal quantile.
+SAMPLE_Z = 1.96
+
+
+def sample_size(margin):
+    """n = ceil(z^2 * 0.25 / h^2), h the margin, p(1-p) at its largest; None
+    (the whole population) when the margin is not above 0."""
+    if margin <= 0:
+        return None
+    return math.ceil(round(SAMPLE_Z * SAMPLE_Z * 0.25 / (margin * margin), 9))
+
+
+def sample_half_width(scored):
+    """The 95 % half-width over the scored mutants, rounded up to two decimals."""
+    return math.ceil(round(SAMPLE_Z * 0.5 / math.sqrt(scored) * 100, 9)) / 100
+
 
 def _policy_margin(contract):
     """MUTATION_MARGIN: the contract's policy.env override, else policy/merge.env's."""
@@ -1015,8 +1033,24 @@ def run_driver(argv, env):
     # It runs inside the toolchain, so nothing is left running.
     sub_env["LIGHTS_OUT_INIT_BASELINE"] = "1"
     limited = ns.baseline_mode is None
+    margin = _policy_margin(target_contract)
+    sample = sample_size(margin) if limited else None
+    seed = ""
+    if sample is not None:
+        # The full sha: a short one can grow as the repository does
+        # (docs/adr/0147 §2). Only MUTATION_LINES crosses into a toolchain,
+        # so the sample travels in front of the command.
+        head = subprocess.run(  # nosec B603 B607 - explicit git argv list, shell=False
+            ["git", "-C", target_workload, "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+        )
+        seed = head.stdout.strip()
+        if head.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40,64}", seed):
+            raise Undraftable(f"{target_workload}: could not read the HEAD commit the sample is drawn for")
     if limited:
-        sub_env["MUTATION_CMD"] = f"timeout {BASELINE_TIMEOUT_SECONDS} sh -c {shlex.quote(cfg['MUTATION_CMD'])}"
+        prefix = f"MUTATION_SAMPLE={sample} MUTATION_SEED={seed} " if sample is not None else ""
+        sub_env["MUTATION_CMD"] = (
+            f"{prefix}timeout {BASELINE_TIMEOUT_SECONDS} sh -c {shlex.quote(cfg['MUTATION_CMD'])}"
+        )
 
     t0 = time.monotonic()
     mb = subprocess.run(  # nosec B603 B607 - explicit sh argv list, shell=False
@@ -1034,6 +1068,7 @@ def run_driver(argv, env):
         parsed = None
     scope = cfg.get("WORKLOAD_MUTATION_SCOPE") or "."
     no_baseline = None
+    population = None
     if mb.returncode != 0:
         kind = parsed.get("error") if isinstance(parsed, dict) else None
         if mb.returncode == 125:
@@ -1063,7 +1098,11 @@ def run_driver(argv, env):
             score = parsed["score"]
         except (TypeError, KeyError) as exc:
             raise Undraftable(f"could not parse mutation baseline JSON ({exc}): {last_line!r}") from None
-        margin = _policy_margin(target_contract)
+        # A line with `population` is a sample; without, every mutant ran
+        # (docs/adr/0147 §2).
+        got = parsed.get("population")
+        if sample is not None and isinstance(got, int) and not isinstance(got, bool) and got > sample:
+            population = got
         if float(score) <= margin:
             # A gate passes at baseline - margin: at or below the margin it
             # could refuse nothing (docs/adr/0143 §1).
@@ -1071,6 +1110,20 @@ def run_driver(argv, env):
                 f"a score of {score} ({killed}/{total} mutants killed) is not above MUTATION_MARGIN {margin}, "
                 "so a gate on it could refuse nothing"
             )
+
+    if population is not None and total:
+        w = sample_half_width(total)
+        wider = (
+            f", wider than MUTATION_MARGIN {margin}: {sample - total} drawn mutants were not scored"
+            if w > margin
+            else ""
+        )
+        measured_what = (
+            f"a sample of {sample} of {population} mutants (seed {seed[:12]}, docs/adr/0147 §2), "
+            f"{killed}/{total} killed, ±{w:.2f} at 95 %{wider}"
+        )
+    else:
+        measured_what = f"{total} mutants, {killed} killed" if no_baseline is None else ""
 
     if no_baseline is not None:
         try:
@@ -1090,7 +1143,7 @@ def run_driver(argv, env):
                 draft,
                 str(score),
                 f"measured by ./go init on {today} at {commit}, in {toolchain_where}: {cfg['MUTATION_CMD']} "
-                f"with {ml_label}, {total} mutants, {killed} killed, {elapsed}s wall time. "
+                f"with {ml_label}, {measured_what}, {elapsed}s wall time. "
                 "Re-measure with ./go mutation-baseline when the suite or the tool changes.",
             )
         except Undraftable:
@@ -1145,7 +1198,9 @@ def run_driver(argv, env):
             f"under {scope} until one is measured{tail}"
         )
     return (
-        f"{where_line}, baseline {score} ({killed}/{total} mutants killed, {elapsed}s, in {toolchain_where}){tail}"
+        f"{where_line}, baseline {score} ({killed}/{total} mutants killed"
+        f"{f', a sample of {sample} of {population}' if population is not None else ''}, {elapsed}s, "
+        f"in {toolchain_where}){tail}"
     )
 
 

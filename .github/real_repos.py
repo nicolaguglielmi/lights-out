@@ -587,7 +587,10 @@ def make_board(rows_dir: Path, out: Path, entries: list[dict], committed: dict |
     if problems:
         return 1, f"NO-GO: real-repos — {'; '.join(problems)}"
     back = sum(r["outcome"] == "rolled-back" for r in rows)
-    return 0, f"GO: real-repos — {len(rows)}/{len(entries)} measured, control rolled back, {back} rolled back"
+    # docs/adr/0147 §4: a no-baseline is not an init that passed (ADR 0143 §10).
+    clean = sum(r["init"]["result"] == "passed" for r in rows)
+    return 0, (f"GO: real-repos — {len(rows)}/{len(entries)} measured, control rolled back, {back} rolled back, "
+               f"{clean} inits passed")
 
 
 def run_meta(env: dict[str, str]) -> dict:

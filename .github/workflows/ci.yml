@@ -396,6 +396,23 @@ jobs:
         env:
           CONTAINER_ENGINE: docker
 
+  # The go stack's mutation runner, run for real (docs/adr/0147): generated
+  # files, the sample, the shards. It needs go, which the workbench has
+  # not; the hosted runner's own go is enough for a module with no
+  # dependency, and GOTOOLCHAIN=local keeps it from downloading another.
+  go-runner:
+    runs-on: ubuntu-latest
+    needs: plan
+    if: github.server_url == 'https://github.com' && needs.plan.outputs.run == 'true' && needs.plan.outputs.full == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: go version
+      - run: python3 -m unittest discover -s stacks/go/tests -t stacks/go
+        env:
+          GOTOOLCHAIN: local
+
   # Every CLI harness's entry requirement (docs/adr/0041 §8): its image
   # built, its run.sh driven nine ways against a scripted model, with no
   # key. The engine half of the suite; its engine-free half (ci/harness-

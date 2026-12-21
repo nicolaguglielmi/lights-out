@@ -8,6 +8,8 @@
 #
 # MUTATION_LINES in the environment scopes the run ("<file>=<start>-<end>,..."
 # space-separated, or "all" / unset for the whole scope).
+# MUTATION_SAMPLE and MUTATION_SEED draw a sample, MUTATION_SHARDS sets the
+# shards, and a whole-scope run leaves out generated files (docs/adr/0147).
 # Output contract: one JSON line on stdout {"total","killed","survived","score"},
 # survivors on stderr as "SURVIVOR file:line mutator".
 set -eu
