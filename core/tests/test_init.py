@@ -1393,8 +1393,7 @@ class TheObservationAsTheEngineSeesItTest(PortObservationBase):
         """init prints one line on stdout (CLAUDE.md, the gates' contract): what
         compose prints is captured or sent to stderr, never inherited."""
         calls = self.o.host.compose_calls
-        if not calls:
-            self.skipTest("compose was not started through subprocess.run: nothing to look at")
+        self.assertTrue(calls, "compose was not started through subprocess.run")
         for kwargs in calls:
             captured = kwargs.get("capture_output") or kwargs.get("stdout") not in (None,)
             self.assertTrue(captured, f"a compose call lets its output go to stdout: {kwargs}")
@@ -1548,33 +1547,47 @@ import socket
 _only = {int(p) for p in os.environ.get("FAKE_ONLY_PORTS", "").split(",") if p}
 _hosts = {"backend": "127.0.0.1"}
 _getaddrinfo = socket.getaddrinfo
-_connect = socket.socket.connect
-_connect_ex = socket.socket.connect_ex
+_socket = socket.socket
 
 
 def getaddrinfo(host, *args, **kwargs):
     return _getaddrinfo(_hosts.get(host, host), *args, **kwargs)
 
 
-def _port(address):
-    return address[1] if isinstance(address, tuple) and len(address) >= 2 else None
+class Socket:
+    # A real socket only for a port the scan may reach: 65535 real ones per
+    # scan use up a small machine's socket buffers.
+    def __init__(self, *args, **kwargs):
+        self._args, self._kwargs, self._real, self._blocking = args, kwargs, None, True
 
+    def setblocking(self, flag):
+        self._blocking = flag
 
-def connect(self, address):
-    if _port(address) is not None and _port(address) not in _only:
-        raise ConnectionRefusedError(111, "Connection refused")
-    return _connect(self, address)
+    def _open(self, address):
+        if address[1] not in _only:
+            return False
+        self._real = _socket(*self._args, **self._kwargs)
+        self._real.setblocking(self._blocking)
+        return True
 
+    def connect(self, address):
+        if not self._open(address):
+            raise ConnectionRefusedError(111, "Connection refused")
+        return self._real.connect(address)
 
-def connect_ex(self, address):
-    if _port(address) is not None and _port(address) not in _only:
-        return 111
-    return _connect_ex(self, address)
+    def connect_ex(self, address):
+        return self._real.connect_ex(address) if self._open(address) else 111
+
+    def close(self):
+        if self._real is not None:
+            self._real.close()
+
+    def __getattr__(self, name):
+        return getattr(self.__dict__["_real"], name)
 
 
 socket.getaddrinfo = getaddrinfo
-socket.socket.connect = connect
-socket.socket.connect_ex = connect_ex
+socket.socket = Socket
 """
 
 
@@ -1594,10 +1607,7 @@ class PortScanScriptTest(unittest.TestCase):
 
     def listen(self, low=1024, high=65535):
         for port in range(low, high):
-            try:
-                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            except OSError as exc:
-                self.skipTest(f"the host ran out of sockets: {exc}")
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             try:
                 s.bind(("127.0.0.1", port))
             except OSError:
@@ -1615,8 +1625,6 @@ class PortScanScriptTest(unittest.TestCase):
             env={"PATH": os.environ["PATH"], "PYTHONPATH": self.tmp,
                  "FAKE_ONLY_PORTS": ",".join(str(p) for p in open_ports)},
         )
-        if "No buffer space available" in got.stderr:
-            self.skipTest("the host ran out of socket buffers (a small mbuf pool, on macOS): the scan opens many sockets")
         self.assertEqual(got.returncode, 0, got.stderr)
         return got.stdout
 

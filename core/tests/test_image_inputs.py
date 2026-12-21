@@ -102,7 +102,7 @@ class FakeRun:
 
 class Fixture(unittest.TestCase):
     """A workload that is a git repository with one commit, a contract of its
-    own (.lights-out/, not committed) holding the script, an engine socket,
+    own (.contract/, not committed) holding the script, an engine socket,
     and a root to prepare under."""
 
     def setUp(self) -> None:
@@ -119,10 +119,10 @@ class Fixture(unittest.TestCase):
             },
             "initial",
         )
-        # The contract is the repository's own .lights-out/, on disk and not
+        # The contract is the repository's own .contract/, on disk and not
         # committed: the script is in the toolchain image's build context, and
         # a change to it is not a change of the commit.
-        self.contract = Path(self.repo.dir) / ".lights-out"
+        self.contract = Path(self.repo.dir) / ".contract"
         self.contract.mkdir()
         self.script = self.contract / image_inputs.SCRIPT
         self.script.write_text(SCRIPT_TEXT, encoding="utf-8")
@@ -231,10 +231,10 @@ class PreparedContextTests(Fixture):
         self.assertFalse(self.under(got, "scratch.txt").exists())
 
     def test_a_contract_committed_in_the_repository_is_in_it_too(self) -> None:
-        self.repo.commit({".lights-out/workload.env": "A=1\n"}, "contract")  # git add -A: the script too
-        self.assertIn(".lights-out/image-inputs.sh", self.repo.git("ls-files"))
+        self.repo.commit({".contract/workload.env": "A=1\n"}, "contract")  # git add -A: the script too
+        self.assertIn(".contract/image-inputs.sh", self.repo.git("ls-files"))
         got = self.prepare(FakeRun())
-        self.assertEqual(self.under(got, ".lights-out/image-inputs.sh").read_text(), SCRIPT_TEXT)
+        self.assertEqual(self.under(got, ".contract/image-inputs.sh").read_text(), SCRIPT_TEXT)
         self.assertEqual(self.under(got, "target/app.jar").read_text(), "JAR\n")
 
     def test_the_default_root_is_dot_crew_image_context_under_the_working_directory(self) -> None:
@@ -326,11 +326,11 @@ class PreparedOnceTests(Fixture):
     def test_another_workload_is_another_key(self) -> None:
         other = Repo(self)
         other.commit({"Dockerfile": "FROM scratch\n", "other.txt": "other\n"}, "other")
-        (Path(other.dir) / ".lights-out").mkdir()
-        (Path(other.dir) / ".lights-out" / image_inputs.SCRIPT).write_text(SCRIPT_TEXT, encoding="utf-8")
+        (Path(other.dir) / ".contract").mkdir()
+        (Path(other.dir) / ".contract" / image_inputs.SCRIPT).write_text(SCRIPT_TEXT, encoding="utf-8")
         run = FakeRun()
         first = self.prepare(run)
-        second = self.prepare(run, self.env(WORKLOAD=other.dir, WORKLOAD_CONTRACT=str(Path(other.dir) / ".lights-out")))
+        second = self.prepare(run, self.env(WORKLOAD=other.dir, WORKLOAD_CONTRACT=str(Path(other.dir) / ".contract")))
         self.assertNotEqual(first, second)
         self.assertEqual(len(run.calls), 2)
         self.assertTrue(self.under(second, "other.txt").is_file())

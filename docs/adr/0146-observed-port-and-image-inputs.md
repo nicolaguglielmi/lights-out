@@ -81,3 +81,5 @@ The table is a **prediction**.
 | httpbin | not run | §4 |
 
 A predicted rollback that does not happen is reported here with its reason. The target does not move to fit the run.
+
+**Result, 2026-12-21** (run 50853002975): `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back`. Every row is as predicted.
