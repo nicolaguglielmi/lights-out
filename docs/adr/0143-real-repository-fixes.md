@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-11
 - Milestone: M100
+- Amended by [ADR 0146](0146-observed-port-and-image-inputs.md) (2026-12-21): with an engine, `init` observes the port that a Dockerfile does not declare (§6); a file the Dockerfile copies and git does not hold, such as `target/`, can come from the contract's optional `image-inputs.sh` (§8 and its rejected alternative)
 - Amends: [ADR 0042](0042-gates-anywhere-init-and-the-toolchain-contract.md) §2 and §6 (python3 in the throwaway image; init without a baseline), [ADR 0100](0100-init-drafts-the-plane-half.md) (the drafted port), [ADR 0113](0113-zero-copy-init-apply-and-incremental-baseline.md) (the default baseline has a time limit), [ADR 0043](0043-github-code-host-and-attached-release.md) and [ADR 0101](0101-origin-remote-as-codehost.md) (`ready.sh` without a token), [ADR 0142](0142-real-repository-corpus-and-coverage-scoreboard.md) (a fourth `init` result)
 
 ## Context

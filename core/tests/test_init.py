@@ -21,13 +21,17 @@ Not asserted: a range that names a minor of the workbench's Node (`~24.1`,
 import io
 import os
 import re
+import json
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1028,3 +1032,615 @@ class AContractTheRepositoryIgnoresTest(InitWithoutABaselineBase):
         r = self.drive()
         self.assertEqual(r.rc, 0, r.out)
         self.assertNotIn("add -f", r.out)
+
+
+# --- docs/adr/0146 §1: the port nobody declared --------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+REAL_MONOTONIC, REAL_TIME, REAL_SLEEP = time.monotonic, time.time, time.sleep
+
+NO_EXPOSE = "FROM busybox\nCMD [\"app\"]\n"
+
+# docker-compose as the observation sees it from outside: it logs every call
+# (its arguments, the subcommand, the project, WORKLOAD, and the standard input
+# of a `run`), and answers from the test's config: how the build ends, whether
+# `up` works, what the nth scan prints, and for how many `ps` the container is
+# still running.
+FAKE_COMPOSE = r'''#!@PYTHON@
+import json
+import os
+import sys
+
+state = os.environ["FAKE_STATE"]
+args = sys.argv[1:]
+with_value = {"-f", "--file", "-p", "--project-name", "--project-directory", "--env-file", "--profile"}
+i = 0
+while i < len(args):
+    if args[i] in with_value:
+        i += 2
+    elif args[i].startswith("-"):
+        i += 1
+    else:
+        break
+sub = args[i] if i < len(args) else ""
+rest = args[i + 1:]
+project = None
+for j, a in enumerate(args[:i]):
+    if a in ("-p", "--project-name") and j + 1 < len(args):
+        project = args[j + 1]
+with open(os.path.join(state, "config.json"), encoding="utf-8") as fh:
+    cfg = json.load(fh)
+
+
+def count(name):
+    path = os.path.join(state, name)
+    n = 0
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            n = int(fh.read())
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(str(n + 1))
+    return n
+
+
+call = {"argv": args, "sub": sub, "rest": rest, "project": project, "workload": os.environ.get("WORKLOAD")}
+if sub == "run":
+    call["stdin"] = sys.stdin.read()
+with open(os.path.join(state, "calls.jsonl"), "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(call) + "\n")
+with open(os.path.join(state, "events.log"), "a", encoding="utf-8") as fh:
+    fh.write("compose " + sub + "\n")
+
+if sub == "build":
+    sys.exit(cfg["build_rc"])
+if sub == "up":
+    sys.exit(cfg["up_rc"])
+if sub == "run":
+    k = count("scans")
+    scans = cfg["scans"]
+    print(scans[k % len(scans)] if cfg["cycle"] else scans[min(k, len(scans) - 1)])
+    sys.exit(cfg["run_rc"])
+if sub == "ps":
+    if count("ps") < cfg["running_polls"]:
+        print("0123456789ab")
+    sys.exit(0)
+sys.exit(0)
+'''
+
+
+class _FakeClock:
+    """Time that moves when the code sleeps and not otherwise: the 180 s of
+    ADR 0146 §1 are seconds of this clock, so a test that waits them out takes
+    no time. `skipped` is how long the code slept, in this clock's seconds;
+    with a SCALE above 1 every sleep moves it that many times further, for a
+    wait of minutes that would otherwise be as many polls of the fake."""
+
+    def __init__(self, scale=1):
+        self.skipped = 0.0
+        self.scale = scale
+
+    def sleep(self, seconds):
+        self.skipped += max(float(seconds), 0.0) * self.scale
+
+    def monotonic(self):
+        return REAL_MONOTONIC() + self.skipped
+
+    def time(self):
+        return REAL_TIME() + self.skipped
+
+    def install(self, stack):
+        stack.enter_context(mock.patch.object(time, "sleep", self.sleep))
+        stack.enter_context(mock.patch.object(time, "monotonic", self.monotonic))
+        stack.enter_context(mock.patch.object(time, "time", self.time))
+        for name, module in list(sys.modules.items()):
+            if name.startswith("core.") and getattr(module, "sleep", None) is REAL_SLEEP:
+                stack.enter_context(mock.patch.object(module, "sleep", self.sleep))
+
+
+class _ObservedHost(_Host):
+    """_Host, with docker-compose reaching the fake on PATH for real, and the
+    baseline run noting that it happened in the order of the fake's events."""
+
+    def __init__(self, baseline, state):
+        super().__init__(baseline)
+        self.state = state
+        self.started = REAL_MONOTONIC()
+        self.compose_calls = []
+
+    def __call__(self, argv, *args, **kwargs):
+        if os.path.basename(str(argv[0])) == "docker-compose":
+            self.compose_calls.append(dict(kwargs))
+            if REAL_MONOTONIC() - self.started > 30:
+                raise RuntimeError("the observation waited in real time: its clock is not the one the tests move")
+            return _REAL_RUN(argv, *args, **kwargs)
+        if argv[:2] == ["sh", "core/mutation-baseline.sh"]:
+            with open(os.path.join(self.state, "events.log"), "a", encoding="utf-8") as fh:
+                fh.write("baseline\n")
+        return super().__call__(argv, *args, **kwargs)
+
+
+class _Observed:
+    def __init__(self, summary, state, contract, repo, host, clock, err, env):
+        self.summary, self.contract, self.repo, self.host, self.clock, self.err, self.env = (
+            summary, contract, repo, host, clock, err, env)
+        self.calls = self._lines(os.path.join(state, "calls.jsonl"), json.loads)
+        self.events = self._lines(os.path.join(state, "events.log"), str)
+
+    @staticmethod
+    def _lines(path, load):
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as fh:
+            return [load(line) for line in fh.read().splitlines() if line.strip()]
+
+    @property
+    def subs(self):
+        return [c["sub"] for c in self.calls]
+
+    @property
+    def workload_env(self):
+        with open(os.path.join(self.contract, "workload.env"), encoding="utf-8") as fh:
+            return fh.read()
+
+    @property
+    def values(self):
+        return parse(self.workload_env)[0]
+
+    @property
+    def blocks(self):
+        return parse(self.workload_env)[1]
+
+    def comments(self):
+        return [ln for ln in self.workload_env.splitlines() if ln.startswith("#")]
+
+
+class PortObservationBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.sock_path = os.path.join(self.tmp, "engine.sock")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(self.sock_path)
+        self.addCleanup(srv.close)
+
+    def observe(self, dockerfile=NO_EXPOSE, scans=("9898", "9898"), engine=True, committed=None, ready_timeout=None,
+                docker_host=None, clock_scale=1, **config):
+        """init's driver on a repository with DOCKERFILE, with the fake
+        docker-compose first on PATH, and the engine socket there or not."""
+        repo = _python_repo(self)
+        files = {"Dockerfile": dockerfile}
+        if committed is not None:
+            files[".lights-out/workload.env"] = committed
+        repo.commit(files, "container")
+        state = tempfile.mkdtemp(dir=self.tmp)
+        cfg = {"scans": list(scans), "cycle": False, "build_rc": 0, "up_rc": 0, "run_rc": 0, "running_polls": 10 ** 6}
+        cfg.update(config)
+        with open(os.path.join(state, "config.json"), "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh)
+        bindir = tempfile.mkdtemp(dir=self.tmp)
+        fake = os.path.join(bindir, "docker-compose")
+        with open(fake, "w", encoding="utf-8") as fh:
+            fh.write(FAKE_COMPOSE.replace("@PYTHON@", sys.executable))
+        os.chmod(fake, 0o755)
+        contract = tempfile.mkdtemp(dir=self.tmp)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("DOCKER_HOST", "INIT_SERVICE", "READY_TIMEOUT", "WORKLOAD_PORT", "WORKLOAD_HEALTH_PROBE")}
+        env.update(WORKLOAD=repo.dir, WORKLOAD_CONTRACT=contract, WORKLOAD_ATTACHED="1", FAKE_STATE=state,
+                   PATH=bindir + os.pathsep + os.environ["PATH"])
+        if docker_host is not None:
+            env["DOCKER_HOST"] = docker_host
+        elif engine:
+            env["DOCKER_HOST"] = "unix://" + self.sock_path
+        if ready_timeout is not None:
+            env["READY_TIMEOUT"] = str(ready_timeout)
+        host = _ObservedHost(_scored(0.5), state)
+        clock = _FakeClock(clock_scale)
+        err = io.StringIO()
+        with ExitStack() as stack:
+            clock.install(stack)
+            stack.enter_context(mock.patch("core.init.subprocess.run", side_effect=host))
+            stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
+            stack.enter_context(redirect_stderr(err))
+            summary = run_driver([], env)
+        return _Observed(summary, state, contract, repo, host, clock, err.getvalue(), env)
+
+    def assert_unchanged_draft(self, o, why):
+        """The draft is what init drafts with no observation: the default port's
+        probe, no WORKLOAD_PORT, a comment that says why, and init went on."""
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:8000")
+        self.assertTrue(re.search(why, "\n".join(o.comments()), re.I), f"the comment does not say why ({why}): {o.comments()}")
+        self.assertEqual(len(o.host.baseline_envs), 1, "init did not go on to the baseline")
+        self.assertEqual(o.host.contract_checks, 1)
+
+    def assert_nothing_observed(self, o):
+        self.assertEqual(o.calls, [], "the container was started although the draft had its port")
+
+
+def _workloads_rules_refuse(workload_env_path):
+    """What ci/workloads.sh's rule (a) says of a workload.env, by running the
+    very Python block the script runs on it: "" when it accepts the file."""
+    text = (REPO_ROOT / "ci" / "workloads.sh").read_text(encoding="utf-8")
+    keys = re.search(r"^expected_keys='([^']*)'", text, re.M).group(1)
+    block = re.search(r"python3 - \"\$f\" \"\$expected_keys\" <<'PY'\n(.*?)\nPY\n", text, re.S).group(1)
+    got = subprocess.run([sys.executable, "-", str(workload_env_path), keys], input=block, capture_output=True,
+                         text=True, check=False)
+    return got.stdout.strip() or ("" if got.returncode == 0 else got.stderr.strip())
+
+
+class AnObservedPortIsDraftedTest(PortObservationBase):
+    """docs/adr/0146 §1: with an engine socket, no EXPOSE and no committed
+    port or probe, init builds `backend` as `up` would, starts it alone under
+    a project of its own, and scans it from the plane's probe service. One
+    open port, the same in two scans in a row, is drafted as WORKLOAD_PORT and
+    WORKLOAD_HEALTH_PROBE=tcp:<port> under `# Provenance, measurement:`."""
+
+    def test_one_port_the_same_in_two_scans_is_the_draft(self):
+        o = self.observe(scans=("9898", "9898"))
+        self.assertEqual(o.values["WORKLOAD_PORT"], "9898")
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:9898")
+        for key in ("WORKLOAD_PORT", "WORKLOAD_HEALTH_PROBE"):
+            self.assertTrue([ln for ln in o.blocks[key] if ln.startswith("# Provenance, measurement:")],
+                            f"{key} is not under a measurement: {o.blocks[key]}")
+        self.assertEqual(len(o.host.baseline_envs), 1, "init went on to the baseline")
+
+    def test_a_port_that_differs_between_the_first_scans_and_then_settles(self):
+        o = self.observe(scans=("8080", "9090", "9090"))
+        self.assertEqual(o.values["WORKLOAD_PORT"], "9090")
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:9090")
+
+    def test_a_port_that_is_not_there_yet_and_then_is(self):
+        o = self.observe(scans=("", "", "9898", "9898"))
+        self.assertEqual(o.values["WORKLOAD_PORT"], "9898")
+
+    def test_the_scans_must_agree_one_scan_is_not_enough(self):
+        o = self.observe(scans=("9898", "8080"), cycle=True, ready_timeout=5)
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:8000")
+
+    def test_two_scans_in_a_row_are_what_agrees_not_two_scans_anywhere(self):
+        o = self.observe(scans=("9898", "8080", "9898", "8080"), cycle=True, ready_timeout=5)
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+
+    def test_the_default_port_is_the_probe_only_as_today(self):
+        o = self.observe(scans=("8000", "8000"))
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:8000")
+        self.assertIn("up", o.subs, "8000 was observed, not assumed")
+
+    def test_an_http_probe_from_a_healthcheck_is_kept(self):
+        text = NO_EXPOSE + "HEALTHCHECK CMD curl -f http://localhost:9898/healthz || exit 1\n"
+        o = self.observe(dockerfile=text, scans=("9898", "9898"))
+        self.assertEqual(o.values["WORKLOAD_PORT"], "9898")
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "http:/healthz")
+
+    def test_the_drafted_workload_env_passes_the_rules_of_the_workloads_gate(self):
+        cases = {
+            "a port observed": dict(scans=("9898", "9898")),
+            "the default port observed": dict(scans=("8000", "8000")),
+            "several ports": dict(scans=("8080 9090", "8080 9090"), ready_timeout=3),
+            "no port": dict(scans=("", ""), ready_timeout=3),
+            "an image that does not build": dict(build_rc=1),
+        }
+        for label, kw in cases.items():
+            with self.subTest(label):
+                o = self.observe(**kw)
+                self.assertEqual(_workloads_rules_refuse(os.path.join(o.contract, "workload.env")), "")
+                got = contract_spec.validate_workload_env_text(o.workload_env)
+                self.assertEqual(got["errors"], [])
+
+
+class TheObservationAsTheEngineSeesItTest(PortObservationBase):
+    """docs/adr/0146 §1, from outside: every call is under `-p lo-observe`;
+    `build backend`, then `up -d --no-deps backend`, scans as `run --rm -T
+    --no-deps --entrypoint python3 probe -` with core/portscan.py on standard
+    input, `ps -q --status running backend`, and `down` last."""
+
+    def setUp(self):
+        super().setUp()
+        self.o = self.observe(scans=("", "9898", "9898"))
+
+    def test_every_call_is_under_the_project_of_its_own(self):
+        self.assertTrue(self.o.calls)
+        for call in self.o.calls:
+            self.assertEqual(call["project"], "lo-observe", call["argv"])
+
+    def test_the_image_is_built_then_started_alone(self):
+        subs = self.o.subs
+        self.assertEqual(subs[0], "build")
+        build = self.o.calls[0]
+        self.assertEqual(build["rest"][-1], "backend")
+        self.assertEqual(subs[1], "up")
+        up = self.o.calls[1]
+        for flag in ("-d", "--no-deps"):
+            self.assertIn(flag, up["rest"])
+        self.assertEqual(up["rest"][-1], "backend")
+
+    def test_the_build_is_of_the_repository_as_up_would_have_it(self):
+        build = self.o.calls[0]
+        self.assertEqual(os.path.realpath(build["workload"]), os.path.realpath(self.o.repo.dir))
+
+    def test_the_scan_is_the_probe_services_python_with_the_scan_script_on_stdin(self):
+        scans = [c for c in self.o.calls if c["sub"] == "run"]
+        self.assertGreaterEqual(len(scans), 3)
+        want = (REPO_ROOT / "core" / "portscan.py").read_text(encoding="utf-8")
+        for scan in scans:
+            rest = scan["rest"]
+            for flag in ("--rm", "-T", "--no-deps"):
+                self.assertIn(flag, rest)
+            self.assertEqual(rest[rest.index("--entrypoint") + 1], "python3")
+            self.assertEqual(rest[-2:], ["probe", "-"])
+            self.assertEqual(scan["stdin"], want)
+
+    def test_the_container_is_asked_about_by_service_and_state(self):
+        polls = [c for c in self.o.calls if c["sub"] == "ps"]
+        self.assertTrue(polls, "nothing asked whether the container was still running")
+        for poll in polls:
+            self.assertIn("-q", poll["rest"])
+            self.assertEqual(poll["rest"][poll["rest"].index("--status") + 1], "running")
+            self.assertEqual(poll["rest"][-1], "backend")
+
+    def test_the_project_is_taken_down_last(self):
+        self.assertEqual(self.o.subs[-1], "down")
+
+    def test_it_happens_after_the_draft_and_before_the_baseline(self):
+        events = self.o.events
+        self.assertIn("baseline", events)
+        self.assertEqual(events.index("compose down") + 1, events.index("baseline"), events)
+        self.assertEqual(events[0], "compose build")
+
+    def test_the_tools_noise_never_reaches_standard_output(self):
+        """init prints one line on stdout (CLAUDE.md, the gates' contract): what
+        compose prints is captured or sent to stderr, never inherited."""
+        calls = self.o.host.compose_calls
+        if not calls:
+            self.skipTest("compose was not started through subprocess.run: nothing to look at")
+        for kwargs in calls:
+            captured = kwargs.get("capture_output") or kwargs.get("stdout") not in (None,)
+            self.assertTrue(captured, f"a compose call lets its output go to stdout: {kwargs}")
+
+    def test_nothing_else_is_asked_of_the_engine(self):
+        self.assertLessEqual(set(self.o.subs), {"build", "up", "run", "ps", "down", "logs", "config"})
+
+
+class AnObservationThatDoesNotSettleTest(PortObservationBase):
+    """docs/adr/0146 §1: anything else leaves the draft unchanged, with a
+    comment that says why, and init goes on: several ports (the comment lists
+    them), none within the wait, an image that does not build, a container
+    that exits. Whatever happens, the project is taken down."""
+
+    def test_several_ports_are_listed_in_the_comment_and_none_is_chosen(self):
+        o = self.observe(scans=("8080 9090", "8080 9090"), ready_timeout=5)
+        self.assert_unchanged_draft(o, r"8080.*9090|9090.*8080")
+        self.assertEqual(o.subs[-1], "down")
+
+    def test_three_ports_are_all_listed(self):
+        o = self.observe(scans=("3000 8080 9090",) * 2, ready_timeout=5)
+        self.assert_unchanged_draft(o, r"3000")
+        for port in ("3000", "8080", "9090"):
+            self.assertIn(port, "\n".join(o.comments()))
+
+    def test_no_port_within_the_wait_leaves_the_draft_and_says_so(self):
+        o = self.observe(scans=("",), ready_timeout=7)
+        self.assert_unchanged_draft(o, r"no\b.*port|none|nothing|not\b.*listen|within|7\s*s")
+        self.assertEqual(o.subs[-1], "down")
+        self.assertLessEqual(o.clock.skipped, 7 + 15, "it waited much longer than READY_TIMEOUT")
+
+    def test_the_wait_is_180_seconds_by_default(self):
+        o = self.observe(scans=("",), clock_scale=10)
+        self.assert_unchanged_draft(o, r"no\b.*port|none|nothing|not\b.*listen|within|180")
+        self.assertGreaterEqual(o.clock.skipped, 170, "it gave up before 180 s")
+        self.assertLessEqual(o.clock.skipped, 240, "it went on well past 180 s")
+
+    def test_the_wait_is_what_ready_timeout_says(self):
+        short = self.observe(scans=("",), ready_timeout=20, clock_scale=2)
+        self.assertGreaterEqual(short.clock.skipped, 15)
+        self.assertLessEqual(short.clock.skipped, 60)
+
+    def test_an_image_that_does_not_build_starts_nothing_and_is_taken_down(self):
+        o = self.observe(build_rc=1)
+        self.assert_unchanged_draft(o, r"build")
+        self.assertEqual(o.subs[0], "build")
+        self.assertNotIn("up", o.subs)
+        self.assertNotIn("run", o.subs)
+        self.assertEqual(o.subs[-1], "down")
+
+    def test_a_container_that_exits_is_not_waited_for(self):
+        o = self.observe(scans=("",), running_polls=0)
+        self.assert_unchanged_draft(o, r"exit")
+        self.assertEqual(o.subs[-1], "down")
+        self.assertLess(o.clock.skipped, 60, "it waited for a container that was gone")
+
+    def test_a_container_that_exits_after_a_while_is_given_up_on_then(self):
+        o = self.observe(scans=("",), running_polls=3)
+        self.assert_unchanged_draft(o, r"exit")
+        self.assertLess(o.clock.skipped, 60)
+        self.assertEqual(o.subs[-1], "down")
+
+    def test_a_start_that_fails_is_anything_else(self):
+        o = self.observe(up_rc=1)
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:8000")
+        self.assertEqual(len(o.host.baseline_envs), 1, "init did not go on")
+        self.assertEqual(o.subs[-1], "down")
+
+    def test_a_scan_that_prints_no_port_is_anything_else(self):
+        o = self.observe(scans=("not a port",), ready_timeout=3)
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(len(o.host.baseline_envs), 1, "init did not go on")
+        self.assertEqual(o.subs[-1], "down")
+
+    def test_a_scan_that_fails_is_anything_else(self):
+        o = self.observe(scans=("9898",), run_rc=1, ready_timeout=3)
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(len(o.host.baseline_envs), 1, "init did not go on")
+        self.assertEqual(o.subs[-1], "down")
+
+    def test_the_summary_line_is_still_one_line_init_goes_on(self):
+        o = self.observe(scans=("8080 9090",), ready_timeout=3)
+        self.assertEqual(len(str(o.summary).splitlines()), 1, o.summary)
+
+
+class NoObservationWhenThePortIsKnownTest(PortObservationBase):
+    """docs/adr/0146 §1: only when there is an engine socket, no EXPOSE was
+    resolved, and the committed contract has neither WORKLOAD_PORT nor
+    WORKLOAD_HEALTH_PROBE. Otherwise the container is never started."""
+
+    def test_an_expose_is_the_port(self):
+        o = self.observe(dockerfile="FROM busybox\nEXPOSE 5000\n")
+        self.assert_nothing_observed(o)
+        self.assertEqual(o.values["WORKLOAD_PORT"], "5000")
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:5000")
+
+    def test_an_expose_that_resolves_from_an_env_is_the_port(self):
+        o = self.observe(dockerfile="FROM busybox\nENV PORT=9898\nEXPOSE $PORT\n")
+        self.assert_nothing_observed(o)
+        self.assertEqual(o.values["WORKLOAD_PORT"], "9898")
+
+    def test_an_expose_of_8000_is_the_port_too(self):
+        o = self.observe(dockerfile="FROM busybox\nEXPOSE 8000\n")
+        self.assert_nothing_observed(o)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:8000")
+
+    def test_a_committed_port_is_kept_and_nothing_is_started(self):
+        o = self.observe(committed="WORKLOAD_PORT=7777\n")
+        self.assert_nothing_observed(o)
+        self.assertEqual(o.values["WORKLOAD_PORT"], "7777")
+
+    def test_a_committed_probe_is_kept_and_nothing_is_started(self):
+        o = self.observe(committed="WORKLOAD_HEALTH_PROBE=tcp:7777\n")
+        self.assert_nothing_observed(o)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:7777")
+
+    def test_a_committed_http_probe_is_kept_and_nothing_is_started(self):
+        o = self.observe(committed="WORKLOAD_HEALTH_PROBE=http:/ready\n")
+        self.assert_nothing_observed(o)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "http:/ready")
+
+    def test_no_engine_socket_leaves_the_draft_as_it_was(self):
+        o = self.observe(engine=False)
+        self.assert_nothing_observed(o)
+        self.assertNotIn("WORKLOAD_PORT", o.values)
+        self.assertEqual(o.values["WORKLOAD_HEALTH_PROBE"], "tcp:8000")
+        self.assertEqual(len(o.host.baseline_envs), 1)
+
+    def test_a_socket_that_is_not_there_is_no_socket(self):
+        o = self.observe(docker_host="unix://" + os.path.join(self.tmp, "missing.sock"))
+        self.assert_nothing_observed(o)
+
+    def test_a_docker_host_that_is_not_a_socket_is_no_socket(self):
+        plain = os.path.join(self.tmp, "plain-file")
+        open(plain, "w", encoding="utf-8").close()
+        o = self.observe(docker_host=plain)
+        self.assert_nothing_observed(o)
+
+    def test_the_same_repository_is_observed_with_the_socket_and_not_without(self):
+        self.assertTrue(self.observe(engine=True).calls)
+        self.assertEqual(self.observe(engine=False).calls, [])
+
+
+# --- core/portscan.py: the scan ready.sh had, moved (docs/adr/0146 §1) ---------
+
+SCAN_SITE = """\
+import os
+import socket
+
+_only = {int(p) for p in os.environ.get("FAKE_ONLY_PORTS", "").split(",") if p}
+_hosts = {"backend": "127.0.0.1"}
+_getaddrinfo = socket.getaddrinfo
+_connect = socket.socket.connect
+_connect_ex = socket.socket.connect_ex
+
+
+def getaddrinfo(host, *args, **kwargs):
+    return _getaddrinfo(_hosts.get(host, host), *args, **kwargs)
+
+
+def _port(address):
+    return address[1] if isinstance(address, tuple) and len(address) >= 2 else None
+
+
+def connect(self, address):
+    if _port(address) is not None and _port(address) not in _only:
+        raise ConnectionRefusedError(111, "Connection refused")
+    return _connect(self, address)
+
+
+def connect_ex(self, address):
+    if _port(address) is not None and _port(address) not in _only:
+        return 111
+    return _connect_ex(self, address)
+
+
+socket.getaddrinfo = getaddrinfo
+socket.socket.connect = connect
+socket.socket.connect_ex = connect_ex
+"""
+
+
+class PortScanScriptTest(unittest.TestCase):
+    """docs/adr/0146 §1: `python3 - < core/portscan.py`, in the probe
+    container, prints on one line the open TCP ports of the host `backend`,
+    sorted, space separated. Here `backend` is this machine, and of its ports
+    only the ones a test opens are reachable (it has services of its own)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        with open(os.path.join(self.tmp, "sitecustomize.py"), "w", encoding="utf-8") as fh:
+            fh.write(SCAN_SITE)
+        self.listeners = []
+        self.addCleanup(lambda: [s.close() for s in self.listeners])
+
+    def listen(self, low=1024, high=65535):
+        for port in range(low, high):
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            except OSError as exc:
+                self.skipTest(f"the host ran out of sockets: {exc}")
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                s.close()
+                continue
+            s.listen(16)
+            self.listeners.append(s)
+            return port
+        self.fail("no free port in %d-%d" % (low, high))
+
+    def scan(self, *open_ports):
+        got = subprocess.run(
+            [sys.executable, "-"], input=(REPO_ROOT / "core" / "portscan.py").read_text(encoding="utf-8"),
+            cwd=self.tmp, capture_output=True, text=True, check=False, timeout=120,
+            env={"PATH": os.environ["PATH"], "PYTHONPATH": self.tmp,
+                 "FAKE_ONLY_PORTS": ",".join(str(p) for p in open_ports)},
+        )
+        if "No buffer space available" in got.stderr:
+            self.skipTest("the host ran out of socket buffers (a small mbuf pool, on macOS): the scan opens many sockets")
+        self.assertEqual(got.returncode, 0, got.stderr)
+        return got.stdout
+
+    def test_several_ports_sorted_as_numbers_on_one_line(self):
+        small = self.listen(5000, 9999)
+        middle = self.listen(10000, 19999)
+        large = self.listen(30000)
+        out = self.scan(large, small, middle)
+        self.assertEqual(out.splitlines(), [f"{small} {middle} {large}"])
+
+    def test_no_port_prints_no_port(self):
+        self.listen(20000)  # open on this machine, and not one the scan is let reach
+        out = self.scan()
+        self.assertEqual(out.strip(), "")
+        self.assertLessEqual(len(out.splitlines()), 1)
+
+    def test_one_port_and_one_that_stopped_listening_is_the_one_port(self):
+        port = self.listen(20000)
+        gone = self.listen(40000)
+        self.listeners.pop().close()
+        out = self.scan(port, gone)
+        self.assertEqual(out.splitlines(), [str(port)])
+
+    def test_it_needs_nothing_but_the_standard_library(self):
+        source = (REPO_ROOT / "core" / "portscan.py").read_text(encoding="utf-8")
+        imports = set(re.findall(r"^\s*(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", source, re.M))
+        self.assertTrue(imports <= set(sys.stdlib_module_names), imports - set(sys.stdlib_module_names))

@@ -728,9 +728,9 @@ def observe_ports(env, contract):
                           stdin=fh, stdout=subprocess.PIPE)
         return [int(p) for p in got.stdout.split() if p.isdigit()] if got.returncode == 0 else []
 
-    if compose("build", "backend").returncode != 0:
-        return [], "the image did not build"
     try:
+        if compose("build", "backend").returncode != 0:
+            return [], "the image did not build"
         if compose("up", "-d", "--no-deps", "backend").returncode != 0:
             return [], "the container did not start"
         deadline = time.monotonic() + wait

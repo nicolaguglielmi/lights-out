@@ -302,6 +302,177 @@ exit 0
         self.assertNotIn("did not build", line.lower())
 
 
+class MakeBuildsFromThePreparedContextTests(unittest.TestCase):
+    """docs/adr/0146 §2: when the contract has `image-inputs.sh`, `make up`
+    and `make publish` build with WORKLOAD set to the directory
+    `python3 -m core.image_inputs` prints; without the script WORKLOAD is what
+    it was and that command is not run; a preparation that fails fails the
+    target before any build.
+
+    The compose of this test logs its arguments and the WORKLOAD it was run
+    with; a `python3` first on PATH logs itself, answers `-m core.image_inputs`
+    with a directory of the test's own (or refuses) and runs the real one for
+    anything else; the registry is an adapter of the test's own whose publish
+    logs WORKLOAD. All three write to one log, so the order is the evidence."""
+
+    TAG = "sha-0123456789abcdef"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not shutil.which("make"):
+            raise unittest.SkipTest("make is required")
+        cls.base = Path(tempfile.mkdtemp(prefix="make-ctx-")).resolve()
+        cls.addClassCleanup(shutil.rmtree, cls.base, True)
+        cls.ws = cls.base / "repo"
+        shutil.copytree(
+            ROOT,
+            cls.ws,
+            ignore=shutil.ignore_patterns(".git", ".crew", ".attached", ".gates-out", "__pycache__", TRANSIENT),
+        )
+        (cls.ws / ".crew").mkdir()
+        (cls.ws / ".crew" / "cosign.key").write_text("not a key, only there\n", encoding="utf-8")
+        cls.events = cls.base / "events.log"
+        cls.compose = cls.base / "compose"
+        cls.compose.write_text(
+            f"""#!/bin/sh
+printf 'compose %s|%s\\n' "${{WORKLOAD-unset}}" "$*" >> {str(cls.events)!r}
+case "$1" in
+  build) [ -z "${{FAKE_BUILD_FAILS:-}}" ] || exit 1 ;;
+esac
+exit 0
+""",
+            encoding="utf-8",
+        )
+        cls.compose.chmod(0o755)
+        real_python = shutil.which("python3")
+        if not real_python:
+            raise unittest.SkipTest("python3 is required")
+        cls.pybin = cls.base / "pybin"
+        cls.pybin.mkdir()
+        (cls.pybin / "python3").write_text(
+            f"""#!/bin/sh
+printf 'python %s\\n' "$*" >> {str(cls.events)!r}
+case "$*" in
+  *image_inputs*)
+    [ -z "${{FAKE_PREP_FAILS:-}}" ] || {{ echo "image-inputs: the test refuses this" >&2; exit 1; }}
+    printf '%s\\n' "$FAKE_CONTEXT"
+    exit 0 ;;
+esac
+exec {real_python!r} "$@"
+""",
+            encoding="utf-8",
+        )
+        (cls.pybin / "python3").chmod(0o755)
+        registry = cls.ws / "adapters" / "fakereg"
+        registry.mkdir()
+        (registry / "publish.sh").write_text(
+            f"printf 'publish %s|%s\\n' \"$WORKLOAD\" \"$*\" >> {str(cls.events)!r}\n", encoding="utf-8"
+        )
+
+    def setUp(self) -> None:
+        self.events.unlink(missing_ok=True)
+        self.script = self.ws / "app" / "image-inputs.sh"
+        self.addCleanup(self.script.unlink, True)
+
+    def with_script(self) -> Path:
+        """The contract has the script, and the directory the preparation prints
+        is a directory of the test's own (what a clone of the workload holds)."""
+        self.script.write_text("#!/bin/sh\ntar -cf - -- target/app.jar\n", encoding="utf-8")
+        context = Path(tempfile.mkdtemp(prefix="context-", dir=self.base)).resolve()
+        shutil.copytree(self.ws / "app", context, dirs_exist_ok=True)
+        return context
+
+    def make(self, *args: str, context: Path | None = None, **env: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["make", "--no-print-directory", *args, f"COMPOSE={self.compose}", "PLANE_ADAPTERS=", "READY_TIMEOUT=1",
+             "REGISTRY=fakereg"],
+            cwd=self.ws,
+            env={**os.environ, "PATH": f"{self.pybin}{os.pathsep}{os.environ['PATH']}", "FAKE_CONTEXT": str(context or ""),
+                 **env},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def log(self) -> list[str]:
+        return self.events.read_text(encoding="utf-8").splitlines() if self.events.is_file() else []
+
+    def preparations(self) -> list[int]:
+        return [i for i, ln in enumerate(self.log()) if ln.startswith("python") and "image_inputs" in ln]
+
+    def compose_calls(self, verb: str) -> list[tuple[int, str]]:
+        """(position in the log, WORKLOAD) of each compose call whose first argument is VERB."""
+        found = []
+        for i, ln in enumerate(self.log()):
+            if ln.startswith("compose "):
+                workload, _, args = ln[len("compose "):].partition("|")
+                if args.split()[:1] == [verb]:
+                    found.append((i, workload))
+        return found
+
+    def publishes(self) -> list[tuple[str, str]]:
+        return [tuple(ln[len("publish "):].split("|", 1)) for ln in self.log() if ln.startswith("publish ")]  # type: ignore[misc]
+
+    def test_up_builds_from_the_prepared_directory_after_preparing_it(self) -> None:
+        context = self.with_script()
+        res = self.make("up", "MAKE=true", context=context)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        prep = self.preparations()
+        self.assertTrue(prep, self.log())
+        builds = self.compose_calls("build")
+        self.assertEqual(len(builds), 1, self.log())
+        self.assertEqual(os.path.realpath(builds[0][1]), str(context), "the image was built from another directory")
+        self.assertLess(min(prep), builds[0][0], "the build came before the preparation")
+
+    def test_up_without_the_script_builds_from_the_workload_and_never_asks_for_a_context(self) -> None:
+        res = self.make("up", "MAKE=true")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        builds = self.compose_calls("build")
+        self.assertEqual(len(builds), 1, self.log())
+        self.assertEqual(builds[0][1], "app", "WORKLOAD is not what it was")
+        self.assertEqual(self.preparations(), [], "python was asked for a context of a workload with no script")
+
+    def test_a_failed_preparation_fails_up_before_any_build(self) -> None:
+        context = self.with_script()
+        res = self.make("up", "MAKE=true", context=context, FAKE_PREP_FAILS="1")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.compose_calls("build"), [], "an image was built after a refused preparation")
+        self.assertEqual(self.compose_calls("up"), [], "the plane was started after a refused preparation")
+        self.assertIn("image-inputs: the test refuses this", res.stderr, "the reason is not shown")
+
+    def test_publish_builds_from_the_prepared_directory(self) -> None:
+        context = self.with_script()
+        res = self.make("publish", f"TAG={self.TAG}", context=context)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.publishes()), 1, self.log())
+        workload, args = self.publishes()[0]
+        self.assertEqual(os.path.realpath(workload), str(context))
+        self.assertEqual(args, self.TAG)
+
+    def test_publish_without_the_script_builds_from_the_workload(self) -> None:
+        res = self.make("publish", f"TAG={self.TAG}")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.publishes(), [("app", self.TAG)])
+        self.assertEqual(self.preparations(), [])
+
+    def test_a_failed_preparation_fails_publish_before_the_registry_is_asked(self) -> None:
+        context = self.with_script()
+        res = self.make("publish", f"TAG={self.TAG}", context=context, FAKE_PREP_FAILS="1")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(self.publishes(), [], "an image was published after a refused preparation")
+        self.assertIn("image-inputs: the test refuses this", res.stderr)
+
+    def test_up_publishes_the_stable_from_the_prepared_directory_too(self) -> None:
+        """`up` ends by publishing the stable (docs/adr/0025 §3): the same
+        image, from the same directory."""
+        context = self.with_script()
+        res = self.make("up", context=context)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(len(self.publishes()), 1, self.log())
+        self.assertEqual(os.path.realpath(self.publishes()[0][0]), str(context))
+        self.assertEqual(os.path.realpath(self.compose_calls("build")[0][1]), str(context))
+
+
 class StartPlanEndToEndWiringTests(unittest.TestCase):
     """Verify ./go start output auto-wires real Makefile and ./go host resolution."""
 

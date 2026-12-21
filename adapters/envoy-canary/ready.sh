@@ -70,7 +70,7 @@ PY
       # Which port does the container listen on? Every port of backend,
       # once, from the probe container already on the plane's network: it
       # needs nothing from the app's image, scratch included (docs/adr/0143 §6).
-      open=$(docker-compose run --rm -T --no-deps --entrypoint python3 probe - < "$(dirname -- "$0")/../../core/portscan.py" 2>/dev/null || true)
+      open=$(docker-compose run --rm -T --no-deps --entrypoint python3 probe - < "${0%/*}/../../core/portscan.py" 2>/dev/null || true)
       listen=${open%% *}
       contract_dir=${WORKLOAD_CONTRACT:-contract}
       contract_dir=${contract_dir%/}

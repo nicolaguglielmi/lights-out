@@ -87,6 +87,10 @@ Known limits today, before you start:
   `${VAR}` and `${VAR:-default}` resolved from the `ENV` and `ARG` defaults
   of the same stage and the stages it builds from. A variable it cannot
   resolve is not a port ([ADR 0143](adr/0143-real-repository-fixes.md) §6).
+  When the Dockerfile declares no port, `init --engine` builds the image,
+  starts it alone, with no port published, and drafts the one port it opens;
+  with several open, or none within 180 s, the draft keeps 8000 and its
+  comment says why ([ADR 0146](adr/0146-observed-port-and-image-inputs.md) §1).
   Otherwise it drafts the gates half only; review and customize `smoke.sh`,
   `load.sh` and any database migrations or app flags before production rollout.
 - **Eleven stacks supported.** Init infers Python (`uv.lock` with `pytest` or
@@ -444,7 +448,28 @@ are guessed and `./go up` refuses a contract without `compose.yaml`.
 | `flags/flags.json` | `release-freeze`, plus your kill switch, on for `CANARY_VERSION` |
 | `smoke.sh`, `load.sh` | The happy path through `$APP_URL`; traffic until killed |
 | `crew-prepare.sh` | Optional: prepares the worker's checkout |
+| `image-inputs.sh` | Optional: makes the files your Dockerfile copies and git does not hold, and writes them to stdout as a tar (below) |
 | `fixtures/gates/<name>/` | At least one: a `git format-patch` against your repository and the verdict you expect |
+
+`image-inputs.sh` is for a Dockerfile that copies the output of a build that
+ran before it, a `target/*.jar` for example. `up`, `publish` and `release` run
+it from your repository's root in a throwaway container of `TOOLCHAIN_IMAGE`,
+and build your own Dockerfile from a clone of `HEAD` with its files added. It
+can only add: a path the commit already holds, a link out of the tree or a
+`.git` stops the build. `init` drafts it for Maven, and otherwise names the
+missing files:
+
+```sh
+#!/bin/sh
+set -eu
+mvn -B -ntp -DskipTests package >&2
+tar -cf - -- target/app.jar
+```
+
+What it downloads is not in your commit, so two builds of one commit can
+differ. The signature and the SBOM describe the image that was built
+([ADR 0146](adr/0146-observed-port-and-image-inputs.md) §2). `compose:` in
+`TOOLCHAIN_IMAGE` does not run it.
 
 The worker's services go under one anchor, so every harness gets them:
 
@@ -520,9 +545,10 @@ the baseline is whatever you have today, not a target. Then:
 
 `./go up` builds the images first, then starts the plane. lights-out builds
 the committed `HEAD` of your repository, so a file git does not hold, such
-as a `target/` directory your `.gitignore` excludes, is not there. When the
-build fails, `up` says that an image did not build and that the error is
-above. When the start fails, it names the ports.
+as a `target/` directory your `.gitignore` excludes, is not there unless the
+contract's `image-inputs.sh` makes it (section 2). When the build fails,
+`up` says that an image did not build and that the error is above. When the
+start fails, it names the ports.
 
 When the probe on `WORKLOAD_PORT` times out, `up` tries every port of the
 container once and names the one that answers, for example `the container

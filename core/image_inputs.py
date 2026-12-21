@@ -66,6 +66,11 @@ def _merge(src, dst, rel=""):
 def _unpack(tar, dest):
     try:
         with tarfile.open(tar) as archive:
+            names = {os.path.normpath(m.name).lstrip("/"): m for m in archive.getmembers()}
+            for name in names:
+                while name := os.path.dirname(name):
+                    if name in names and names[name].issym():
+                        raise NoGo("%s wrote a path through the link %s" % (SCRIPT, name))
             archive.extractall(dest, filter="data")
     except (tarfile.TarError, OSError, EOFError, ValueError) as exc:
         raise NoGo("%s: its output is not a tar this can unpack: %s" % (SCRIPT, exc)) from None
