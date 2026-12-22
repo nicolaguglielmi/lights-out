@@ -11,6 +11,12 @@
 // n mutants (and the JSON line then names the population); MUTATION_SHARDS
 // (default: the processors) runs the mutants in that many copies at once,
 // with one sequential run's score and survivors.
+//
+// docs/adr/0148: when the test command is `go test [flags] ./...`, a mutant
+// runs only the test packages whose test binary links its package: its own
+// package first, then the others, each `go test` under -failfast and a
+// -timeout of 10 x the packages' clean time (floor 1 s). MUTATION_SELECT=off
+// runs the whole command for every mutant, as before.
 package main
 
 import (
@@ -154,10 +160,17 @@ func main() {
 		os.Exit(1)
 	}
 	shards := positiveEnv("MUTATION_SHARDS", runtime.NumCPU())
+	selectMode := os.Getenv("MUTATION_SELECT")
+	if selectMode != "" && selectMode != "on" && selectMode != "off" {
+		fmt.Fprintf(os.Stderr, "mutation.sh: MUTATION_SELECT=%s is neither on nor off\n", selectMode)
+		os.Exit(1)
+	}
 
 	// Clean run in cwd first: proves the baseline passes and measures timeout.
+	// -count=1: a cached result measures nothing (docs/adr/0148 §2).
 	cleanStart := time.Now()
-	cleanErr, cleanOut := runSuite(cwd, testCmd, 0)
+	cleanErr, cleanStdout, cleanStderr := runCmd(cwd, "sh", []string{"-c", testCmd}, withCountOne(os.Environ()), 0)
+	cleanOut := append(append([]byte{}, cleanStdout...), cleanStderr...)
 	if len(cleanOut) > 0 {
 		os.Stderr.Write(cleanOut)
 	}
@@ -245,6 +258,19 @@ func main() {
 		fmt.Fprintf(os.Stderr, "mutation.sh: a sample of %d of %d mutants (docs/adr/0147 §2)\n", sample, p)
 	}
 
+	var sel *selection
+	reason := "MUTATION_SELECT=off"
+	if selectMode != "off" {
+		if flags, ok := selectableFlags(testCmd); !ok {
+			reason = "the test command is not go test [flags] ./..."
+		} else {
+			sel, reason = buildSelection(cwd, flags, cleanStdout, timeout)
+		}
+	}
+	if sel == nil {
+		fmt.Fprintf(os.Stderr, "mutation.sh: every mutant runs the whole test command: %s (docs/adr/0148 §1)\n", reason)
+	}
+
 	sort.Slice(mutants, func(i, j int) bool {
 		if mutants[i].File != mutants[j].File {
 			return mutants[i].File < mutants[j].File
@@ -264,12 +290,10 @@ func main() {
 	// Each shard tests its mutants in its own copy of the tree; the
 	// outcomes are kept by the mutant's place in the sorted list, so the
 	// score and the survivors are one sequential run's (docs/adr/0147 §3).
-	const (
-		outKilled = iota + 1
-		outSurvived
-		outExcluded
-	)
 	outcomes := make([]int, len(mutants))
+	paths := make([]int, len(mutants))
+	pkgTimeouts := make([]bool, len(mutants))
+	took := make([]time.Duration, len(mutants))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	var failMu sync.Mutex
@@ -315,20 +339,16 @@ func main() {
 					fail(fmt.Errorf("write %s: %w", m.File, err))
 					continue
 				}
-				merr, out := runSuite(workDir, testCmd, timeout)
+				start := time.Now()
+				if sel != nil {
+					outcomes[i], paths[i], pkgTimeouts[i] = sel.judge(workDir, m, timeout)
+				} else {
+					outcomes[i] = runWhole(workDir, testCmd, timeout)
+				}
+				took[i] = time.Since(start)
 				if werr := os.WriteFile(target, orig, 0644); werr != nil {
 					fail(fmt.Errorf("restore %s: %w", m.File, werr))
 					continue
-				}
-				switch {
-				case errors.Is(merr, context.DeadlineExceeded):
-					outcomes[i] = outKilled
-				case merr == nil:
-					outcomes[i] = outSurvived
-				case isCompileFailure(out):
-					outcomes[i] = outExcluded
-				default:
-					outcomes[i] = outKilled
 				}
 			}
 		}(workDirs[w])
@@ -358,6 +378,26 @@ func main() {
 			excluded++
 		}
 	}
+
+	if sel != nil {
+		var byPath [pathOthers + 1]int
+		timeouts := 0
+		for i := range mutants {
+			byPath[paths[i]]++
+			if pkgTimeouts[i] {
+				timeouts++
+			}
+		}
+		fmt.Fprintf(os.Stderr, "mutation.sh: by package (docs/adr/0148): %d ran nothing, %d only compiled, %d ran their own package only, %d ran their own package and the others, %d ran the others only; %d package timeout(s)\n",
+			byPath[pathNothing], byPath[pathCompiled], byPath[pathOwn], byPath[pathOwnOthers], byPath[pathOthers], timeouts)
+	}
+	slowest := 0
+	for i := range mutants {
+		if took[i] > took[slowest] {
+			slowest = i
+		}
+	}
+	fmt.Fprintf(os.Stderr, "mutation.sh: slowest mutant %s:%d %s, %.1f s\n", mutants[slowest].File, mutants[slowest].Line, mutants[slowest].Mutator, took[slowest].Seconds())
 
 	emitScore(killed, survived, excluded, survivors, population)
 }
@@ -428,35 +468,299 @@ func inRanges(line int, ranges []lineRange) bool {
 	return false
 }
 
-func runSuite(dir, testCmd string, timeout time.Duration) (error, []byte) {
-	ctx := context.Background()
-	var cancel context.CancelFunc
-	if timeout > 0 {
-		ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
+// runCmd runs one command in its own process group, its output in files so
+// that a process left behind cannot hold the run open. Whatever is left of
+// the group is killed when the command ends, not only at a timeout
+// (docs/adr/0148 §5). A timeout returns context.DeadlineExceeded.
+func runCmd(dir, name string, args, env []string, timeout time.Duration) (error, []byte, []byte) {
+	outF, err := os.CreateTemp("", "lights-out-go-mutate-out-*")
+	if err != nil {
+		return err, nil, nil
 	}
-	cmd := exec.Command("sh", "-c", testCmd)
+	defer os.Remove(outF.Name())
+	defer outF.Close()
+	errF, err := os.CreateTemp("", "lights-out-go-mutate-err-*")
+	if err != nil {
+		return err, nil, nil
+	}
+	defer os.Remove(errF.Name())
+	defer errF.Close()
+
+	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
-	if err := cmd.Start(); err != nil {
-		return err, buf.Bytes()
+	if env != nil {
+		cmd.Env = env
 	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Stdout = outF
+	cmd.Stderr = errF
+	if err := cmd.Start(); err != nil {
+		return err, nil, nil
+	}
+	pgid := cmd.Process.Pid
 	done := make(chan error, 1)
 	go func() {
 		done <- cmd.Wait()
 	}()
-	select {
-	case err := <-done:
-		return err, buf.Bytes()
-	case <-ctx.Done():
-		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	var result error
+	if timeout > 0 {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		select {
+		case result = <-done:
+		case <-timer.C:
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			<-done
+			result = context.DeadlineExceeded
 		}
-		<-done
-		return ctx.Err(), buf.Bytes()
+	} else {
+		result = <-done
+	}
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	stdout, _ := os.ReadFile(outF.Name())
+	stderr, _ := os.ReadFile(errF.Name())
+	return result, stdout, stderr
+}
+
+// withCountOne adds -count=1 to GOFLAGS (docs/adr/0148 §2).
+func withCountOne(env []string) []string {
+	out := make([]string, 0, len(env)+1)
+	flags := "-count=1"
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
+			if strings.TrimSpace(v) != "" {
+				flags = v + " -count=1"
+			}
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, "GOFLAGS="+flags)
+}
+
+// runWhole judges a mutant by the whole test command, as before ADR 0148.
+func runWhole(workDir, testCmd string, timeout time.Duration) int {
+	err, stdout, stderr := runCmd(workDir, "sh", []string{"-c", testCmd}, nil, timeout)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return outKilled
+	case err == nil:
+		return outSurvived
+	case isCompileFailure(append(stdout, stderr...)):
+		return outExcluded
+	default:
+		return outKilled
+	}
+}
+
+// What a mutant ran under selection (docs/adr/0148 §6).
+const (
+	pathWhole = iota
+	pathNothing
+	pathCompiled
+	pathOwn
+	pathOwnOthers
+	pathOthers
+)
+
+const (
+	outKilled = iota + 1
+	outSurvived
+	outExcluded
+)
+
+type goListPackage struct {
+	ImportPath   string
+	Dir          string
+	Name         string
+	TestGoFiles  []string
+	XTestGoFiles []string
+	Deps         []string
+	Match        []string
+}
+
+type pkgInfo struct {
+	importPath string
+	isMain     bool
+	hasTests   bool
+	linkedBy   []string // the other test packages whose test binary links it
+}
+
+type selection struct {
+	flags []string
+	byDir map[string]*pkgInfo      // slash-separated directory, relative to the tree
+	clean map[string]time.Duration // a test package's clean test time
+}
+
+// selectableFlags returns the flags of `go test [flags] ./...`, every flag a
+// single token (docs/adr/0148 §1).
+func selectableFlags(testCmd string) ([]string, bool) {
+	f := strings.Fields(testCmd)
+	if len(f) < 3 || f[0] != "go" || f[1] != "test" || f[len(f)-1] != "./..." {
+		return nil, false
+	}
+	flags := f[2 : len(f)-1]
+	for _, x := range flags {
+		if !strings.HasPrefix(x, "-") {
+			return nil, false
+		}
+	}
+	return flags, true
+}
+
+var okLine = regexp.MustCompile(`(?m)^ok\s+(\S+)\s+([0-9]+(?:\.[0-9]+)?)s\b`)
+
+func realDir(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
+	}
+	return dir
+}
+
+// buildSelection reads the clean run's time per test package and the link
+// map from one `go list` (docs/adr/0148 §2, §3). nil and a reason when
+// selection cannot apply.
+func buildSelection(cwd string, flags []string, cleanStdout []byte, timeout time.Duration) (*selection, string) {
+	clean := make(map[string]time.Duration)
+	for _, m := range okLine.FindAllSubmatch(cleanStdout, -1) {
+		secs, err := strconv.ParseFloat(string(m[2]), 64)
+		if err == nil {
+			clean[string(m[1])] = time.Duration(secs * float64(time.Second))
+		}
+	}
+	args := append([]string{"list", "-test", "-deps", "-json"}, flags...)
+	args = append(args, "./...")
+	err, stdout, stderr := runCmd(cwd, "go", args, nil, timeout)
+	if err != nil {
+		os.Stderr.Write(stderr)
+		return nil, "go list refused the command's flags"
+	}
+	var pkgs []goListPackage
+	testDeps := make(map[string][]string)
+	dec := json.NewDecoder(bytes.NewReader(stdout))
+	for {
+		var p goListPackage
+		if err := dec.Decode(&p); err == io.EOF {
+			break
+		} else if err != nil {
+			return nil, "go list printed what the runner cannot read"
+		}
+		if strings.Contains(p.ImportPath, " ") {
+			continue // a package recompiled for a test: "p [q.test]"
+		}
+		if t, ok := strings.CutSuffix(p.ImportPath, ".test"); ok && len(p.Match) == 0 {
+			testDeps[t] = p.Deps
+			continue
+		}
+		if len(p.Match) > 0 {
+			pkgs = append(pkgs, p)
+		}
+	}
+
+	root := realDir(cwd)
+	s := &selection{flags: flags, byDir: make(map[string]*pkgInfo), clean: make(map[string]time.Duration)}
+	byPath := make(map[string]*pkgInfo)
+	var tests []string
+	for _, p := range pkgs {
+		info := &pkgInfo{
+			importPath: p.ImportPath,
+			isMain:     p.Name == "main",
+			hasTests:   len(p.TestGoFiles)+len(p.XTestGoFiles) > 0,
+		}
+		if info.hasTests {
+			t, ok := clean[p.ImportPath]
+			if !ok {
+				return nil, "the clean run printed no time for " + p.ImportPath
+			}
+			s.clean[p.ImportPath] = t
+			tests = append(tests, p.ImportPath)
+		}
+		rel, err := filepath.Rel(root, realDir(p.Dir))
+		if err != nil {
+			return nil, "go list named a directory outside the tree"
+		}
+		s.byDir[filepath.ToSlash(filepath.Clean(rel))] = info
+		byPath[p.ImportPath] = info
+	}
+	sort.Strings(tests)
+	for _, t := range tests {
+		seen := make(map[string]bool)
+		for _, d := range testDeps[t] {
+			if i := strings.Index(d, " ["); i >= 0 {
+				d = d[:i]
+			}
+			if info, ok := byPath[d]; ok && d != t && !seen[d] {
+				seen[d] = true
+				info.linkedBy = append(info.linkedBy, t)
+			}
+		}
+	}
+	return s, ""
+}
+
+// judge runs what a mutant can reach (docs/adr/0148 §4): an outcome, what it
+// ran, and whether a package's -timeout fired.
+func (s *selection) judge(workDir string, m mutant, timeout time.Duration) (int, int, bool) {
+	info, ok := s.byDir[filepath.ToSlash(filepath.Dir(m.File))]
+	if !ok {
+		return outSurvived, pathNothing, false
+	}
+	if !info.hasTests && len(info.linkedBy) == 0 {
+		args := append([]string{"build"}, s.flags...)
+		if info.isMain {
+			args = append(args, "-o", os.DevNull)
+		}
+		args = append(args, info.importPath)
+		err, _, _ := runCmd(workDir, "go", args, nil, timeout)
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			return outKilled, pathCompiled, false
+		case err != nil:
+			return outExcluded, pathCompiled, false
+		}
+		return outSurvived, pathCompiled, false
+	}
+	path := pathOthers
+	if info.hasTests {
+		path = pathOwn
+		if out, pto := s.goTest(workDir, []string{info.importPath}, timeout); out != outSurvived {
+			return out, path, pto
+		}
+	}
+	if len(info.linkedBy) > 0 {
+		if info.hasTests {
+			path = pathOwnOthers
+		}
+		if out, pto := s.goTest(workDir, info.linkedBy, timeout); out != outSurvived {
+			return out, path, pto
+		}
+	}
+	return outSurvived, path, false
+}
+
+// goTest runs packages in one `go test` with -failfast and -timeout 10 x the
+// largest of their clean times, floor 1 s.
+func (s *selection) goTest(workDir string, pkgs []string, timeout time.Duration) (int, bool) {
+	bound := time.Second
+	for _, p := range pkgs {
+		if c := s.clean[p]; c > bound {
+			bound = c
+		}
+	}
+	args := append([]string{"test"}, s.flags...)
+	args = append(args, "-failfast", "-timeout="+(10*bound).String())
+	args = append(args, pkgs...)
+	err, stdout, stderr := runCmd(workDir, "go", args, nil, timeout)
+	out := append(stdout, stderr...)
+	switch {
+	case err == nil:
+		return outSurvived, false
+	case errors.Is(err, context.DeadlineExceeded):
+		return outKilled, false
+	case isCompileFailure(out):
+		return outExcluded, false
+	default:
+		return outKilled, bytes.Contains(out, []byte("panic: test timed out after"))
 	}
 }
 
