@@ -1,6 +1,6 @@
 # ADR 0148 — A Go mutant runs the test packages that link it, each under its own package's timeout
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-22
 - Milestone: M105
 - Amends: [ADR 0015](0015-pr-gates-at-m4.md) §3 (the timeout, per package under selection), [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) (the cause in Measured), [ADR 0076](0076-a-mutant-runs-the-tests-that-reach-it.md) (its Go counterpart), [ADR 0102](0102-more-stacks-go-typescript-python-fallbacks.md) §2 (the Go runner)
@@ -49,6 +49,8 @@ The same machine and sample as in Context. The prototypes are not this ADR's cod
 | This ADR as implemented | 4 | 490 s | the same 18 as main, line for line; 75 of 93 killed, 4 compile errors excluded; 4 package timeouts; the slowest mutant 66.7 s |
 
 Board estimate before the run (4 vCPU, cold, module download included): about 650 to 1,100 s, about 850 s at the centre. go-httpbin's board `init` took 216 s for the 97 that one shard on this machine runs in about 390 s, a ratio of 0.55; C's 1,531 s at that ratio is about 850 s. D used 1,551 CPU-seconds here; about half of each mutant's time is waiting on tests, which a slower CPU does not stretch. Noise: another workload used about 1.3 cores during the prototype runs, and the load average stood near 45 during the implemented one. An earlier run of the implemented runner, under a load near 47, took 665 s and killed three more mutants (`pkg/api/http/echo.go:229` and `:288`, `pkg/api/http/echows.go:74`). Those are timing-sensitive tests failing under overload, as in D. The quieter run did not kill them.
+
+The board of run 51052536869 (commit 8ad02f7), 2026-12-22: `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back, 4 inits passed`. **podinfo's `init` passes**: 75/93 = 0.81, a sample of 97 of 1,343, the mutation run 434 s of the 900, in 4 shards on the runner's 4 vCPU. Its stderr: 0 ran nothing, 0 only compiled, 84 ran their own package only, 11 ran their own package and the others, 2 ran the others only; 4 package timeouts; the slowest mutant 51.5 s. The score is the one measured on the developer machine. The other Go rows got faster with the same scores: whoami 16/59 in 52 s (182 s for the whole `init` on the fourth board, 55 s now), go-httpbin 78/97 in 112 s (`init` 216 s before, 115 s now).
 
 ## Tests, from the spec
 

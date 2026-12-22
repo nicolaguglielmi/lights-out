@@ -1,11 +1,11 @@
 {
   "schema": "lights-out/real-repos/1",
   "scope": "How far lights-out gets on repositories its authors did not write, with no edit to its draft or to them. It measures lights-out's coverage, not the quality of these projects.",
-  "measured_at": "2026-12-21",
-  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/50921305238",
+  "measured_at": "2026-12-22",
+  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/51052536869",
   "lights_out": {
     "version": "1.1.0",
-    "commit": "234f22e789c2d43a66b0cef2ea5a29a9e8e9e015",
+    "commit": "8ad02f7f09e2a4ece28c17b0c1462a1f9ea11b68",
     "source": "build"
   },
   "control": {
@@ -22,10 +22,10 @@
     "line": "",
     "port": 8000,
     "seconds": {
-      "init": 20,
-      "up": 46,
+      "init": 30,
+      "up": 44,
       "smoke": 2,
-      "bad-commit": 75,
+      "bad-commit": 70,
       "rollback": 2
     }
   },
@@ -44,11 +44,11 @@
       "line": "",
       "port": 80,
       "seconds": {
-        "init": 182,
-        "up": 73,
-        "smoke": 1,
-        "bad-commit": 85,
-        "rollback": 2
+        "init": 55,
+        "up": 77,
+        "smoke": 2,
+        "bad-commit": 84,
+        "rollback": 1
       }
     },
     {
@@ -57,18 +57,18 @@
       "licence": "Apache-2.0",
       "stack": "go",
       "init": {
-        "result": "no-baseline",
-        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
+        "result": "passed",
+        "line": ""
       },
       "outcome": "rolled-back",
       "stage": null,
       "line": "",
       "port": 9898,
       "seconds": {
-        "init": 1007,
-        "up": 125,
+        "init": 530,
+        "up": 141,
         "smoke": 2,
-        "bad-commit": 164,
+        "bad-commit": 156,
         "rollback": 2
       }
     },
@@ -86,11 +86,11 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 216,
-        "up": 51,
+        "init": 115,
+        "up": 74,
         "smoke": 2,
-        "bad-commit": 71,
-        "rollback": 1
+        "bad-commit": 70,
+        "rollback": 2
       }
     },
     {
@@ -107,11 +107,11 @@
       "line": "",
       "port": 8000,
       "seconds": {
-        "init": 15,
+        "init": 23,
         "up": 46,
-        "smoke": 1,
-        "bad-commit": 74,
-        "rollback": 1
+        "smoke": 2,
+        "bad-commit": 80,
+        "rollback": 2
       }
     },
     {
@@ -128,10 +128,10 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 140,
-        "up": 156,
-        "smoke": 1,
-        "bad-commit": 72,
+        "init": 155,
+        "up": 146,
+        "smoke": 2,
+        "bad-commit": 69,
         "rollback": 1
       }
     },
@@ -149,7 +149,7 @@
       "line": "NO-GO: init — pyproject.toml found but no uv.lock beside it: the deps gate scans a lockfile (docs/adr/0015 §5); run `uv lock` and commit it",
       "port": null,
       "seconds": {
-        "init": 2
+        "init": 1
       }
     },
     {
@@ -166,8 +166,8 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 7,
-        "up": 72,
+        "init": 9,
+        "up": 47,
         "smoke": 2,
         "bad-commit": 73,
         "rollback": 2
@@ -187,10 +187,10 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 377,
-        "up": 104,
+        "init": 383,
+        "up": 114,
         "smoke": 2,
-        "bad-commit": 109,
+        "bad-commit": 118,
         "rollback": 2
       }
     }

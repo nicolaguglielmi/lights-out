@@ -1,6 +1,7 @@
 # ADR 0015 — PR gates at M4: `make gates` judges a git range; tests run as they are; mutation is cosmic-ray on the lines the PR changed, against a measured threshold; bandit and osv-scanner; fixture PRs in worktrees prove both verdicts; gates stay out of `demo`; the runner socket is decided, and lands at M5
 
 - Status: accepted (amends ADR 0004 consequences [Testcontainers note void], ADR 0010 §6, ADR 0012 consequences [runner socket]; amended by ADR 0017 §7 [socket and first Gitea job move to M6]); amended by ADR 0019 §4 [runner socket and first Gitea job move to M8]; amended by ADR 0025 §4 [the socket lands at M8 under §7's three unchanged conditions, and the first job is the image build on `main`, not the `pull_request` gates job — that one goes to the milestone that runs the tower on GCP]; amended by ADR 0074 §3 [mutation skips the changed lines a sound recorded green already judged]; amended by ADR 0076 [a mutant runs the tests that executed its statement, not the whole test command]; amended by [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) [init's default baseline is a sample over the repository's own code, not always the whole population; the gate's changed lines are unchanged]
+- Amended by [ADR 0148](0148-a-go-mutant-runs-the-test-packages-that-link-it.md) (2026-12-22): under Go selection the 10x rule of §3 applies per test package, compile not included, and the whole-run 10x stays as the backstop; the Go clean run uses `-count=1`
 - Date: 2026-09-14
 - Milestone: M4
 

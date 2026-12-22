@@ -1,6 +1,7 @@
 # ADR 0147 — The baseline measures the repository's own code, on a sample fixed before the run
 
 - Status: accepted
+- Amended by [ADR 0148](0148-a-go-mutant-runs-the-test-packages-that-link-it.md) (2026-12-22): the likely cause in "Measured" was wrong. The measured cause is mutants that hang, each running to 10x the whole cold clean run, above 900 s on the board. ADR 0148 fixes it, and podinfo passes on the fifth board (run 51052536869).
 - Date: 2026-12-21
 - Milestone: M104
 - Amends: [ADR 0143](0143-real-repository-fixes.md) §2 (what the default run measures inside its 900 s), [ADR 0113](0113-zero-copy-init-apply-and-incremental-baseline.md) (the default mode), [ADR 0015](0015-pr-gates-at-m4.md) §3 (the baseline is no longer always the whole population), [ADR 0074](0074-judge-what-was-never-judged.md) (shards, now for Go too), [ADR 0102](0102-more-stacks-go-typescript-python-fallbacks.md) §2 (the Go runner), [ADR 0142](0142-real-repository-corpus-and-coverage-scoreboard.md) §11 (the board's line)

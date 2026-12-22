@@ -1,6 +1,7 @@
 # ADR 0076 — A mutant runs the tests that reach it: per-test coverage from the clean run selects them, the whole suite when coverage cannot say
 
 - Status: accepted (amends ADR 0015 §3 [the test command runs whole for every mutant]; keeps ADR 0074's amendment [the shards])
+- Amended by [ADR 0148](0148-a-go-mutant-runs-the-test-packages-that-link-it.md) (2026-12-22): its Go counterpart selects by test binary, not by test
 - Date: 2026-11-11
 
 ## Context
