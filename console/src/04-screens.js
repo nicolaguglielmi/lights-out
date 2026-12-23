@@ -625,7 +625,7 @@ function launchDrop() {
   const target = (id, answer, text) => {
     const off = answer === "GO" && paused;
     return h("button", {type: "button", id, "data-answer": answer, "aria-haspopup": off ? null : "dialog", "aria-disabled": off ? "true" : null,
-      title: off ? "GO waits: the Release band is " + pauseLine(paused).toLowerCase() : text + ": drop the card of " + t.id + " here, or press Enter",
+      title: off ? "GO waits for the Release band. " + pauseLine(paused) : text + ": drop the card of " + t.id + " here, or press Enter",
       ondragover: (e) => { e.preventDefault(); if (!off) e.currentTarget.classList.add("over"); },
       ondragleave: (e) => e.currentTarget.classList.remove("over"),
       ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); if (!off) openLaunch(answer, e.currentTarget); },
@@ -869,7 +869,7 @@ function screenLaunch() {
       L.preparable ? h("button", {onclick: () => pressAnswer("PREPARE"), disabled: !can}, "Prepare the brief") : null,
       h("button", {cls: "go", id: "launch-go", onclick: (e) => openLaunch("GO", e.currentTarget), disabled: !(can && L.pressable) || Boolean(relPaused)}, "GO — promote to 100%"),
       h("button", {cls: "nogo", id: "launch-nogo", onclick: (e) => openLaunch("NO-GO", e.currentTarget), disabled: !(can && L.pressable)}, "NO-GO — roll back")),
-    relPaused ? h("p", {id: "launch-paused", cls: "ops-status"}, "GO waits: the Release band is " + pauseLine(relPaused).replace(/^Paused/, "paused")
+    relPaused ? h("p", {id: "launch-paused", cls: "ops-status"}, "GO waits for the Release band. " + pauseLine(relPaused)
       + ". NO-GO and rollback stay open (docs/adr/0149 §4).") : null,
     busy ? h("p", {cls: "muted"}, "core/promote.sh is running…") : null,
     lastLine ? h("pre", {}, lastLine) : null));

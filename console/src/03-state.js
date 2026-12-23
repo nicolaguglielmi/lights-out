@@ -590,7 +590,7 @@ function openGovernedDialog(d, kind, opts, opener) {
   const copy = {pause: "The tower moves no ticket into or through the band until it is unpaused; a step already running finishes. NO-GO and rollback stay open.",
     unpause: "Every step the band held is requested again.",
     close: "The ticket leaves the board and keeps its timeline; the outcome and the reason are recorded with who closed it."};
-  d.replaceChildren(
+  d.replaceChildren(...[
     h("div", {cls: "back-top"},
       h("h2", {id: "ops-dialog-title", style: "flex:1;margin:0"}, titles[kind]),
       h("button", {type: "button", cls: "close", onclick: closeOpsDialog}, "Close (Esc)")),
@@ -599,7 +599,7 @@ function openGovernedDialog(d, kind, opts, opener) {
     outcome ? [h("label", {for: "ops-outcome-select"}, "Outcome"), outcome, h("label", {for: "ops-superseded-input"}, "Superseded by (only for superseded)"), sup] : null,
     h("label", {for: "ops-reason-input"}, "Reason (required, max " + OPS_REASON_MAX_LEN + " chars)"),
     input,
-    h("div", {cls: "buttons"}, confirm, h("button", {type: "button", onclick: closeOpsDialog}, "Cancel")));
+    h("div", {cls: "buttons"}, confirm, h("button", {type: "button", onclick: closeOpsDialog}, "Cancel"))].flat().filter(Boolean));
   if (!d.open) { if (typeof d.showModal === "function") d.showModal(); else d.open = true; }
   input.focus();
 }

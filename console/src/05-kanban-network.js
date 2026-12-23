@@ -276,7 +276,7 @@ function colRules(state) {
   const skills = row && row.configured ? row.configured.skills : undefined;
   if (skills === "off") rules.push(h("span", {cls: "rule", "data-rule": "skills"}, "skills off"));
   else if (Array.isArray(skills)) rules.push(h("span", {cls: "rule", "data-rule": "skills", title: skills.join("\n")}, "skills: " + skills.length + " files"));
-  return rules.length ? h("div", {cls: "col-rules"}, rules) : null;
+  return h("div", {cls: "col-rules"}, rules);  // empty, and not drawn, where no rule applies
 }
 // The board and the drawer, redrawn in place: the controls keep their focus.
 function drawBoard() {

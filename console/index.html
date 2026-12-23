@@ -349,6 +349,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 .col-rules { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--muted); margin: 0 0 6px; overflow-wrap: anywhere; min-width: 0; }
 .col-rules .rule { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 .col-rules svg { width: 12px; height: 12px; flex: none; }
+.col-rules:empty { display: none; }
 #closed-count { margin: 8px 0 0; }
 .band-jump { display: none; }
 @media (max-width: 720px) { .band-jump { display: flex; } }
@@ -1407,7 +1408,7 @@ function openGovernedDialog(d, kind, opts, opener) {
   const copy = {pause: "The tower moves no ticket into or through the band until it is unpaused; a step already running finishes. NO-GO and rollback stay open.",
     unpause: "Every step the band held is requested again.",
     close: "The ticket leaves the board and keeps its timeline; the outcome and the reason are recorded with who closed it."};
-  d.replaceChildren(
+  d.replaceChildren(...[
     h("div", {cls: "back-top"},
       h("h2", {id: "ops-dialog-title", style: "flex:1;margin:0"}, titles[kind]),
       h("button", {type: "button", cls: "close", onclick: closeOpsDialog}, "Close (Esc)")),
@@ -1416,7 +1417,7 @@ function openGovernedDialog(d, kind, opts, opener) {
     outcome ? [h("label", {for: "ops-outcome-select"}, "Outcome"), outcome, h("label", {for: "ops-superseded-input"}, "Superseded by (only for superseded)"), sup] : null,
     h("label", {for: "ops-reason-input"}, "Reason (required, max " + OPS_REASON_MAX_LEN + " chars)"),
     input,
-    h("div", {cls: "buttons"}, confirm, h("button", {type: "button", onclick: closeOpsDialog}, "Cancel")));
+    h("div", {cls: "buttons"}, confirm, h("button", {type: "button", onclick: closeOpsDialog}, "Cancel"))].flat().filter(Boolean));
   if (!d.open) { if (typeof d.showModal === "function") d.showModal(); else d.open = true; }
   input.focus();
 }
@@ -2188,7 +2189,7 @@ function launchDrop() {
   const target = (id, answer, text) => {
     const off = answer === "GO" && paused;
     return h("button", {type: "button", id, "data-answer": answer, "aria-haspopup": off ? null : "dialog", "aria-disabled": off ? "true" : null,
-      title: off ? "GO waits: the Release band is " + pauseLine(paused).toLowerCase() : text + ": drop the card of " + t.id + " here, or press Enter",
+      title: off ? "GO waits for the Release band. " + pauseLine(paused) : text + ": drop the card of " + t.id + " here, or press Enter",
       ondragover: (e) => { e.preventDefault(); if (!off) e.currentTarget.classList.add("over"); },
       ondragleave: (e) => e.currentTarget.classList.remove("over"),
       ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); if (!off) openLaunch(answer, e.currentTarget); },
@@ -2432,7 +2433,7 @@ function screenLaunch() {
       L.preparable ? h("button", {onclick: () => pressAnswer("PREPARE"), disabled: !can}, "Prepare the brief") : null,
       h("button", {cls: "go", id: "launch-go", onclick: (e) => openLaunch("GO", e.currentTarget), disabled: !(can && L.pressable) || Boolean(relPaused)}, "GO — promote to 100%"),
       h("button", {cls: "nogo", id: "launch-nogo", onclick: (e) => openLaunch("NO-GO", e.currentTarget), disabled: !(can && L.pressable)}, "NO-GO — roll back")),
-    relPaused ? h("p", {id: "launch-paused", cls: "ops-status"}, "GO waits: the Release band is " + pauseLine(relPaused).replace(/^Paused/, "paused")
+    relPaused ? h("p", {id: "launch-paused", cls: "ops-status"}, "GO waits for the Release band. " + pauseLine(relPaused)
       + ". NO-GO and rollback stay open (docs/adr/0149 §4).") : null,
     busy ? h("p", {cls: "muted"}, "core/promote.sh is running…") : null,
     lastLine ? h("pre", {}, lastLine) : null));
@@ -3174,7 +3175,7 @@ function colRules(state) {
   const skills = row && row.configured ? row.configured.skills : undefined;
   if (skills === "off") rules.push(h("span", {cls: "rule", "data-rule": "skills"}, "skills off"));
   else if (Array.isArray(skills)) rules.push(h("span", {cls: "rule", "data-rule": "skills", title: skills.join("\n")}, "skills: " + skills.length + " files"));
-  return rules.length ? h("div", {cls: "col-rules"}, rules) : null;
+  return h("div", {cls: "col-rules"}, rules);  // empty, and not drawn, where no rule applies
 }
 // The board and the drawer, redrawn in place: the controls keep their focus.
 function drawBoard() {
