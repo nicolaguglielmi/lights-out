@@ -19,6 +19,8 @@
     POST /v1/watch-once      drains one orchestrator batch via `make watch ONCE=1` (docs/adr/0125)
     POST /v1/rollback        emergency rollback via core/console_ops.sh (docs/adr/0125)
     POST /v1/freeze          release-freeze toggle via core/console_ops.sh (docs/adr/0125)
+    POST /v1/pause           pauses or unpauses a band via `make pause|unpause` (docs/adr/0149 §6)
+    POST /v1/close           closes a ticket at rest with an outcome via `make close` (docs/adr/0149 §6)
 
 It reads one document, the logbook, and nothing behind it: the tower, the
 plane, the policy files and the project map reach it only through
@@ -87,7 +89,11 @@ LOOPBACK = ("127.0.0.1", "::1", "localhost")
 DRAFT_MAX = 16384
 CHECK_TIMEOUT_S = 10
 OPS_TIMEOUT_S = 30
+# Provenance, decision: ADR 0125's operator reason limit; core/tower.py
+# REASON_MAX is the same number, so the CLI and the console take the same reasons.
 MAX_REASON_LEN = 512
+BANDS = ("spec", "build", "test", "release")  # core/tower.py BANDS, ./go ci proves it (docs/adr/0149 §1)
+OUTCOMES = ("dropped", "superseded", "pivoted")  # core/tower.py OUTCOMES (docs/adr/0149 §5)
 TICKET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
@@ -437,6 +443,8 @@ class Handler(BaseHTTPRequestHandler):
             "/v1/watch-once",
             "/v1/rollback",
             "/v1/freeze",
+            "/v1/pause",
+            "/v1/close",
         ):
             return self.send(404, {"error": "not found"})
         decision = oidc_rbac.evaluate_request(self.headers, "POST", route, env=os.environ, jwks=CFG.jwks)
@@ -467,6 +475,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.ops_rollback(who, decision.role)
         if route == "/v1/freeze":
             return self.ops_freeze(who)
+        if route == "/v1/pause":
+            return self.pause_band(who)
+        if route == "/v1/close":
+            return self.close_ticket(who)
         can, reason = _can_launch(who, decision.role)
         if not can:
             return self.send(403, {"error": reason})
@@ -774,6 +786,73 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             press.release()  # before the answer: a press sent on the 200 must find the lock free
         return self.send(200, {"state": st, "line": line, "exit": rc})
+
+    def _reason(self, body):
+        raw = body.get("reason")
+        reason = " ".join(raw.split()) if isinstance(raw, str) else ""
+        if not reason or len(reason) > MAX_REASON_LEN:
+            return None, f"reason must be a non-empty string of at most {MAX_REASON_LEN} characters"
+        return reason, None
+
+    def pause_band(self, who):
+        """A band paused or unpaused (docs/adr/0149 §6): `make pause|unpause` with
+        who pressed and `via: console`; the tower decides and writes."""
+        code, msg = self._reject_unavailable_write("pause")
+        if code:
+            return self.send(code, {"error": msg})
+        body, err = self.read_json_body()
+        if err:
+            return self.send(400, {"error": err})
+        band, paused = body.get("band"), body.get("paused")
+        if band not in BANDS or not isinstance(paused, bool):
+            return self.send(400, {"error": f"the body must be {{band: {'|'.join(BANDS)}, paused: true|false, reason}}"})
+        reason, err = self._reason(body)
+        if err:
+            return self.send(400, {"error": err})
+        if not press.acquire(blocking=False):
+            return self.send(409, {"error": "another press is running"})
+        try:
+            env = {k: v for k, v in os.environ.items() if not k.startswith("PAUSE_") and k not in ("BAND", "REASON")}
+            env.update(PAUSE_BY=who, PAUSE_VIA="console", REASON=reason)
+            line, rc = self.run_make(["make", "--no-print-directory", "pause" if paused else "unpause", f"BAND={band}"], env)
+        finally:
+            press.release()
+        return self.send(200, {"band": band, "paused": paused, "line": line, "exit": rc})
+
+    def close_ticket(self, who):
+        """A ticket closed with an outcome and a reason (docs/adr/0149 §6): only a
+        ticket the logbook lists and has not closed; the tower decides the rest."""
+        code, msg = self._reject_unavailable_write("close")
+        if code:
+            return self.send(code, {"error": msg})
+        body, err = self.read_json_body()
+        if err:
+            return self.send(400, {"error": err})
+        ticket, outcome, sup = body.get("ticket"), body.get("outcome"), body.get("superseded_by")
+        if not isinstance(ticket, str) or not TICKET_ID.fullmatch(ticket) or outcome not in OUTCOMES \
+                or not (sup is None or (isinstance(sup, str) and TICKET_ID.fullmatch(sup))):
+            return self.send(400, {"error": f"the body must be {{ticket, outcome: {'|'.join(OUTCOMES)}, reason, superseded_by}}"})
+        reason, err = self._reason(body)
+        if err:
+            return self.send(400, {"error": err})
+        if not press.acquire(blocking=False):
+            return self.send(409, {"error": "another press is running"})
+        try:
+            read_once(self.server.logbook_file)
+            tickets = (state["book"] or {}).get("tickets")
+            t = next((x for x in tickets if isinstance(x, dict) and x.get("id") == ticket), None) \
+                if isinstance(tickets, list) else None
+            if not t or t.get("state") == "closed":
+                return self.send(409, {"error": f"ticket {ticket} is not an open ticket of the logbook; nothing closed"})
+            env = {k: v for k, v in os.environ.items()
+                   if not k.startswith("CLOSE_") and k not in ("TICKET", "OUTCOME", "REASON", "SUPERSEDED_BY")}
+            env.update(CLOSE_BY=who, CLOSE_VIA="console", REASON=reason, OUTCOME=outcome)
+            if sup:
+                env["SUPERSEDED_BY"] = sup
+            line, rc = self.run_make(["make", "--no-print-directory", "close", f"TICKET={ticket}"], env)
+            return self.send(200, {"ticket": ticket, "line": line, "exit": rc})
+        finally:
+            press.release()
 
     def intake(self, who):
         """A client's words (docs/adr/0090 §8): `make intake` with the text as

@@ -8,7 +8,7 @@
   SSRF validation, TTL caching, and 10 s kid-miss refresh cooldown.
 - Token extraction from CONSOLE_JWT_HEADER (Authorization: Bearer <jwt>,
   Cf-Access-Jwt-Assertion, X-Goog-IAP-JWT-Assertion, etc.).
-- 4-tier Console RBAC (viewer, developer, operator, launcher) across all 17
+- 4-tier Console RBAC (viewer, developer, operator, launcher) across all 19
   Console HTTP routes, resolving roles from CONSOLE_VIEWERS, CONSOLE_DEVELOPERS,
   CONSOLE_OPERATORS, CONSOLE_LAUNCHERS, and verified JWT claims
   (CONSOLE_ROLE_CLAIM + optional CONSOLE_ROLE_MAP JSON).
@@ -128,6 +128,8 @@ ROUTE_MIN_ROLE = {
     ("POST", "/v1/resume"): "operator",
     ("POST", "/v1/watch-once"): "operator",
     ("POST", "/v1/freeze"): "operator",
+    ("POST", "/v1/pause"): "operator",
+    ("POST", "/v1/close"): "operator",
     ("POST", "/v1/go-for-launch"): "launcher",
     ("POST", "/v1/rollback"): "launcher",
 }
