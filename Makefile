@@ -1278,6 +1278,27 @@ answer: ## Answer a ticket's or an intake's open question, then the product role
 	printf '[answer] ticket %s is at %s\n' "$(TICKET)" "$$state" >&2
 	@printf 'GO: answer\n'
 
+# A person's two governed writes on the board (docs/adr/0149): a band
+# paused or unpaused, a ticket at rest closed with an outcome. Both go
+# through core/tower.sh, which writes who, when, via and the reason;
+# REASON, PAUSE_BY/PAUSE_VIA and OUTCOME, SUPERSEDED_BY, CLOSE_BY/CLOSE_VIA
+# reach it from make's command line. TICKET must be given: the global
+# default is not a ticket to close.
+.PHONY: pause unpause close
+pause: ## Pause a band, the tower moves no ticket into or through it: BAND=spec|build|test|release REASON=<text> [PAUSE_BY=<who>] (docs/adr/0149)
+	@sh core/tower.sh pause "$(BAND)" || { printf 'NO-GO: pause — band %s was not paused; see the [tower] line above\n' "$(BAND)"; exit 1; }
+	@printf 'GO: pause — %s paused by %s via %s\n' "$(BAND)" "$${PAUSE_BY:-unauthenticated}" "$${PAUSE_VIA:-cli}"
+
+unpause: ## Unpause a band and run every step it held: BAND=<band> REASON=<text> [PAUSE_BY=<who>] (docs/adr/0149)
+	@n=$$(sh core/tower.sh unpause "$(BAND)") || { printf 'NO-GO: unpause — band %s: see the [tower] lines above\n' "$(BAND)"; exit 1; }; \
+	sh adapters/$(ORCHESTRATOR)/run.sh || { printf 'NO-GO: unpause — a step failed after the unpause; see the [tower] lines above\n'; exit 1; }; \
+	printf 'GO: unpause — %s unpaused by %s via %s; %s step(s) requested again\n' "$(BAND)" "$${PAUSE_BY:-unauthenticated}" "$${PAUSE_VIA:-cli}" "$$n"
+
+close: ## Close a ticket at rest with an outcome and a reason: TICKET=<id> OUTCOME=dropped|superseded|pivoted REASON=<text> [SUPERSEDED_BY=<id>] [CLOSE_BY=<who>] (docs/adr/0149)
+	@case "$(origin TICKET)" in "command line"|environment) ;; *) printf 'NO-GO: close — name the ticket: TICKET=<id>\n'; exit 1 ;; esac
+	@sh core/tower.sh close "$(TICKET)" || { printf 'NO-GO: close — ticket %s was not closed; see the [tower] line above\n' "$(TICKET)"; exit 1; }
+	@printf 'GO: close — %s closed (%s) by %s via %s\n' "$(TICKET)" "$(OUTCOME)" "$${CLOSE_BY:-unauthenticated}" "$${CLOSE_VIA:-cli}"
+
 # The rework loop live at L0 (docs/adr/0038 §10). Ticket 0013's attempt 1
 # is the committed fake-test change, NO-GO at mutation; the tower sends the
 # verdict back to the worker, attempt 2 answers it, GO, merge, and the

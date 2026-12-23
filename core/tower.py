@@ -15,6 +15,11 @@ its entry point (docs/adr/0052 §3); callers keep calling that.
     python3 core/tower.py resume <ticket>        request again the step whose last attempt failed
     python3 core/tower.py task [--patch] <run.json>  print the task fields a role's run leaves in the document,
                                                  with --patch also the patch beside it (docs/adr/0071 §1)
+    python3 core/tower.py pause <band>           pause a band (REASON, PAUSE_BY, PAUSE_VIA): its steps are held
+    python3 core/tower.py unpause <band>         unpause it and request again every step held on it; prints
+                                                 how many on stdout (docs/adr/0149 §3)
+    python3 core/tower.py close <ticket>         close a ticket at rest: OUTCOME, REASON, SUPERSEDED_BY,
+                                                 CLOSE_BY, CLOSE_VIA; terminal state `closed` (docs/adr/0149 §5)
 
 The document is plain JSON, one per ticket, id = ticket id. A step's
 precondition is the state it starts from; an event whose precondition is
@@ -30,7 +35,13 @@ exits 1: no retries, no timeouts of the tower's own (docs/adr/0034 §1).
 `resume` requires that entry to be the last one and appends {step:
 "resume", resumed: <step>} before publishing the step again (docs/adr/0034
 §2). Every history entry carries the document's `attempt` once it has one
-(docs/adr/0038 §9). All output is on stderr, one `[tower]` line each.
+(docs/adr/0038 §9). All output is on stderr, one `[tower]` line each, but unpause's count.
+
+A paused band (docs/adr/0149): before its script, a step whose HELD_BY row
+names a band the `pauses/bands` document lists is held -- the document
+gains `wait: {kind: paused, band, step, since}` and a `paused` history
+entry, nothing runs, nothing is published, no attempt is spent; `unpause`
+requests it again. A step already running when the pause lands finishes.
 
 Before `opened` (docs/adr/0055 §1, §2): `request` starts a ticket at
 `requested`, with who requested and through what (REQUEST_BY, default
@@ -77,7 +88,7 @@ from datetime import datetime, timezone
 COLLECTION = "tickets"
 USAGE = ("usage: tower.sh open <ticket> | request <ticket> | answer <ticket> | step <ticket> <step>"
          " | resume <ticket> | intake <id> | intake-confirm <id> | screen-clear <ticket>"
-         " | task [--patch] <run.json>")
+         " | close <ticket> | pause <band> | unpause <band> | task [--patch] <run.json>")
 
 # The transition table. PRECONDITION: step -> the state it starts from.
 # NEXT: state -> the step requested once the document is there; a state
@@ -119,6 +130,51 @@ BLOCKED_BY_RED_MAIN = ("assign", "rework", "release")
 # The steps that launch a dev-worker attempt, checked against the spend
 # budget first (docs/adr/0083 §4).
 BUDGETED = ("assign", "rework")
+# The kanban's four bands (docs/adr/0149 §1, 0063 §1): the console embeds
+# this list as `#tower-machine.bands`, ./go ci proves the copy equal.
+BANDS = [
+    {"band": "spec", "name": "Spec", "states": ["requested", "questions", "spec-ready"]},
+    {"band": "build", "name": "Build", "states": ["opened", "pr-opened"]},
+    {"band": "test", "name": "Test and review", "states": ["review", "ci-passed", "ci-failed", "needs-human"]},
+    {"band": "release", "name": "Release", "states": ["merged", "main-green", "held", "rolled-back"]},
+]
+BAND_NAMES = {b["band"]: b["name"] for b in BANDS}
+# The bands whose pause holds a step (docs/adr/0149 §2), a decision: the band
+# it starts in and the band of its forward landing. A backward landing never
+# holds; `mainline` never, it would hide a red main. A new step needs a row.
+HELD_BY = {
+    "interview": (),
+    "intake-answer": (),
+    "perimeter": (),
+    "clarify": ("spec",),
+    "answer": ("spec",),
+    "spec": ("spec", "build"),
+    "assign": ("build",),
+    "ci": ("build", "test"),
+    "review": ("test",),
+    "merge": ("test", "release"),
+    "mainline": (),
+    "release": ("release",),
+    "rework": ("test", "build"),
+}
+# A person's reason for a pause or a close (docs/adr/0149 §6). Provenance,
+# decision: ADR 0125's operator reason limit, console/serve.py MAX_REASON_LEN.
+REASON_MAX = 512
+# How a closed ticket ended (docs/adr/0149 §5). Provenance, decision: the owner's M106 request.
+OUTCOMES = ("dropped", "superseded", "pivoted")
+# The states a ticket may be closed from without a step running (§5).
+AT_REST = ("questions", "needs-human")
+PAUSES = ("pauses", "bands")
+
+
+def reason_of(env):
+    """REASON with its whitespace collapsed, or a Refused naming what is wrong."""
+    reason = " ".join((env.get("REASON") or "").split())
+    if not reason:
+        raise Refused("[tower] a reason is required (REASON=<text>); nothing written")
+    if len(reason) > REASON_MAX:
+        raise Refused(f"[tower] the reason is {len(reason)} characters, at most {REASON_MAX}; nothing written")
+    return reason
 
 
 # The task fields copied from a role's run.json (docs/adr/0047 §2, P1):
@@ -406,6 +462,95 @@ class Tower:
             return ""
         return f"main is NO-GO since {text(main.get('green')) or 'unknown'}: {text(main.get('line'))}"
 
+    def pauses_doc(self):
+        """The `pauses/bands` document (docs/adr/0149 §3): {} when the store has
+        none (get.sh exit 1); a Refused when it cannot be read."""
+        got = sh(f"adapters/{self.store_adapter}/get.sh", *PAUSES, stdout=subprocess.PIPE, text=True)
+        if got.returncode == 1:
+            return {}
+        if got.returncode != 0:
+            raise Refused(f"cannot read {'/'.join(PAUSES)} (get.sh exit {got.returncode})")
+        try:
+            doc = json.loads(got.stdout)
+        except ValueError:
+            doc = None
+        if not isinstance(doc, dict) or not isinstance(doc.get("bands", {}), dict):
+            raise Refused(f"{'/'.join(PAUSES)} is not a JSON object with a `bands` object")
+        return doc
+
+    def paused_bands(self):
+        """{band: {since, by, via, reason}} for every paused band."""
+        bands = self.pauses_doc().get("bands") or {}
+        return {b: rec for b, rec in bands.items() if b in BAND_NAMES and isinstance(rec, dict)}
+
+    def hold(self, doc, step, have, band):
+        """Hold STEP while BAND is paused (docs/adr/0149 §3): a wait and one
+        history entry, no script, no attempt, nothing published. A redelivery
+        of a step already held on that band writes nothing."""
+        wait = doc.get("wait") if isinstance(doc.get("wait"), dict) else {}
+        if wait.get("kind") == "paused" and wait.get("band") == band and wait.get("step") == step:
+            self.tell(f"{step} still held: the {BAND_NAMES[band]} band is paused; state stays {have}")
+            return
+        at = now()
+        held = dict(doc, wait={"kind": "paused", "band": band, "step": step, "since": at},
+                    history=(doc.get("history") or []) + [
+                        {"step": "paused", "state": have, "at": at, **attempt(doc), "band": band, "held": step}])
+        if not self.store_put(held):
+            raise Refused(f"[tower] {self.ticket}: could not record the hold of {step}")
+        self.tell(f"{step} held: the {BAND_NAMES[band]} band is paused; state stays {have}")
+
+    def close(self, env):
+        """Close a ticket at rest with an outcome and a reason (docs/adr/0149 §5):
+        terminal state `closed`, nothing published."""
+        outcome = text(env.get("OUTCOME"))
+        if outcome not in OUTCOMES:
+            raise Refused(f"[tower] {self.ticket}: OUTCOME must be one of {', '.join(OUTCOMES)}; nothing written")
+        reason = reason_of(env)
+        doc = self.get()
+        have = text(doc.get("state")) or "none"
+        if doc.get("kind") == "intake":
+            raise Refused(f"[tower] {self.ticket}: an intake is not closed here; ./go intake-confirm drops it")
+        if have == "closed":
+            raise Refused(f"[tower] {self.ticket}: already closed; nothing written")
+        if have in ("merged", "main-green", "rolled-back"):
+            raise Refused(f"[tower] {self.ticket}: state {have}, its code reached main; a revert is a new ticket")
+        if have == "held":
+            raise Refused(f"[tower] {self.ticket}: state held, a canary waits for go-for-launch (./go promote)")
+        history = doc.get("history") or []
+        last = history[-1] if history and isinstance(history[-1], dict) else {}
+        stranded = bool(text(last.get("error")))
+        waiting = isinstance(doc.get("wait"), dict)
+        if have not in AT_REST and not stranded and not waiting:
+            raise Refused(f"[tower] {self.ticket}: state {have}, a step may be running; pause its band, then close")
+        sup = text(env.get("SUPERSEDED_BY")) or None
+        if outcome == "superseded":
+            if not sup:
+                raise Refused(f"[tower] {self.ticket}: superseded needs SUPERSEDED_BY=<ticket>; nothing written")
+            if sup == self.ticket or not os.path.isfile(os.path.join(self.tickets_dir, f"{sup}.md")):
+                raise Refused(f"[tower] {self.ticket}: SUPERSEDED_BY={sup} is not another ticket of {self.tickets_dir}")
+            other = self.store_get(sup)
+            if isinstance(other, dict) and other.get("state") == "closed":
+                raise Refused(f"[tower] {self.ticket}: SUPERSEDED_BY={sup} is closed itself")
+        elif sup:
+            raise Refused(f"[tower] {self.ticket}: SUPERSEDED_BY is only for the outcome superseded")
+        for path in sorted(glob.glob(os.path.join(self.tickets_dir, "*.md"))):
+            tid = os.path.basename(path)[:-3]
+            if tid == self.ticket or tid.endswith(".intake"):
+                continue
+            other = self.store_get(tid)
+            if isinstance(other, dict) and other.get("state") != "closed" \
+                    and self.ticket in (other.get("depends_on") or []):
+                raise Refused(f"[tower] {self.ticket}: {tid} depends on it; close or change {tid} first")
+        by, via, at = env.get("CLOSE_BY") or "unauthenticated", env.get("CLOSE_VIA") or "cli", now()
+        closed = {k: v for k, v in doc.items() if k != "wait"}
+        closed.update(state="closed", closed={"outcome": outcome, "reason": reason, "by": by, "via": via, "at": at,
+                                              "from": have, "superseded_by": sup},
+                      history=history + [{"step": "close", "state": "closed", "at": at, **attempt(doc),
+                                          "by": by, "via": via, "outcome": outcome}])
+        if not self.store_put(closed):
+            raise Refused(f"[tower] {self.ticket}: could not write the document; nothing closed")
+        self.tell(f"closed ({outcome}) by {by} via {via} from {have}")
+
     def tell(self, line):
         say(f"[tower] {self.ticket}: {line}")
 
@@ -594,6 +739,19 @@ class Tower:
         if have != want:
             self.tell(f"{step} already applied (state {have}), ignoring")
             return
+        if HELD_BY.get(step):
+            try:
+                paused = self.paused_bands()
+            except Refused as exc:
+                self.tell(f"{step} refused: {exc.line}; state stays {have}")
+                self.record_failure(doc, step, have, exc.line)
+                raise Refused(None) from None
+            band = next((b for b in HELD_BY[step] if b in paused), None)
+            if band:
+                self.hold(doc, step, have, band)
+                return
+        if isinstance(doc.get("wait"), dict) and doc["wait"].get("kind") == "paused":
+            doc = {k: v for k, v in doc.items() if k != "wait"}  # its band is no longer paused
         deps = [d for d in (doc.get("depends_on") or []) if isinstance(d, str) and d]
         if step == "assign" and deps:
             blocking = [d for d in deps if not self._dep_is_main_green(self.store_get(d))]
@@ -763,6 +921,95 @@ class Tower:
         self.tell(f"{step} requested again (state {have}; last attempt: {why})")
 
 
+def _put_pauses(env, doc):
+    put = sh(f"adapters/{env['STATE_STORE']}/put.sh", *PAUSES, input=compact(doc) + "\n", text=True)
+    return put.returncode == 0
+
+
+def pause(band, env):
+    """Pause BAND (docs/adr/0149 §3): the tower moves no ticket into or through it."""
+    if band not in BAND_NAMES:
+        raise Refused(f"[tower] {band}: not a band; one of {', '.join(BAND_NAMES)}", 2)
+    reason = reason_of(env)
+    probe = Tower("pauses", env)
+    try:
+        doc = probe.pauses_doc()
+    except Refused as exc:
+        raise Refused(f"[tower] {band}: {exc.line}; nothing paused") from None
+    bands = dict(doc.get("bands") or {})
+    if band in bands and isinstance(bands[band], dict):
+        rec = bands[band]
+        raise Refused(f"[tower] {band}: already paused by {text(rec.get('by'))} since {text(rec.get('since'))}; nothing written")
+    by, via, at = env.get("PAUSE_BY") or "unauthenticated", env.get("PAUSE_VIA") or "cli", now()
+    bands[band] = {"since": at, "by": by, "via": via, "reason": reason}
+    history = (doc.get("history") or []) + [{"band": band, "paused": True, "at": at, "by": by, "via": via, "reason": reason}]
+    if not _put_pauses(env, dict(doc, bands=bands, history=history)):
+        raise Refused(f"[tower] {band}: could not write {'/'.join(PAUSES)}; nothing paused")
+    say(f"[tower] {band}: the {BAND_NAMES[band]} band is paused by {by} via {via}")
+
+
+def unpause(band, env):
+    """Unpause BAND (docs/adr/0149 §3) and request again every step held on it
+    whose rows have no other paused band. Returns how many were requested."""
+    if band not in BAND_NAMES:
+        raise Refused(f"[tower] {band}: not a band; one of {', '.join(BAND_NAMES)}", 2)
+    reason = reason_of(env)
+    probe = Tower("pauses", env)
+    try:
+        doc = probe.pauses_doc()
+    except Refused as exc:
+        raise Refused(f"[tower] {band}: {exc.line}; nothing unpaused") from None
+    bands = dict(doc.get("bands") or {})
+    by, via, at = env.get("PAUSE_BY") or "unauthenticated", env.get("PAUSE_VIA") or "cli", now()
+    tickets_dir = env.get("TICKETS_DIR") or "tickets"
+    waiting = []
+    for path in sorted(glob.glob(os.path.join(tickets_dir, "*.md"))):
+        tid = os.path.basename(path)[:-3]
+        if tid.endswith(".intake"):
+            continue
+        t = Tower(tid, env)
+        d = t.store_get()
+        w = d.get("wait") if isinstance(d, dict) and isinstance(d.get("wait"), dict) else {}
+        if w.get("kind") == "paused" and w.get("band") == band and PRECONDITION.get(w.get("step")) == d.get("state"):
+            waiting.append((t, d, w))
+    if band in bands:
+        del bands[band]
+        history = (doc.get("history") or []) + [{"band": band, "paused": False, "at": at, "by": by, "via": via, "reason": reason}]
+        if not _put_pauses(env, dict(doc, bands=bands, history=history)):
+            raise Refused(f"[tower] {band}: could not write {'/'.join(PAUSES)}; nothing unpaused")
+        say(f"[tower] {band}: the {BAND_NAMES[band]} band is unpaused by {by} via {via}")
+    elif not waiting:
+        raise Refused(f"[tower] {band}: not paused, and no ticket waits on it; nothing written")
+    requested, failed = 0, []
+    for t, d, w in waiting:
+        step = w["step"]
+        other = next((b for b in HELD_BY.get(step, ()) if b != band and b in bands), None)
+        if other:
+            if not t.store_put(dict(d, wait=dict(w, band=other))):
+                failed.append(t.ticket)
+            t.tell(f"{step} still held: the {BAND_NAMES[other]} band is paused")
+            continue
+        have = text(d.get("state"))
+        moved = {k: v for k, v in d.items() if k != "wait"}
+        moved["history"] = (d.get("history") or []) + [
+            {"step": "unpaused", "state": have, "at": now(), **attempt(d), "by": by, "via": via, "band": band,
+             "resumed": step}]
+        if not t.store_put(moved):
+            failed.append(t.ticket)
+            continue
+        if not t.publish(step):
+            t.tell(f"could not publish {step}")
+            t.record_failure(moved, step, have, f"could not publish {step}")
+            failed.append(t.ticket)
+            continue
+        t.tell(f"{step} requested again: the {BAND_NAMES[band]} band is unpaused")
+        requested += 1
+    if failed:
+        raise Refused(f"[tower] {band}: unpaused, but {', '.join(failed)} could not be requested again; "
+                      f"./go unpause BAND={band} again, or ./go resume")
+    return requested
+
+
 def main(argv, env=None):
     env = os.environ if env is None else env
     if argv[:1] == ["task"] and len(argv) in (2, 3) and (len(argv) == 2 or argv[1] == "--patch"):
@@ -789,12 +1036,18 @@ def main(argv, env=None):
     cmd = argv[0] if argv else ""
     ticket = argv[1] if len(argv) > 1 else ""
     if not cmd or not ticket or cmd not in ("open", "request", "answer", "step", "resume", "intake", "intake-confirm",
-                                            "screen-clear"):
+                                            "screen-clear", "close", "pause", "unpause"):
         say(USAGE)
         return 2
     tower = Tower(ticket, env)
     try:
-        if cmd == "open":
+        if cmd == "pause":
+            pause(ticket, env)
+        elif cmd == "unpause":
+            print(unpause(ticket, env))  # the one stdout line: how many steps were requested again
+        elif cmd == "close":
+            tower.close(env)
+        elif cmd == "open":
             tower.open()
         elif cmd == "request":
             tower.request(env)

@@ -48,6 +48,9 @@
 #   ./go request        start a ticket at requested: the product role asks or confirms, then the spec gate: TICKET=<id> [REQUEST_BY=<who>]
 #   ./go answer         answer a ticket's open question, then the product role again: TICKET=<id> ANSWER=<text>
 #   ./go screen-clear   clear a text the screen stopped, after reading it, and run its step again: TICKET=<id> (ADR 0091)
+#   ./go pause          pause a band: the tower moves no ticket into or through it: BAND=spec|build|test|release REASON=<text> (ADR 0149)
+#   ./go unpause        unpause it and run every step it held: BAND=<band> REASON=<text> (ADR 0149)
+#   ./go close          close a ticket at rest with an outcome: TICKET=<id> OUTCOME=dropped|superseded|pivoted REASON=<text> [SUPERSEDED_BY=<id>] (ADR 0149)
 #   ./go demo-rework    prove a NO-GO goes back to the worker with its verdict, then GO and merged
 #   ./go demo-mainline  prove main stays green without a queue: unjudged disjoint merges, an overlap reworked, a breaking merge bisected and reverted
 #   ./go assign         turn a ticket into a PR: TICKET=<id>
@@ -455,7 +458,7 @@ if [ "$cmd" = harness-conformance ]; then
   case "${AGENT_HARNESS:-}" in outside/*) socket_optional=1 ;; esac
 fi
 case "$cmd" in
-  up|down|test|demo|release|demo-rollback|demo-hold|demo-dast|demo-seam|demo-seam-plain|demo-network|e2e|resume|shell|gates|demo-gates|mutation-baseline|assign|demo-crew|record|demo-launch|review|demo-review|record-review|delivery-conformance|argo-conformance|flagger-conformance|flagger-proof|harness-conformance|codehost-conformance|gitlab-conformance|registry-conformance|unsigned-refused|board|demo-rework|demo-mainline|init|try|demo-init|console|logbook|network|dora|demo-console|request|answer|watch|cli)
+  up|down|test|demo|release|demo-rollback|demo-hold|demo-dast|demo-seam|demo-seam-plain|demo-network|e2e|resume|shell|gates|demo-gates|mutation-baseline|assign|demo-crew|record|demo-launch|review|demo-review|record-review|delivery-conformance|argo-conformance|flagger-conformance|flagger-proof|harness-conformance|codehost-conformance|gitlab-conformance|registry-conformance|unsigned-refused|board|demo-rework|demo-mainline|init|try|demo-init|console|logbook|network|dora|demo-console|request|answer|unpause|watch|cli)
     sock=""
     if [ "$engine" = podman ]; then
       sock=$(podman info --format '{{.Host.RemoteSocket.Path}}'); sock=${sock#unix://}

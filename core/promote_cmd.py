@@ -252,6 +252,28 @@ def _resolve_brief(
     return brief, author
 
 
+def _release_paused(env: dict[str, str]) -> str:
+    """The refusal of a GO while the Release band is paused (docs/adr/0149 §4),
+    or "". NO-GO and PREPARE never read it: a rollback is never held."""
+    store = (env.get("STATE_STORE") or "").strip()
+    if not store:
+        return ""
+    got = cmd_util.run_sh(Path("adapters") / store / "get.sh", "pauses", "bands", env=env, capture_stdout=True)
+    if got.returncode == 1:
+        return ""
+    try:
+        doc = json.loads(got.stdout) if got.returncode == 0 else None
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict):
+        return "cannot read pauses/bands to know whether Release is paused; nothing moved"
+    rec = (doc.get("bands") or {}).get("release") if isinstance(doc.get("bands"), dict) else None
+    if not isinstance(rec, dict):
+        return ""
+    return (f"the Release band is paused by {rec.get('by')} via {rec.get('via')} since {rec.get('since')}: "
+            f"{rec.get('reason')}; NO-GO and rollback stay open")
+
+
 def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -> int:
     """Validate held canary, present brief, read human decision, and shift or roll back."""
     _ = argv
@@ -346,6 +368,9 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
         )
     if answer != "GO":
         cmd_util.nogo(_GATE, f'answer "{answer}" is neither GO nor NO-GO; nothing moved')
+    paused = _release_paused(cur_env)
+    if paused:
+        cmd_util.nogo(_GATE, paused)
 
     if cmd_util.run_sh(
         delivery_dir / "shift.sh", "100", env=cur_env, stdout_to_stderr=True
