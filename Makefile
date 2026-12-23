@@ -1290,7 +1290,9 @@ pause: ## Pause a band, the tower moves no ticket into or through it: BAND=spec|
 	@printf 'GO: pause — %s paused by %s via %s\n' "$(BAND)" "$${PAUSE_BY:-unauthenticated}" "$${PAUSE_VIA:-cli}"
 
 unpause: ## Unpause a band and run every step it held: BAND=<band> REASON=<text> [PAUSE_BY=<who>] (docs/adr/0149)
-	@n=$$(sh core/tower.sh unpause "$(BAND)") || { printf 'NO-GO: unpause — band %s: see the [tower] lines above\n' "$(BAND)"; exit 1; }; \
+	@log=$$(sh core/tower.sh unpause "$(BAND)" 2>&1 >/dev/null); rc=$$?; printf '%s\n' "$$log" >&2; \
+	[ $$rc -eq 0 ] || { printf 'NO-GO: unpause — band %s: see the [tower] lines above\n' "$(BAND)"; exit 1; }; \
+	n=$$(printf '%s\n' "$$log" | sed -n 's/^\[tower\] [a-z]*: \([0-9][0-9]*\) step(s) requested again$$/\1/p' | tail -n 1); \
 	sh adapters/$(ORCHESTRATOR)/run.sh || { printf 'NO-GO: unpause — a step failed after the unpause; see the [tower] lines above\n'; exit 1; }; \
 	printf 'GO: unpause — %s unpaused by %s via %s; %s step(s) requested again\n' "$(BAND)" "$${PAUSE_BY:-unauthenticated}" "$${PAUSE_VIA:-cli}" "$$n"
 

@@ -929,7 +929,7 @@ def _put_pauses(env, doc):
 def pause(band, env):
     """Pause BAND (docs/adr/0149 §3): the tower moves no ticket into or through it."""
     if band not in BAND_NAMES:
-        raise Refused(f"[tower] {band}: not a band; one of {', '.join(BAND_NAMES)}", 2)
+        raise Refused(f"[tower] {band}: not a band; one of {', '.join(BAND_NAMES)}")
     reason = reason_of(env)
     probe = Tower("pauses", env)
     try:
@@ -952,7 +952,7 @@ def unpause(band, env):
     """Unpause BAND (docs/adr/0149 §3) and request again every step held on it
     whose rows have no other paused band. Returns how many were requested."""
     if band not in BAND_NAMES:
-        raise Refused(f"[tower] {band}: not a band; one of {', '.join(BAND_NAMES)}", 2)
+        raise Refused(f"[tower] {band}: not a band; one of {', '.join(BAND_NAMES)}")
     reason = reason_of(env)
     probe = Tower("pauses", env)
     try:
@@ -1044,7 +1044,8 @@ def main(argv, env=None):
         if cmd == "pause":
             pause(ticket, env)
         elif cmd == "unpause":
-            print(unpause(ticket, env))  # the one stdout line: how many steps were requested again
+            n = unpause(ticket, env)
+            say(f"[tower] {ticket}: {n} step(s) requested again")  # make unpause reads the count from this line
         elif cmd == "close":
             tower.close(env)
         elif cmd == "open":
