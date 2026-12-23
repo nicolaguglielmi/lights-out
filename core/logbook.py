@@ -1078,7 +1078,7 @@ def roles(docs, held):
         # The role's skills (docs/adr/0144, 0149 §7): "off" while the profile's
         # ROLE_SKILLS is off, the SKILLS= paths when it is on.
         skills = switch if is_unread(switch) else "off" if switch == "off" \
-            else ((keys or {}).get("SKILLS") or "").split()
+            else ((keys or {}).get("SKILLS") or "").strip().strip('"').strip("'").split()
         configured = None if keys is None else {
             "provider": env("MODEL_PROVIDER") or None, "model": env("MODEL") or None,
             "harness": keys.get("HARNESS") or env("AGENT_HARNESS") or None, "thinking": keys.get("THINKING") or None,

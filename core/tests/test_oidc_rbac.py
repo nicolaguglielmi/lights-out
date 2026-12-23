@@ -468,12 +468,14 @@ class RbacExtractionRoutesAndAuditTest(unittest.TestCase):
             ("POST", "/v1/resume"),
             ("POST", "/v1/watch-once"),
             ("POST", "/v1/freeze"),
+            ("POST", "/v1/pause"),
+            ("POST", "/v1/close"),
         ]
         launcher_routes = [
             ("POST", "/v1/go-for-launch"),
             ("POST", "/v1/rollback"),
         ]
-        self.assertEqual(len(viewer_routes) + len(dev_routes) + len(op_routes) + len(launcher_routes), 17)
+        self.assertEqual(len(viewer_routes) + len(dev_routes) + len(op_routes) + len(launcher_routes), 19)
 
         matrix = {
             None: set(),

@@ -9,7 +9,7 @@
 # or console/.
 #   a. With stub sources in a throwaway root, core/logbook.sh runs twice:
 #      one GO line each, the two files byte-equal, and byte-equal to the
-#      golden fixtures/logbook/golden-1.6.json, written by hand from the
+#      golden fixtures/logbook/golden-1.9.json, written by hand from the
 #      plan at 1.0, its 1.1 rows checked one by one against ADR 0055 §6 and
 #      its 1.2 `adrs` against the stub map (docs/adr/0059 §3), its 1.3
 #      `agents` against the stub contract (docs/adr/0073 §10), its 1.4 `why`
@@ -58,17 +58,17 @@
 #      The kanban's every card sits in its ticket's state's column, and moves
 #      when the tower moves the ticket (docs/adr/0055 §7).
 #   b. The golden validates against every committed schema of its major
-#      (1.0 to 1.6), and against the schema file of its own minor; so do the
-#      old fixtures, golden-1.5.json, golden-1.4.json, golden-1.3.json and golden-1.2.json (their own minors
+#      (1.0 to 1.9), and against the schema file of its own minor; so do the
+#      old fixtures, golden-1.8.json down to golden-1.6.json, golden-1.5.json, golden-1.4.json, golden-1.3.json and golden-1.2.json (their own minors
 #      and the ones before).
 #   c. The committed snapshot, when there is one, validates, and its
 #      spec.sha256 values are the committed tickets' (§4). A README with no
 #      snapshot is drift; with neither, this point is skipped.
 #   d. console/ names no adapter, no .crew/ and no store; serve.py starts
 #      `core/logbook.sh`, `core/promote.sh`, `gates/spec.sh`,
-#      `core/spec.py draft` and `make answer` / `make request` only, and has
-#      four POST routes (docs/adr/0055 §2, docs/adr/0059 §4); index.html
-#      fetches /v1/ only, POSTs to those four routes; `draggable` and the drag or drop handlers
+#      `core/spec.py draft` and its make recipes only, and has thirteen POST
+#      routes (docs/adr/0055 §2, docs/adr/0059 §4, 0090 §8, 0125, 0149 §6);
+#      index.html fetches /v1/ only, POSTs to those routes; `draggable` and the drag or drop handlers
 #      appear only in the launch code, and a `draggable` value is conditional,
 #      so only the held release's card drags (docs/adr/0079 §3, §5, which
 #      amends docs/adr/0059 §1 for that one gesture). The
@@ -104,6 +104,13 @@
 #      again on a logbook with one fact planted wrong.
 #   f. Every numeric policy key has a "# Provenance, <kind>:" line above it
 #      (Consequences).
+#   M106 (docs/adr/0149): the 1.9 golden over stubs with Build paused, ticket
+#      0012 held and 0014 closed, its fields checked by hand (h19) and typed by
+#      the 1.9 schema; the page's `bands` are core/tower.py's BANDS and its
+#      `role` names, per agent step, the roles/ directory the spend entries
+#      name; POST /v1/pause and /v1/close refuse snapshot, public, a role below
+#      operator, a bad body, an unknown or closed ticket and a press already
+#      running, running nothing (e1, e7, e8).
 # Before any of that, every checker runs on a bad input and must reject it:
 # a gate that cannot fail is not a gate.
 set -eu
@@ -112,7 +119,8 @@ name=logbook
 
 repo=$(pwd)
 stub="$repo/fixtures/logbook/stub"
-golden="$repo/fixtures/logbook/golden-1.8.json"
+golden="$repo/fixtures/logbook/golden-1.9.json"
+golden18="$repo/fixtures/logbook/golden-1.8.json"
 golden17="$repo/fixtures/logbook/golden-1.7.json"
 golden16="$repo/fixtures/logbook/golden-1.6.json"
 golden15="$repo/fixtures/logbook/golden-1.5.json"
@@ -128,7 +136,8 @@ for tool in python3 jq curl git sha256sum timeout; do
   command -v "$tool" >/dev/null 2>&1 || nogo "$tool is not installed; this gate runs in the workbench"
 done
 python3 -c 'import jsonschema' 2>/dev/null || nogo "python3 cannot import jsonschema; it is in the workbench lock (docs/adr/0047 §2)"
-[ -f "$golden" ] || nogo "fixtures/logbook/golden-1.8.json not found"
+[ -f "$golden" ] || nogo "fixtures/logbook/golden-1.9.json not found"
+[ -f "$golden18" ] || nogo "fixtures/logbook/golden-1.8.json not found (the old-logbook fixture)"
 [ -f "$golden17" ] || nogo "fixtures/logbook/golden-1.7.json not found (the old-logbook fixture)"
 [ -f "$golden16" ] || nogo "fixtures/logbook/golden-1.6.json not found (the old-logbook fixture)"
 [ -f "$golden15" ] || nogo "fixtures/logbook/golden-1.5.json not found (the old-logbook fixture)"
@@ -221,14 +230,15 @@ def cmd_names(root):
 
 
 # What console/serve.py may run (docs/adr/0047 §3, docs/adr/0055 §2,
-# docs/adr/0059 §4, docs/adr/0090 §8, docs/adr/0125 §2).
+# docs/adr/0059 §4, docs/adr/0090 §8, docs/adr/0125 §2, docs/adr/0149 §6).
 SCRIPTS = {"core/logbook.sh", "core/promote.sh", "gates/spec.sh", "core/console_ops.sh"}
-MAKES = {"answer", "request", "intake", "intake-confirm", "assign", "resume", "watch"}
+MAKES = {"answer", "request", "intake", "intake-confirm", "assign", "resume", "watch", "pause", "unpause", "close"}
 GETS = {"/v1/logbook.json", "/v1/console.json", "/v1/events", "/v1/charts.json"}
 WRITES = {
     "/v1/go-for-launch", "/v1/answer", "/v1/spec-check", "/v1/request",
     "/v1/intake", "/v1/intake-confirm",
     "/v1/assign", "/v1/resume", "/v1/watch-once", "/v1/rollback", "/v1/freeze",
+    "/v1/pause", "/v1/close",
 }
 DRAG = r"(?:drag|dragstart|dragover|dragend|dragenter|dragleave|drop)"
 
@@ -487,6 +497,8 @@ def cmd_prov(mode, *paths):
 # twin: ci/board.sh a): `next` is core/tower.py's NEXT, `who` names every step
 # of PRECONDITION and no other, each with a sentence that carries no number of
 # its own, and the four bands' states, concatenated, are the reader's COLUMNS.
+# docs/adr/0149 §1, §8: `bands` is a copy of core/tower.py's BANDS, and `role`
+# names the roles/ directory of each step an agent runs, no other step.
 def cmd_machine(path):
     page = open(path, encoding="utf-8").read()
     m = re.search(r'<script type="application/json" id="tower-machine">(.*?)</script>', page, re.S)
@@ -531,6 +543,40 @@ def cmd_machine(path):
     states = [s for b in bands for s in b["states"]]
     if states != list(logbook.COLUMNS):
         die(f"the bands' states {states} are not core/logbook.py's COLUMNS {list(logbook.COLUMNS)}")
+    if bands != tower.BANDS:
+        die(f"bands are {bands}, core/tower.py's BANDS are {tower.BANDS}")
+    role = machine.get("role")
+    if not isinstance(role, dict):
+        die(f"role is {role!r}, want an object of one roles/ directory per step an agent runs")
+    for step, name in role.items():
+        if step not in tower.PRECONDITION:
+            die(f"role names the step {step!r}, which core/tower.py does not have")
+        if not isinstance(name, str) or not os.path.isfile(os.path.join("roles", name, "role.env")):
+            die(f"role[{step}] is {name!r}, not a directory of roles/")
+    if role != ROLE:
+        die(f"role differs at {sorted(k for k in set(role) | set(ROLE) if role.get(k) != ROLE.get(k))}: {role}, want {ROLE}")
+
+
+# Which role runs which step (docs/adr/0149 §8, the names fixed at build); spec,
+# ci, merge and mainline run no role.
+ROLE = {"interview": "product", "intake-answer": "product", "clarify": "product", "answer": "product",
+        "perimeter": "architect", "assign": "dev-worker", "rework": "dev-worker",
+        "review": "test-reviewer", "release": "release"}
+
+
+# And the same, against what was spent: every spend entry the tower recorded
+# names the step's role.
+def cmd_spendroles(page, *docs):
+    m = re.search(r'<script type="application/json" id="tower-machine">(.*?)</script>', open(page, encoding="utf-8").read(), re.S)
+    if not m:
+        die(f"{page} embeds no tower-machine table")
+    role = json.loads(m.group(1)).get("role") or {}
+    seen = [(e.get("step"), e.get("role")) for d in docs for e in (load(d).get("spend") or [])]
+    if not seen:
+        die("no spend entry to compare the page's role with; the check would prove nothing")
+    bad = sorted({(s, r) for s, r in seen if role.get(s) != r}, key=str)
+    if bad:
+        die("; ".join(f"step {s} was spent as {r}, the page's role says {role.get(s)}" for s, r in bad))
 
 
 # The network screen's words as the console embeds them (docs/adr/0071 §5, the
@@ -606,7 +652,7 @@ jq 'del(.launch)' "$golden" > "$st/bad-missing.json"
 jq '.schema = "lights-out/logbook/9.0"' "$golden" > "$st/bad-major.json"
 # 1.2 (docs/adr/0059 §3): the document's own minor has its schema file, and
 # `adrs` is typed.
-jq '.schema = "lights-out/logbook/1.9"' "$golden" > "$st/bad-minor.json"
+jq '.schema = "lights-out/logbook/1.10"' "$golden" > "$st/bad-minor.json"
 jq '.adrs.items[0].number = 59' "$golden" > "$st/bad-adr-number.json"
 jq '.adrs.items[0].files = "app/backend/router.py"' "$golden" > "$st/bad-adr-files.json"
 jq '.adrs.map_sha = 5' "$golden" > "$st/bad-adr-sha.json"
@@ -638,6 +684,14 @@ jq '(.tickets[] | select(.id == "0010") | .ci.seconds.risk) = "1"' "$golden" > "
 jq '.roles[0].state = "busy"' "$golden" > "$st/bad-role-state.json"
 jq '(.tickets[] | select(.id == "0003") | .live.tokens) = "2210000"' "$golden" > "$st/bad-live-tokens.json"
 jq '.spend.burn.hourly |= .[0:23]' "$golden" > "$st/bad-burn-hourly.json"
+# 1.9 (docs/adr/0149 §7): pauses, a ticket's hold and close, and a role's skills are typed.
+jq '.pauses.bands[1].paused = "yes"' "$golden" > "$st/bad-pause-flag.json"
+jq '.pauses.bands = "build"' "$golden" > "$st/bad-pause-bands.json"
+jq '.pauses.history = {}' "$golden" > "$st/bad-pause-history.json"
+jq '(.tickets[] | select(.id == "0012") | .paused.since) = 5' "$golden" > "$st/bad-held-since.json"
+jq '(.tickets[] | select(.id == "0014") | .closed.reason) = 5' "$golden" > "$st/bad-closed-reason.json"
+jq '(.tickets[] | select(.id == "0014") | .closed.superseded_by) = 9' "$golden" > "$st/bad-closed-by.json"
+jq '.roles[0].configured.skills = true' "$golden" > "$st/bad-role-skills.json"
 (
   cd "$st"
   must_reject "schema validation (an enum value)" valid bad-enum.json
@@ -669,6 +723,13 @@ jq '.spend.burn.hourly |= .[0:23]' "$golden" > "$st/bad-burn-hourly.json"
   must_reject "schema validation (a role's state outside running, ran and idle)" valid bad-role-state.json
   must_reject "schema validation (a run in flight's tokens that is not an integer)" valid bad-live-tokens.json
   must_reject "schema validation (a burn of 23 hours)" valid bad-burn-hourly.json
+  must_reject "schema validation (a band's paused that is not a boolean)" valid bad-pause-flag.json
+  must_reject "schema validation (pauses.bands that is not a list)" valid bad-pause-bands.json
+  must_reject "schema validation (pauses.history that is not a list)" valid bad-pause-history.json
+  must_reject "schema validation (a hold's since that is not a string)" valid bad-held-since.json
+  must_reject "schema validation (a close's reason that is not a string)" valid bad-closed-reason.json
+  must_reject "schema validation (a close's superseded_by that is not a string or null)" valid bad-closed-by.json
+  must_reject "schema validation (a role's skills that are neither off, a list nor unread)" valid bad-role-skills.json
   must_accept "schema validation" valid "$golden"
 ) || exit 1
 
@@ -710,7 +771,8 @@ class H:
             return
     def do_POST(self):
         if self.path not in ("/v1/go-for-launch", "/v1/answer", "/v1/spec-check", "/v1/intake", "/v1/intake-confirm",
-                             "/v1/assign", "/v1/resume", "/v1/watch-once", "/v1/rollback", "/v1/freeze", "/v1/request"):
+                             "/v1/assign", "/v1/resume", "/v1/watch-once", "/v1/rollback", "/v1/freeze",
+                             "/v1/pause", "/v1/close", "/v1/request"):
             return
         subprocess.run(["sh", "core/promote.sh"], check=False)
         subprocess.run(["sh", "core/logbook.sh"], check=False)
@@ -724,11 +786,18 @@ class H:
         subprocess.run(["make", "--no-print-directory", "assign", "TICKET=1"], check=False)
         subprocess.run(["make", "--no-print-directory", "resume", "TICKET=1"], check=False)
         subprocess.run(["make", "--no-print-directory", "watch", "ONCE=1"], check=False)
+        subprocess.run(["make", "--no-print-directory", "pause", "BAND=build"], check=False)
+        subprocess.run(["make", "--no-print-directory", "unpause", "BAND=build"], check=False)
+        subprocess.run(["make", "--no-print-directory", "close", "TICKET=1"], check=False)
 PY
 { cat "$st/serve-good.py"; printf 'subprocess.run(["sh", "adapters/x/get.sh"])\n'; } > "$st/serve-adapter.py"
 sed 's|"/v1/request"):|"/v1/request", "/other"):|' "$st/serve-good.py" > "$st/serve-two-posts.py"
 sed 's|"answer", "TICKET=1"|"release", "TICKET=1"|' "$st/serve-good.py" > "$st/serve-make.py"
 sed 's|"request", "TICKET=1"|"answer", "TICKET=1"|' "$st/serve-good.py" > "$st/serve-no-request-recipe.py"
+sed 's|"pause", "BAND=build"|"answer", "BAND=build"|' "$st/serve-good.py" > "$st/serve-no-pause-recipe.py"
+sed 's|"close", "TICKET=1"|"answer", "TICKET=1"|' "$st/serve-good.py" > "$st/serve-no-close-recipe.py"
+sed 's|"/v1/pause", ||' "$st/serve-good.py" > "$st/serve-no-pause-route.py"
+sed 's|"/v1/close", ||' "$st/serve-good.py" > "$st/serve-no-close-route.py"
 sed 's|"request", "TICKET=1"|"request", "deploy", "TICKET=1"|' "$st/serve-good.py" > "$st/serve-two-targets.py"
 sed 's|check=False)|check=False, shell=True)|' "$st/serve-good.py" > "$st/serve-shell.py"
 sed 's|"/v1/console.json"|"/v1/console.json", "/v1/extra"|' "$st/serve-good.py" > "$st/serve-route.py"
@@ -745,11 +814,11 @@ sed '/core\/spec.py/d' "$st/serve-good.py" > "$st/serve-no-draft.py"
 sed 's|\["sh", "core/logbook.sh"\]|["sh", script]|' "$st/serve-good.py" > "$st/serve-computed.py"
 { cat "$st/serve-good.py"; printf '\n\nclass X:\n    def do_DELETE(self):\n        pass\n'; } > "$st/serve-delete.py"
 must_accept "serve.py" serve "$st/serve-good.py"
-for v in adapter two-posts shell route no-events-route git delete make no-request-recipe two-targets no-request-route no-spec-route gate no-gate python python-c spec-command no-draft computed; do
+for v in adapter two-posts shell route no-events-route git delete make no-request-recipe no-pause-recipe no-close-recipe no-pause-route no-close-route two-targets no-request-route no-spec-route gate no-gate python python-c spec-command no-draft computed; do
   must_reject "serve.py ($v)" serve "$st/serve-$v.py"
 done
 
-# index.html: GET fetch on /v1/, a POST fetch to each of the six routes, and
+# index.html: GET fetch on /v1/, a POST fetch to each write route, and
 # drag and drop only for the held release (docs/adr/0079 §3, §5).
 cat > "$st/index-good.html" <<'HTML'
 <!-- no drag-and-drop here but the held release's: a dropdown is a select -->
@@ -779,6 +848,8 @@ fetch("/v1/resume", {method: 'POST', body: '{}'});
 fetch("/v1/watch-once", {method: 'POST', body: '{}'});
 fetch("/v1/rollback", {method: 'POST', body: '{}'});
 fetch("/v1/freeze", {method: 'POST', body: '{}'});
+fetch("/v1/pause", {method: 'POST', body: '{}'});
+fetch("/v1/close", {method: 'POST', body: '{}'});
 const label = "drop";
 </script>
 HTML
@@ -792,6 +863,10 @@ sed "s|\"/v1/spec-check\", {method: 'POST', body|\"/v1/spec-check\", {body|" "$s
 sed "s|\"/v1/request\", {method: 'POST', body|\"/v1/request\", {body|" "$st/index-good.html" > "$st/index-get-request.html"
 sed '/"\/v1\/request"/d' "$st/index-good.html" > "$st/index-no-request.html"
 sed '/"\/v1\/spec-check"/d' "$st/index-good.html" > "$st/index-no-spec.html"
+sed '/"\/v1\/pause"/d' "$st/index-good.html" > "$st/index-no-pause.html"
+sed '/"\/v1\/close"/d' "$st/index-good.html" > "$st/index-no-close.html"
+sed "s|\"/v1/pause\", {method: 'POST', body|\"/v1/pause\", {body|" "$st/index-good.html" > "$st/index-get-pause.html"
+sed "s|\"/v1/close\", {method: 'POST', body|\"/v1/close\", {body|" "$st/index-good.html" > "$st/index-get-close.html"
 sed 's|<script>|<script>var x = new XMLHttpRequest();|' "$st/index-good.html" > "$st/index-xhr.html"
 sed 's|<script>|<li draggable="true">card</li><script>|' "$st/index-good.html" > "$st/index-draggable-attr.html"
 sed 's|<script>|<script>h("li", {draggable: true});|' "$st/index-good.html" > "$st/index-draggable-key.html"
@@ -817,7 +892,8 @@ sed 's|return h("div", {cls: "col"});|col.addEventListener("dragover", stop); re
 sed 's|<style>|<div draggable="true">x</div><style>|' "$st/index-good.html" > "$st/index-draggable-markup.html"
 sed 's|return h("div", {cls: "col"});|x.draggable = true; launch(); return h("div", {cls: "col"});|' "$st/index-good.html" > "$st/index-draggable-prop-launch.html"
 must_accept "index.html" index "$st/index-good.html"
-for v in external other put post-elsewhere get-go get-answer get-spec get-request no-request no-spec xhr \
+for v in external other put post-elsewhere get-go get-answer get-spec get-request get-pause get-close \
+  no-request no-spec no-pause no-close xhr \
   draggable-attr draggable-key draggable-prop draggable-set ondrop-attr ondragover-key ondragstart-string ondragend-prop \
   listener-drop listener-dragover listener-dragenter listener-dragleave listener-dragstart \
   draggable-other-card draggable-column draggable-unconditional ondrop-column ondragover-column listener-column \
@@ -830,12 +906,13 @@ done
 python3 - "$st" <<'PY' || nogo "could not build the good tower-machine"
 import json, sys
 sys.path.insert(0, "core")
-import tower, logbook
-cols = list(logbook.COLUMNS)
+import tower
 machine = {"next": tower.NEXT, "who": {s: "The " + s + " step runs" for s in tower.PRECONDITION},
            "actor": {s: "tower" for s in tower.PRECONDITION},
-           "bands": [{"band": b, "name": b.title(), "states": cols[i:j]} for b, (i, j) in
-                     zip(("spec", "build", "test", "release"), ((0, 3), (3, 5), (5, 9), (9, 13)))]}
+           "bands": tower.BANDS,
+           "role": {"interview": "product", "intake-answer": "product", "clarify": "product", "answer": "product",
+                    "perimeter": "architect", "assign": "dev-worker", "rework": "dev-worker",
+                    "review": "test-reviewer", "release": "release"}}
 open(sys.argv[1] + "/machine-good.json", "w").write(json.dumps(machine))
 PY
 # wrap_machine JSON_FILE OUT: a page that embeds that JSON as the console does.
@@ -868,6 +945,23 @@ mach bands-name '.bands[0].name = ""'
 mach states-swapped '.bands[2].states |= reverse'
 mach states-dropped '.bands[3].states |= .[0:3]'
 mach states-extra '.bands[0].states += ["assigned"]'
+mach band-name-other '.bands[2].name = "Test"'
+mach band-state-moved '.bands[1].states += ["review"] | .bands[2].states -= ["review"]'
+mach band-key-extra '.bands[0].color = "blue"'
+mach role-absent 'del(.role)'
+mach role-not-object '.role = ["product"]'
+mach role-missing 'del(.role.rework)'
+mach role-extra-step '.role.deploy = "release"'
+mach role-on-a-gate '.role.ci = "dev-worker"'
+mach role-not-a-directory '.role.assign = "dev"'
+mach role-swapped '.role.review = "dev-worker"'
+mach role-not-string '.role.release = 3'
+printf '{"spend": [{"step": "assign", "role": "dev-worker"}]}\n' > "$st/spend-good.json"
+printf '{"spend": [{"step": "assign", "role": "test-reviewer"}]}\n' > "$st/spend-other.json"
+printf '{"spend": []}\n' > "$st/spend-none.json"
+must_accept "the page's roles against the spend" spendroles "$st/machine-good.html" "$st/spend-good.json"
+must_reject "the page's roles against the spend (another role)" spendroles "$st/machine-good.html" "$st/spend-other.json"
+must_reject "the page's roles against the spend (nothing spent)" spendroles "$st/machine-good.html" "$st/spend-none.json"
 
 # The network screen's words (docs/adr/0071 §5): the good copy is the table
 # core/network.py prints, and each rule is broken once on a copy.
@@ -1107,7 +1201,7 @@ ADR
 
 # The hash of that one commit, which the golden's source.commit and adrs.map_sha
 # name; it changes with any byte of stub_tree, of the tickets or of the commit.
-stub_commit=84053a90946597e4bed5eefc189c23465ee97392
+stub_commit=a94f607f04481d05f403a833c4350c4f2d8e1379
 
 # mkroot DIR: core/, ci/, gates/ symlinked from this repository, a copy of
 # console/, stub policy files, a stub contract, tickets, tower documents (one
@@ -1167,6 +1261,22 @@ STUB
     printf 'resume:\n\t@printf '"'"'resume %%s\\n'"'"' "$(TICKET)" >> effects.log\n\t@echo "GO: resume"\n'
     printf 'watch:\n\t@printf '"'"'watch %%s\\n'"'"' "$(ONCE)" >> effects.log\n\t@echo "GO: watch"\n'
   } > "$r/Makefile"
+  # docs/adr/0149 §6: the recipes read the environment. pause waits while
+  # hold.flag exists, so a second press can find one running; unpause answers
+  # NO-GO for `test`, as the tower does for a band that is not paused.
+  cat >> "$r/Makefile" <<'MK'
+pause:
+	@printf 'pause %s %s %s %s\n' "$$BAND" "$$REASON" "$$PAUSE_BY" "$$PAUSE_VIA" >> effects.log
+	@i=0; while [ -f hold.flag ] && [ $$i -lt 150 ]; do sleep 0.2; i=$$((i + 1)); done
+	@echo "GO: pause — $$BAND paused by $$PAUSE_BY via $$PAUSE_VIA"
+unpause:
+	@printf 'unpause %s %s %s %s\n' "$$BAND" "$$REASON" "$$PAUSE_BY" "$$PAUSE_VIA" >> effects.log
+	@[ "$$BAND" != test ] || { echo "NO-GO: unpause — test is not paused"; exit 1; }
+	@echo "GO: unpause — $$BAND unpaused by $$PAUSE_BY via $$PAUSE_VIA; 1 step(s) requested again"
+close:
+	@printf 'close %s %s %s [%s] %s %s\n' "$$TICKET" "$$OUTCOME" "$$REASON" "$$SUPERSEDED_BY" "$$CLOSE_BY" "$$CLOSE_VIA" >> effects.log
+	@echo "GO: close — $$TICKET closed ($$OUTCOME) by $$CLOSE_BY via $$CLOSE_VIA"
+MK
   mkdir -p "$r/adapters/stub-flags" "$r/adapters/stub-charts"
   cat > "$r/adapters/stub-flags/set.sh" <<'STUB'
 #!/bin/sh
@@ -1207,7 +1317,7 @@ run_reader() {
     STATE_STORE=stub-state DELIVERY=stub-delivery TICKETS_DIR=tickets RELEASE_RECORD=release.json \
     RELEASES_LOG=releases.jsonl PROMOTE_OUT=promote POSTMORTEM_DIR=postmortem WORKLOAD_CONTRACT=contract \
     MODEL_PROVIDER=gemini MODEL=gemini-3.8-flash AGENT_HARNESS=gemini-cli ROLES_DIR= CREW_DIR= \
-    WINDOW_DAYS= "$@" sh core/logbook.sh 2>reader.err </dev/null) && rc=0 || rc=$?
+    WINDOW_DAYS= ROLE_SKILLS= "$@" sh core/logbook.sh 2>reader.err </dev/null) && rc=0 || rc=$?
 }
 
 [ -f "$repo/core/logbook.sh" ] || nogo "core/logbook.sh not found"
@@ -1218,15 +1328,15 @@ mkroot "$root"
 
 # --- a. the reader, twice, against the golden --------------------------------
 run_reader LOGBOOK_FILE=out1.json
-[ "$out" = "GO: logbook — out1.json, 9 tickets" ] \
-  || nogo "core/logbook.sh printed '$out' (exit $rc), want 'GO: logbook — out1.json, 9 tickets'" "$(cat "$root/reader.err")"
+[ "$out" = "GO: logbook — out1.json, 11 tickets" ] \
+  || nogo "core/logbook.sh printed '$out' (exit $rc), want 'GO: logbook — out1.json, 11 tickets'" "$(cat "$root/reader.err")"
 run_reader LOGBOOK_FILE=out2.json
-[ "$out" = "GO: logbook — out2.json, 9 tickets" ] \
-  || nogo "the second run printed '$out' (exit $rc), want 'GO: logbook — out2.json, 9 tickets'" "$(cat "$root/reader.err")"
+[ "$out" = "GO: logbook — out2.json, 11 tickets" ] \
+  || nogo "the second run printed '$out' (exit $rc), want 'GO: logbook — out2.json, 11 tickets'" "$(cat "$root/reader.err")"
 cmp -s "$root/out1.json" "$root/out2.json" \
   || nogo "two runs over the same sources wrote different bytes (ADR 0047 §2: no clock)" "$(diff "$root/out1.json" "$root/out2.json" | head -20)"
 cmp -s "$root/out1.json" "$golden" \
-  || nogo "the logbook over the stub sources is not fixtures/logbook/golden-1.8.json" "$(diff "$golden" "$root/out1.json" | head -40)"
+  || nogo "the logbook over the stub sources is not fixtures/logbook/golden-1.9.json" "$(diff "$golden" "$root/out1.json" | head -40)"
 
 # The ADRs (docs/adr/0059 §3). The golden is only the bytes the reader wrote
 # the day it was blessed; these are the rules, worked out again from the
@@ -1247,7 +1357,7 @@ jq -e --arg sha "$stub_commit" '
   and (.adrs.items | map({(.number): .adrs}) | add) == {"0001": ["0002", "0003"], "0002": ["0001"], "0003": ["0001"]}
   and (.adrs.items | map({(.number): .tickets}) | add) == {"0001": ["0001", "0007"], "0002": ["0002", "0004", "0008", "0010"], "0003": ["0003", "0006"]}
   and (.tickets | map({(.id): .adrs}) | add) == {"0001": ["0001"], "0002": ["0002"], "0003": ["0003"], "0004": [],
-       "0005": [], "0007": [], "0008": ["0002"], "0009": [], "0010": ["0002"]}' "$root/out1.json" >/dev/null \
+       "0005": [], "0007": [], "0008": ["0002"], "0009": [], "0010": ["0002"], "0012": [], "0014": []}' "$root/out1.json" >/dev/null \
   || nogo "the stub map's ADRs are not what the stub files give" \
     "$(jq -c '{adrs: (.adrs | if has("items") then {map_sha, items: [.items[] | del(.text)]} else . end), tickets: [.tickets[] | {id, adrs}]}' "$root/out1.json")"
 for f in "$root"/docs/adr/*.md; do
@@ -1281,8 +1391,8 @@ hand_13() {
   # shellcheck disable=SC2016 # $old is jq's own variable
   # The one top-level key 1.3 adds is ADR 0073's `agents` (§10); ADR 0071 and ADR 0078 add none;
   # 1.5 adds `dora` and `spend` (docs/adr/0082, 0083, amendments of 2026-11-13).
-  h13 "nothing new at the top level but agents, dora, spend, roles, roles_summary and intakes, and the schema is 1.8" \
-    '.schema == "lights-out/logbook/1.8" and (keys == ($old[0] | keys + ["agents", "dora", "spend", "roles", "roles_summary", "intakes"] | sort))' "$1" || return 1
+  h13 "nothing new at the top level but agents, dora, spend, roles, roles_summary, intakes and pauses, and the schema is 1.9" \
+    '.schema == "lights-out/logbook/1.9" and (keys == ($old[0] | keys + ["agents", "dora", "spend", "roles", "roles_summary", "intakes", "pauses"] | sort))' "$1" || return 1
   h13 "0010's two attempts, as the tower recorded them" \
     "$t10 | (.tasks | map(.attempt)) == [1, 2]" "$1" || return 1
   h13 "0010 attempt 1: members impl and tests, in that order, with their harness, model and perimeter" \
@@ -1402,7 +1512,7 @@ h14() {
 t03='(.tickets[] | select(.id == "0003"))'
 t02='(.tickets[] | select(.id == "0002"))'
 hand_14() {
-  h14 "the schema is 1.8 (1.4's fields are kept)" '.schema == "lights-out/logbook/1.8"' "$1" || return 1
+  h14 "the schema is 1.9 (1.4's fields are kept)" '.schema == "lights-out/logbook/1.9"' "$1" || return 1
   h14 "0003 is at attempt 2, PR 3, with two ci runs and one rework in its history" \
     "$t03 | .attempt == 2 and .pr.number == 3 and ([.history[] | select(.step == \"ci\")] | length) == 2
       and ([.history[] | select(.step == \"rework\")] | length) == 1" "$1" || return 1
@@ -1589,13 +1699,13 @@ h15() {
 }
 # shellcheck disable=SC2016 # $t, $s7 and the dollar amounts are jq's and the record's, not the shell's
 hand_15() {
-  h15 "the schema is 1.8 (1.5's fields are kept)" '.schema == "lights-out/logbook/1.8"' "$1" || return 1
+  h15 "the schema is 1.9 (1.5's fields are kept)" '.schema == "lights-out/logbook/1.9"' "$1" || return 1
   h15 "spend per ticket: 0003 \$1.1625 over 2 runs, 420 s of agents, 1,200 s elapsed; 0010 \$0 over 2, 1 unknown, 30 s, 5,400 s; the others 0 runs with their elapsed time" \
-    '.spend.tickets as $t | ($t | keys) == ["0001","0002","0003","0004","0005","0007","0008","0009","0010"]
+    '.spend.tickets as $t | ($t | keys) == ["0001","0002","0003","0004","0005","0007","0008","0009","0010","0012","0014"]
       and ($t["0003"] | .runs == 2 and .unknown == 0 and .agent_s == 420 and .elapsed_s == 1200 and ((.cost_usd - 1.1625) | fabs) < 0.000001)
       and ($t["0010"] | .runs == 2 and .unknown == 1 and .agent_s == 30 and .elapsed_s == 5400 and .cost_usd == 0)
-      and ([$t["0001","0002","0004","0005","0007","0008","0009"] | .elapsed_s] == [1800, 7200, 300, 60, 3000, 2400, 607])
-      and ([$t["0001","0002","0004","0005","0007","0008","0009"] | .runs + .unknown + .agent_s + .cost_usd] | all(. == 0))' "$1" || return 1
+      and ([$t["0001","0002","0004","0005","0007","0008","0009","0012","0014"] | .elapsed_s] == [1800, 7200, 300, 60, 3000, 2400, 607, 3900, 7200])
+      and ([$t["0001","0002","0004","0005","0007","0008","0009","0012","0014"] | .runs + .unknown + .agent_s + .cost_usd] | all(. == 0))' "$1" || return 1
   h15 "spend per role: dev-worker \$1.1625, 3 runs, 420 s; test-reviewer \$0, 1 run, 1 unknown, 30 s" \
     '.spend.roles | keys == ["dev-worker", "test-reviewer"]
       and (.["dev-worker"] | .runs == 3 and .unknown == 0 and .agent_s == 420 and ((.cost_usd - 1.1625) | fabs) < 0.000001)
@@ -1606,14 +1716,14 @@ hand_15() {
       and (.days["2026-11-03"] | .runs == 2 and .unknown == 0 and ((.cost_usd - 1.1625) | fabs) < 0.000001)
       and (.total | .runs == 4 and .unknown == 1 and ((.cost_usd - 1.1625) | fabs) < 0.000001)' "$1" || return 1
   h15 "spend's summary, limits and budget line, as ./go spend words them" \
-    '.spend | .summary == "9 tickets, 4 runs, $1.16 known, 1 of cost unknown"
+    '.spend | .summary == "11 tickets, 4 runs, $1.16 known, 1 of cost unknown"
       and .limits == {SPEND_BUDGET_TICKET_USD: 1, SPEND_BUDGET_DAY_USD: null}
       and .lines[-1] == "budget: SPEND_BUDGET_TICKET_USD=$1.00, SPEND_BUDGET_DAY_USD no limit"
       and (.lines | index("ticket 0003: $1.16 over 2 run(s); agents 0h07m00s, elapsed 0h20m00s")) != null
       and (.lines | index("ticket 0010: $0.00 over 2 run(s), 1 of cost unknown; agents 0h00m30s, elapsed 1h30m00s")) != null
       and (.lines | index("role dev-worker: $1.16 over 3 run(s); 0h07m00s")) != null
       and (.lines | index("day 2026-11-02: $0.00 over 2 run(s), 1 of cost unknown")) != null
-      and ([.lines[] | split(" ")[0]] == ["ticket","ticket","ticket","ticket","ticket","ticket","ticket","ticket","ticket","role","role","day","day","burn:","projection:","budget:"])' "$1" || return 1
+      and ([.lines[] | split(" ")[0]] == ["ticket","ticket","ticket","ticket","ticket","ticket","ticket","ticket","ticket","ticket","ticket","role","role","day","day","burn:","projection:","budget:"])' "$1" || return 1
   h15 "0007 stopped by the cap: stop cap, its last rework line and judge; no other ticket has a stop" \
     '(.tickets[] | select(.id == "0007") | .outcome) == {verdict: "needs-human", judge: $s7[0].rework[-1].judge, line: $s7[0].rework[-1].line, stop: "cap"}
       and ([.tickets[] | select(.state != "needs-human") | .outcome | has("stop")] | any | not)' "$1" || return 1
@@ -1649,7 +1759,7 @@ plant15 "a role renamed" '.spend.roles |= with_entries(if .key == "test-reviewer
 plant15 "a day's runs changed" '.spend.days["2026-11-02"].runs = 1'
 plant15 "the total's unknown dropped" '.spend.total.unknown = 0'
 # shellcheck disable=SC2016 # $t, $s7 and the dollar amounts are jq's and the record's, not the shell's
-plant15 "the summary reworded" '.spend.summary = "9 tickets, 4 runs, $1.16 known"'
+plant15 "the summary reworded" '.spend.summary = "11 tickets, 4 runs, $1.16 known"'
 plant15 "a day limit made up" '.spend.limits.SPEND_BUDGET_DAY_USD = 5'
 plant15 "the budget line not last" '.spend.lines |= ([.[-1]] + .[0:-1])'
 # shellcheck disable=SC2016 # $t, $s7 and the dollar amounts are jq's and the record's, not the shell's
@@ -1693,7 +1803,7 @@ cp "$root/state/tickets.0005.json" "$tmp/0005.keep"
 jq '.state = "merged"' "$tmp/0005.keep" > "$root/state/tickets.0005.json"
 run_reader LOGBOOK_FILE=out4.json
 cards_agree "$root/out4.json" || nogo "after the tower moved ticket 0005, a card is not in its state's column"
-[ "$(jq -c '[.kanban[] | select(.state == "merged" or .state == "opened") | {(.state): .tickets}] | add' "$root/out4.json")" = '{"opened":[],"merged":["0005"]}' ] \
+[ "$(jq -c '[.kanban[] | select(.state == "merged" or .state == "opened") | {(.state): .tickets}] | add' "$root/out4.json")" = '{"opened":["0012"],"merged":["0005"]}' ] \
   || nogo "moving ticket 0005 to merged did not move its card from opened to merged" "$(jq -c .kanban "$root/out4.json")"
 cp "$tmp/0005.keep" "$root/state/tickets.0005.json"
 jq '.kanban[0].tickets += ["0001"]' "$root/out1.json" > "$tmp/kanban-bad.json"
@@ -1904,7 +2014,7 @@ map_of "$other" "$root/other.sqlite"
 var_case "a map at another commit than HEAD" ".adrs.map_sha == \"$other_sha\" and .adrs.map_sha != .source.commit
   and (.adrs.items | map(.number) == [\"0042\"]) and .adrs.items[0].files == [\"app/backend/router.py\"]
   and .adrs.items[0].tickets == [\"0008\"] and .adrs.items[0].status == \"accepted\"
-  and ([.tickets[] | {(.id): .adrs}] | add) == {\"0001\": [], \"0002\": [], \"0003\": [], \"0004\": [], \"0005\": [], \"0007\": [], \"0008\": [\"0042\"], \"0009\": [], \"0010\": []}" \
+  and ([.tickets[] | {(.id): .adrs}] | add) == {\"0001\": [], \"0002\": [], \"0003\": [], \"0004\": [], \"0005\": [], \"0007\": [], \"0008\": [\"0042\"], \"0009\": [], \"0010\": [], \"0012\": [], \"0014\": []}" \
   MAP_FILE=other.sqlite
 chk adrs "$root/var.json" "$root/other.sqlite" >"$tmp/chk.out" || nogo "the ADRs of a map at another commit break the rules" "$(cat "$tmp/chk.out")"
 
@@ -2141,12 +2251,145 @@ var_case "a request by ada via the console" '[.tickets[] | select(.id == "0009")
   | length == 1 and .[0].by == "ada@example.org" and .[0].via == "console"'
 cp "$tmp/0009.keep" "$root/state/tickets.0009.json"
 
+# --- h19. M106: pauses, the held ticket, the closed one (docs/adr/0149 §7) ----
+# Written down by hand from the ADR and the stub: pauses.bands.json holds Build
+# (by alice@example.com, via console, "change freeze for the venues launch"),
+# 0012 waits on that pause at `opened`, 0014 is closed as superseded by 0009.
+# h19 WHAT JQ_EXPR FILE: one hand check; WHAT names it when it fails.
+h19() {
+  jq -e --slurpfile p "$stub/state/pauses.bands.json" --slurpfile s12 "$stub/state/tickets.0012.json" \
+    --slurpfile s14 "$stub/state/tickets.0014.json" --slurpfile old "$golden18" "$2" "$3" >/dev/null 2>&1 \
+    || { printf '%s\n' "$1"; return 1; }
+}
+t12='(.tickets[] | select(.id == "0012"))'
+t14='(.tickets[] | select(.id == "0014"))'
+# shellcheck disable=SC2016 # $p, $s12, $s14 and $old are jq's own variables
+hand_19() {
+  h19 "the schema is 1.9" '.schema == "lights-out/logbook/1.9"' "$1" || return 1
+  h19 "pauses: {bands, history}, four bands in the tower's order, each {band, paused, since, by, via, reason}" \
+    '(.pauses | keys) == ["bands", "history"] and (.pauses.bands | map(.band)) == ["spec", "build", "test", "release"]
+      and (.pauses.bands | all(keys == ["band", "by", "paused", "reason", "since", "via"]))' "$1" || return 1
+  h19 "Build is paused by alice@example.com via console, since and why as the store says" \
+    '.pauses.bands[1] == {band: "build", paused: true, since: $p[0].bands.build.since, by: "alice@example.com", via: "console",
+      reason: "change freeze for the venues launch"}' "$1" || return 1
+  h19 "spec, test and release are not paused: false and nulls" \
+    '[.pauses.bands[] | select(.band != "build")] | length == 3
+      and all(.paused == false and .since == null and .by == null and .via == null and .reason == null)' "$1" || return 1
+  h19 "the band history is the store's, in its order" '.pauses.history == $p[0].history and (.pauses.history | length) == 3' "$1" || return 1
+  h19 "every ticket carries paused and closed; only 0012 is held and only 0014 closed" \
+    '(.tickets | all(has("paused") and has("closed")))
+      and [.tickets[] | select(.paused != null) | .id] == ["0012"] and [.tickets[] | select(.closed != null) | .id] == ["0014"]' "$1" || return 1
+  h19 "0012 is held at opened: paused is {band: build, step: assign, since}" \
+    "$t12"' | .state == "opened" and .paused == {band: "build", step: "assign", since: $s12[0].wait.since}' "$1" || return 1
+  h19 "0012's timeline has a wait row at the hold" \
+    "$t12"' | [.timeline[] | select(.phase == "wait" and .at == $s12[0].wait.since)] | length == 1' "$1" || return 1
+  h19 "0014 is closed, superseded by 0009: the tower's own record, its seven keys" \
+    "$t14"' | .state == "closed" and .closed == $s14[0].closed and .closed.outcome == "superseded" and .closed.superseded_by == "0009"
+      and (.closed | keys) == ["at", "by", "from", "outcome", "reason", "superseded_by", "via"]' "$1" || return 1
+  h19 "0014's outcome: NO-GO by a human, closed (superseded) by alice via console: <reason>" \
+    "$t14"' | .outcome.verdict == "NO-GO" and .outcome.judge == "human"
+      and .outcome.line == ("closed (superseded) by alice via console: " + $s14[0].closed.reason)' "$1" || return 1
+  h19 "0014's timeline ends the story with one outcome row, NO-GO" \
+    "$t14"' | [.timeline[] | select(.phase == "outcome") | .verdict] == ["NO-GO"]' "$1" || return 1
+  h19 "no other ticket's outcome is a close" \
+    '[.tickets[] | select(.id != "0014") | (.outcome.line? // "") | startswith("closed (")] | any | not' "$1" || return 1
+  h19 "the closed column comes after the columns there were and holds 0014 alone; 0012 stays in opened" \
+    '.kanban[-1].state == "closed" and .kanban[-1].tickets == ["0014"] and ([.kanban[] | select(.state == "closed")] | length) == 1
+      and [.kanban[:-1][].state] == [$old[0].kanban[].state]
+      and ([.kanban[] | select(.state == "opened") | .tickets[]] | index("0012")) != null' "$1" || return 1
+  h19 "the six roles say skills off" '(.roles | length) == 6 and (.roles | all(.configured.skills == "off"))' "$1" || return 1
+}
+bad=$(hand_19 "$root/out1.json") || nogo "the 1.9 fields over the stub sources: $bad" \
+  "$(jq -c '{pauses, closed: [.tickets[] | select(.id == "0012" or .id == "0014") | {id, state, paused, closed, outcome}], kanban: .kanban[-1]}' "$root/out1.json" 2>&1)"
+plant19() {
+  jq "$2" "$root/out1.json" > "$tmp/plant.json"
+  if hand_19 "$tmp/plant.json" >/dev/null; then
+    nogo "the hand checks of the 1.9 fields accept a logbook with $1; a gate that cannot fail is not a gate"
+  fi
+}
+plant19 "the schema 1.8" '.schema = "lights-out/logbook/1.8"'
+plant19 "no pauses" 'del(.pauses)'
+plant19 "the bands out of order" '.pauses.bands |= [.[1], .[0], .[2], .[3]]'
+plant19 "Build not paused" '.pauses.bands[1] |= {band, paused: false, since: null, by: null, via: null, reason: null}'
+plant19 "another author of the pause" '.pauses.bands[1].by = "bob"'
+plant19 "Release still paused" '.pauses.bands[3].paused = true'
+plant19 "an unpaused band that says who" '.pauses.bands[0].by = "bob"'
+plant19 "the history newest first" '.pauses.history |= reverse'
+plant19 "0012 not held" "$(tix 0012 '.paused = null')"
+plant19 "0012 held on test" "$(tix 0012 '.paused.band = "test"')"
+plant19 "0012's hold without its wait row" "$(tix 0012 '.timeline |= map(select(.phase != "wait"))')"
+plant19 "a ticket without the closed field" "$(tix 0005 'del(.closed)')"
+plant19 "a second held ticket" "$(tix 0005 '.paused = {band: "build", step: "assign", since: "2026-11-05T09:05:00Z"}')"
+plant19 "0014 dropped instead of superseded" "$(tix 0014 '.closed.outcome = "dropped"')"
+plant19 "0014 superseded by nothing" "$(tix 0014 '.closed.superseded_by = null')"
+plant19 "0014 judged by the gates" "$(tix 0014 '.outcome.judge = "gates"')"
+plant19 "0014's line without the reason" "$(tix 0014 '.outcome.line = "closed (superseded) by alice via console"')"
+plant19 "0014's close without its outcome row" "$(tix 0014 '.timeline |= map(select(.phase != "outcome"))')"
+plant19 "another ticket's close" "$(tix 0005 '.outcome = {verdict: "NO-GO", judge: "human", line: "closed (dropped) by bob via cli: no"}')"
+plant19 "no closed column" '.kanban |= .[0:-1]'
+plant19 "the closed column first" '.kanban |= ([.[-1]] + .[0:-1])'
+plant19 "a role with its skills left out" 'del(.roles[0].configured.skills)'
+plant19 "a role with skills nobody turned on" '.roles[1].configured.skills = []'
+
+# The pause document is read, not required: with none, nothing is paused; with a
+# store that cannot answer for it, `pauses` is unread and says so, the tickets
+# are still read. After an unpause the band is open and the ticket's timeline has
+# a resume row. ROLE_SKILLS=on lists the role's own SKILLS= paths.
+cp "$root/state/pauses.bands.json" "$tmp/pauses.keep"
+cp "$root/state/tickets.0012.json" "$tmp/0012.keep"
+rm "$root/state/pauses.bands.json"
+var_case "no pauses document: nothing is paused" '(.pauses.bands | map(.band)) == ["spec", "build", "test", "release"]
+  and (.pauses.bands | all(.paused == false and .since == null and .by == null and .via == null and .reason == null))
+  and .pauses.history == []'
+mkdir -p "$root/adapters/stub-state-down"
+cat > "$root/adapters/stub-state-down/get.sh" <<'STUB'
+#!/bin/sh
+set -eu
+d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+[ "$1" != pauses ] || { printf 'the pauses are down\n' >&2; exit 2; }
+exec sh "$d/adapters/stub-state/get.sh" "$@"
+STUB
+chmod +x "$root/adapters/stub-state-down/get.sh"
+cp "$tmp/pauses.keep" "$root/state/pauses.bands.json"
+var_case "a store that cannot answer for pauses: pauses is unread, the tickets are not" \
+  '(.pauses | has("bands") | not) and (.pauses.error | type == "string" and length > 0) and (.tickets | type == "array" and length == 11)' \
+  STATE_STORE=stub-state-down
+chk valid "$root/var.json" >"$tmp/chk.out" || nogo "a logbook with an unread pauses does not validate" "$(cat "$tmp/chk.out")"
+jq 'del(.bands.build) | .history += [{band: "build", paused: false, at: "2026-11-05T11:00:00Z", by: "bob", via: "cli", reason: "the launch is out"}]' \
+  "$tmp/pauses.keep" > "$root/state/pauses.bands.json"
+jq 'del(.wait) | .history += [{step: "unpaused", state: "opened", at: "2026-11-05T11:00:00Z", by: "bob", via: "cli", band: "build", resumed: "assign"}]' \
+  "$tmp/0012.keep" > "$root/state/tickets.0012.json"
+var_case "Build unpaused: no band is paused, 0012 no longer held, its timeline has the hold and the resume" \
+  '(.pauses.bands | all(.paused == false and .by == null)) and (.pauses.history | length) == 4
+    and ([.tickets[] | select(.id == "0012") | .paused == null
+      and ([.timeline[] | select(.phase == "wait")] | length) == 1
+      and ([.timeline[] | select(.phase == "resume")] | length) == 1] == [true])'
+cp "$tmp/pauses.keep" "$root/state/pauses.bands.json"
+cp "$tmp/0012.keep" "$root/state/tickets.0012.json"
+cp -R "$root/roles/dev-worker" "$tmp/dev-worker.keep"
+ln -s "$repo/third_party" "$root/third_party"
+cp "$repo"/roles/dev-worker/*.md "$root/roles/dev-worker/"
+skills_line=$(grep '^SKILLS=' "$repo/roles/dev-worker/role.env") || nogo "roles/dev-worker/role.env has no SKILLS= line to list"
+printf '%s\n' "$skills_line" >> "$root/roles/dev-worker/role.env"
+skills_want=$(printf '%s\n' "$skills_line" | sed 's/^SKILLS=//; s/"//g' | jq -Rc 'split(" ") | map(select(. != ""))')
+[ "$(printf '%s' "$skills_want" | jq 'length')" -gt 0 ] || nogo "the dev-worker's SKILLS= line lists nothing; the case would prove nothing"
+var_case "ROLE_SKILLS=off with a SKILLS= line: skills off" \
+  '[.roles[] | select(.role == "dev-worker") | .configured.skills] == ["off"]' ROLE_SKILLS=off
+var_case "ROLE_SKILLS=on: the dev-worker's skills are its SKILLS= paths, and no other role takes them" \
+  "([.roles[] | select(.role == \"dev-worker\") | .configured.skills] == [$skills_want])
+    and ([.roles[] | select(.role != \"dev-worker\") | .configured.skills] | all(. == \"off\" or . == []))" ROLE_SKILLS=on
+rm "$root/third_party"
+rm -rf "$root/roles/dev-worker"
+cp -R "$tmp/dev-worker.keep" "$root/roles/dev-worker"
+
 # --- b. the golden against every committed schema of its major ---------------
-for n in 0 1 2 3 4 5 6 7 8; do
-  [ -f "core/logbook/1.$n.schema.json" ] || nogo "core/logbook/1.$n.schema.json not found: the golden validates against 1.0 to 1.8"
+for n in 0 1 2 3 4 5 6 7 8 9; do
+  [ -f "core/logbook/1.$n.schema.json" ] || nogo "core/logbook/1.$n.schema.json not found: the golden validates against 1.0 to 1.9"
 done
 chk valid "$golden" >"$tmp/chk.out" || nogo "the golden does not validate" "$(cat "$tmp/chk.out")"
 # The old-logbook fixtures stay valid against their own major's schemas, untouched.
+chk valid "$golden18" >"$tmp/chk.out" || nogo "golden-1.8.json (the old-logbook fixture) does not validate" "$(cat "$tmp/chk.out")"
+[ "$(jq -r .schema "$golden18")" = "lights-out/logbook/1.8" ] || nogo "golden-1.8.json is not a 1.8 logbook: the old fixture was changed"
 chk valid "$golden17" >"$tmp/chk.out" || nogo "golden-1.7.json (the old-logbook fixture) does not validate" "$(cat "$tmp/chk.out")"
 [ "$(jq -r .schema "$golden17")" = "lights-out/logbook/1.7" ] || nogo "golden-1.7.json is not a 1.7 logbook: the old fixture was changed"
 chk valid "$golden16" >"$tmp/chk.out" || nogo "golden-1.6.json (the old-logbook fixture) does not validate" "$(cat "$tmp/chk.out")"
@@ -2185,6 +2428,8 @@ chk names console >"$tmp/chk.out" || nogo "console/ names what it must not" "$(c
 chk serve console/serve.py >"$tmp/chk.out" || nogo "console/serve.py is outside its perimeter" "$(cat "$tmp/chk.out")"
 chk index console/index.html >"$tmp/chk.out" || nogo "console/index.html is outside its perimeter" "$(cat "$tmp/chk.out")"
 chk machine console/index.html >"$tmp/chk.out" || nogo "console/index.html's tower table disagrees with core/tower.py or core/logbook.py" "$(cat "$tmp/chk.out")"
+chk spendroles console/index.html "$stub"/state/tickets.*.json >"$tmp/chk.out" \
+  || nogo "console/index.html's role table disagrees with the spend entries of the golden's sources" "$(cat "$tmp/chk.out")"
 chk words console/index.html "$repo" >"$tmp/chk.out" || nogo "console/index.html's network-words disagree with core/network.py --table, roles/ or the Makefile's GATES" "$(cat "$tmp/chk.out")"
 
 # `./go network` (docs/adr/0071 §4): the recipe over a given logbook runs no
@@ -2377,7 +2622,9 @@ mkdir -p "$tmp/ctmp"
 trip="$tmp/trip"
 mkdir -p "$trip/core" "$trip/fixtures/logbook" "$trip/gates" "$trip/ci"
 cp -R "$repo/console" "$trip/console"
-cp "$golden" "$trip/fixtures/logbook/golden-1.8.json"
+cp "$golden" "$trip/fixtures/logbook/golden-1.9.json"
+# A make recipe for M106's routes would trip the wire too.
+printf 'pause unpause close:\n\t@echo $@ >> ran\n' > "$trip/Makefile"
 for s in logbook promote console_ops; do
   # shellcheck disable=SC2016 # the tripwire script expands its own $d
   printf '#!/bin/sh\nd=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\necho "$0" >> "$d/ran"\nexit 1\n' > "$trip/core/$s.sh"
@@ -2388,7 +2635,7 @@ for f in "$repo"/core/*.py; do ln -s "$f" "$trip/core/$(basename "$f")"; done
 cp "$repo/gates/spec.sh" "$trip/gates/spec.sh"
 cp "$repo/ci/lib.sh" "$trip/ci/lib.sh"
 cp -R "$stub/tickets" "$trip/tickets"
-start_console "$trip" "$tmp/snap.log" CONSOLE_SNAPSHOT=fixtures/logbook/golden-1.8.json TMPDIR="$tmp/ctmp"
+start_console "$trip" "$tmp/snap.log" CONSOLE_SNAPSHOT=fixtures/logbook/golden-1.9.json TMPDIR="$tmp/ctmp"
 req "$(base)/"
 [ "$code" = 200 ] || nogo "snapshot mode: GET / answered $code, want 200" "$(cat "$tmp/snap.log")"
 cmp -s "$body" "$repo/console/index.html" || nogo "snapshot mode: GET / is not console/index.html"
@@ -2416,7 +2663,7 @@ reply 0009 1 "a perimeter"
 [ "$code" = 403 ] || nogo "snapshot mode: an answer POST answered $code, want 403" "$(cat "$body")"
 for path in /v1/logbook.json /v1/console.json /v1/events /; do
   req -X POST -H 'Content-Type: application/json' -H "Origin: http://127.0.0.1:$port" -d '{}' "$(base)$path"
-  case "$code" in 404 | 405) : ;; *) nogo "POST $path answered $code, want 404 or 405: the six POST routes are the writes" ;; esac
+  case "$code" in 404 | 405) : ;; *) nogo "POST $path answered $code, want 404 or 405: the thirteen POST routes are the writes" ;; esac
 done
 for verb in PUT DELETE PATCH; do
   req -X "$verb" -H 'Content-Type: application/json' -H "Origin: http://127.0.0.1:$port" -d '{}' "$(base)/v1/go-for-launch"
@@ -2450,7 +2697,10 @@ req "$(base)/v1/charts.json"
 jq -e '.ok == false and (.error | contains("snapshot"))' "$body" >/dev/null \
   || nogo "snapshot mode: GET /v1/charts.json did not return {ok: false, error: ...snapshot...}" "$(cat "$body")"
 for ws_pair in '/v1/assign {"ticket":"0005"}' '/v1/resume {"ticket":"0004"}' '/v1/watch-once {}' \
-               '/v1/rollback {"reason":"drill"}' '/v1/freeze {"state":"on","reason":"drill"}'; do
+               '/v1/rollback {"reason":"drill"}' '/v1/freeze {"state":"on","reason":"drill"}' \
+               '/v1/pause {"band":"build","paused":true,"reason":"drill"}' \
+               '/v1/pause {"band":"build","paused":false,"reason":"drill"}' \
+               '/v1/close {"ticket":"0009","outcome":"dropped","reason":"drill","superseded_by":null}'; do
   ws_path=${ws_pair%% *}
   ws_body=${ws_pair#* }
   post_json "$ws_path" "$ws_body"
@@ -2476,7 +2726,10 @@ post_json /v1/spec-check "$draft_go"
 post_json /v1/request "$draft_go"
 [ "$code" = 403 ] || nogo "public mode: a request answered $code, want 403" "$(cat "$body")"
 for ws_pair in '/v1/assign {"ticket":"0005"}' '/v1/resume {"ticket":"0004"}' '/v1/watch-once {}' \
-               '/v1/rollback {"reason":"drill"}' '/v1/freeze {"state":"on","reason":"drill"}'; do
+               '/v1/rollback {"reason":"drill"}' '/v1/freeze {"state":"on","reason":"drill"}' \
+               '/v1/pause {"band":"build","paused":true,"reason":"drill"}' \
+               '/v1/pause {"band":"build","paused":false,"reason":"drill"}' \
+               '/v1/close {"ticket":"0009","outcome":"dropped","reason":"drill","superseded_by":null}'; do
   ws_path=${ws_pair%% *}
   ws_body=${ws_pair#* }
   post_json "$ws_path" "$ws_body"
@@ -2852,6 +3105,143 @@ for want_eff in 'assign 0005' 'resume 0004' 'watch 1' 'flags canary-kill on' 'ro
 done
 [ -f "$live/.crew/console-ops.jsonl" ] && [ "$(wc -l < "$live/.crew/console-ops.jsonl")" -ge 2 ] \
   || nogo "live workstation did not write audit entries to .crew/console-ops.jsonl"
+stop_console
+
+# --- e7. M106: /v1/pause and /v1/close, live (docs/adr/0149 §6) ---------------
+# A refused press runs nothing; a good one runs `make pause|unpause|close` with
+# who pressed and via console in the environment, the free text in the
+# environment too (make would expand a `$(...)` given on its command line).
+: > "$live/effects.log"
+# shellcheck disable=SC2046
+start_console "$live" "$tmp/pause.log" $(live_env) TMPDIR="$tmp/ctmp"
+first_read
+req "$(base)/v1/logbook.json"
+jq -e '[.tickets[] | select(.id == "0014" and .state == "closed")] | length == 1' "$body" >/dev/null \
+  || nogo "the live logbook does not show 0014 closed; the 409 on a closed ticket would prove nothing"
+jq -e '[.tickets[] | select(.id == "0009" and .state == "questions")] | length == 1' "$body" >/dev/null \
+  || nogo "the live logbook does not show 0009 at questions; the close presses would prove nothing"
+# turned_away WHAT CODE PATH BODY: the answer is CODE and nothing ran.
+turned_away() {
+  : > "$live/effects.log"
+  post_json "$3" "$4"
+  [ "$code" = "$2" ] || nogo "$1: POST $3 answered $code, want $2" "$(cat "$body")" "$(cat "$tmp/pause.log")"
+  [ ! -s "$live/effects.log" ] || nogo "$1: a refused POST $3 ran something: $(cat "$live/effects.log")"
+}
+long513=$(head -c 513 /dev/zero | tr '\0' r)
+for pc_head in '/v1/pause {"band":"spec","paused":true' '/v1/pause {"band":"build","paused":false' \
+  '/v1/close {"ticket":"0009","outcome":"dropped","superseded_by":null'; do
+  pc_path=${pc_head%% *}
+  pc_open=${pc_head#* }
+  for pc_reason in '' ',"reason":null' ',"reason":""' ',"reason":"  \t "' ',"reason":7' ",\"reason\":\"$long513\""; do
+    turned_away "a missing, empty, blank, non-string or 513-character reason" 400 "$pc_path" "$pc_open$pc_reason}"
+  done
+done
+for pc_body in '{"band":"deploy","paused":true,"reason":"x"}' '{"band":"","paused":true,"reason":"x"}' '{"paused":true,"reason":"x"}' \
+  '{"band":5,"paused":true,"reason":"x"}' '{"band":["build"],"paused":true,"reason":"x"}' \
+  '{"band":"build","paused":"true","reason":"x"}' '{"band":"build","paused":1,"reason":"x"}' \
+  '{"band":"build","paused":null,"reason":"x"}' '{"band":"build","reason":"x"}' '[]' '"x"' 'null' 'not json' ''; do
+  turned_away "a band that is none of the four, a paused that is no boolean or a body that is no object ($pc_body)" 400 /v1/pause "$pc_body"
+done
+for pc_body in '{"ticket":"0009","outcome":"cancelled","reason":"x"}' '{"ticket":"0009","outcome":"","reason":"x"}' \
+  '{"ticket":"0009","reason":"x"}' '{"ticket":"0009","outcome":5,"reason":"x"}' \
+  '{"ticket":"0009","outcome":"superseded","reason":"x","superseded_by":5}' \
+  '{"ticket":"","outcome":"dropped","reason":"x"}' '{"ticket":"../0009","outcome":"dropped","reason":"x"}' \
+  '{"ticket":"0009 x","outcome":"dropped","reason":"x"}' '{"ticket":9,"outcome":"dropped","reason":"x"}' \
+  '{"outcome":"dropped","reason":"x"}' '[]' 'not json' ''; do
+  turned_away "an outcome outside dropped, superseded and pivoted or a bad ticket id or body ($pc_body)" 400 /v1/close "$pc_body"
+done
+turned_away "a ticket that is not in the logbook" 409 /v1/close '{"ticket":"9999","outcome":"dropped","reason":"x","superseded_by":null}'
+turned_away "a ticket that is already closed" 409 /v1/close '{"ticket":"0014","outcome":"dropped","reason":"x","superseded_by":null}'
+: > "$live/effects.log"
+route_refusals /v1/pause
+route_refusals /v1/close
+[ ! -s "$live/effects.log" ] || nogo "a POST that is not the console's own ran something: $(cat "$live/effects.log")"
+
+# The good presses. pressed WANT_EFFECT PATH BODY JQ: 200, that one make run, that answer.
+pressed() {
+  : > "$live/effects.log"
+  post_json "$2" "$3"
+  [ "$code" = 200 ] || nogo "POST $2 $3 answered $code, want 200" "$(cat "$body")" "$(cat "$tmp/pause.log")"
+  [ "$(cat "$live/effects.log")" = "$1" ] || nogo "POST $2 ran '$(cat "$live/effects.log")', want '$1'"
+  jq -e "$4" "$body" >/dev/null || nogo "POST $2 answered $(cat "$body"), want $4"
+}
+# shellcheck disable=SC2016 # the reason is text a shell or make must not expand
+pc_why='change freeze $HOME $(id) `id` until Friday'
+pressed "pause build $pc_why unauthenticated console" /v1/pause \
+  "$(jq -cn --arg r "$pc_why" '{band: "build", paused: true, reason: $r}')" \
+  '.band == "build" and .paused == true and .exit == 0 and .line == "GO: pause — build paused by unauthenticated via console"'
+pressed 'unpause build the launch is out unauthenticated console' /v1/pause \
+  '{"band":"build","paused":false,"reason":"the launch is out"}' \
+  '.band == "build" and .paused == false and .exit == 0 and (.line | startswith("GO: unpause — build unpaused by "))'
+# The server checks the body's shape and the logbook; the tower decides the
+# rest, and its line is what the press answers.
+pressed 'unpause test nothing to lift unauthenticated console' /v1/pause \
+  '{"band":"test","paused":false,"reason":"nothing to lift"}' \
+  '.band == "test" and .paused == false and .exit != 0 and .line == "NO-GO: unpause — test is not paused"'
+long512=$(head -c 512 /dev/zero | tr '\0' r)
+pressed "pause spec $long512 unauthenticated console" /v1/pause "{\"band\":\"spec\",\"paused\":true,\"reason\":\"$long512\"}" '.exit == 0'
+pressed 'close 0009 superseded 0007 asks the same [0007] unauthenticated console' /v1/close \
+  '{"ticket":"0009","outcome":"superseded","reason":"0007 asks the same","superseded_by":"0007"}' \
+  '.ticket == "0009" and .exit == 0 and (.line | startswith("GO: close — 0009 closed (superseded) by "))'
+pressed 'close 0009 dropped nobody wants it [] unauthenticated console' /v1/close \
+  '{"ticket":"0009","outcome":"dropped","reason":"nobody wants it","superseded_by":null}' \
+  '.ticket == "0009" and .exit == 0'
+
+# A press already running is a 409 (the stub make waits while hold.flag exists).
+: > "$live/effects.log"
+: > "$live/hold.flag"
+curl -s -o "$tmp/held.body" -w '%{http_code}' --max-time 60 -X POST -H 'Content-Type: application/json' \
+  -H "Origin: http://127.0.0.1:$port" -d '{"band":"build","paused":true,"reason":"a press that takes its time"}' \
+  "$(base)/v1/pause" > "$tmp/held.code" 2>/dev/null &
+held_pid=$!
+pids="$pids $held_pid"
+pc_i=0
+until grep -q '^pause ' "$live/effects.log"; do
+  pc_i=$((pc_i + 1))
+  [ "$pc_i" -lt 60 ] || nogo "the held pause press never ran make pause" "$(cat "$tmp/pause.log")"
+  sleep 0.2
+done
+post_json /v1/pause '{"band":"test","paused":true,"reason":"while another runs"}'
+[ "$code" = 409 ] || nogo "a pause while a press runs answered $code, want 409" "$(cat "$body")"
+post_json /v1/close '{"ticket":"0009","outcome":"dropped","reason":"while another runs","superseded_by":null}'
+[ "$code" = 409 ] || nogo "a close while a press runs answered $code, want 409" "$(cat "$body")"
+[ "$(wc -l < "$live/effects.log")" -eq 1 ] || nogo "a press refused while another ran still ran: $(cat "$live/effects.log")"
+rm -f "$live/hold.flag"
+wait "$held_pid" || :
+[ "$(cat "$tmp/held.code")" = 200 ] || nogo "the held pause press answered $(cat "$tmp/held.code"), want 200" "$(cat "$tmp/held.body")"
+stop_console
+
+# --- e8. M106: both routes need the operator role (docs/adr/0149 §6, 0127) ----
+# Tiers are on once developers and operators are named: a developer is below.
+: > "$live/effects.log"
+# shellcheck disable=SC2046
+start_console "$live" "$tmp/rbac.log" $(live_env) CONSOLE_AUTH=proxy CONSOLE_IDENTITY_HEADER=X-Test-User \
+  CONSOLE_DEVELOPERS=dev CONSOLE_OPERATORS=ops CONSOLE_LAUNCHERS=alice
+first_read -H 'X-Test-User: alice'
+# post_as USER PATH BODY
+post_as() {
+  PH="X-Test-User: $1"
+  post_json "$2" "$3"
+  PH=
+}
+for pc_pair in '/v1/pause {"band":"build","paused":true,"reason":"drill"}' \
+  '/v1/pause {"band":"build","paused":false,"reason":"drill"}' \
+  '/v1/close {"ticket":"0009","outcome":"dropped","reason":"drill","superseded_by":null}'; do
+  pc_path=${pc_pair%% *}
+  pc_open=${pc_pair#* }
+  post_json "$pc_path" "$pc_open"
+  [ "$code" = 401 ] || nogo "proxy mode: POST $pc_path without the identity header answered $code, want 401"
+  post_as dev "$pc_path" "$pc_open"
+  [ "$code" = 403 ] || nogo "a developer, below operator, POSTed $pc_path and got $code, want 403" "$(cat "$body")"
+  [ ! -s "$live/effects.log" ] || nogo "a POST $pc_path below operator ran something: $(cat "$live/effects.log")"
+done
+post_as ops /v1/pause '{"band":"build","paused":true,"reason":"drill"}'
+[ "$code" = 200 ] || nogo "an operator's pause answered $code, want 200" "$(cat "$body")" "$(cat "$tmp/rbac.log")"
+[ "$(cat "$live/effects.log")" = "pause build drill ops console" ] || nogo "make pause saw '$(cat "$live/effects.log")', want build, drill, ops and console"
+: > "$live/effects.log"
+post_as ops /v1/close '{"ticket":"0009","outcome":"dropped","reason":"drill","superseded_by":null}'
+[ "$code" = 200 ] || nogo "an operator's close answered $code, want 200" "$(cat "$body")" "$(cat "$tmp/rbac.log")"
+[ "$(cat "$live/effects.log")" = "close 0009 dropped drill [] ops console" ] || nogo "make close saw '$(cat "$live/effects.log")', want 0009, dropped, drill, ops and console"
 stop_console
 
 # --- f. every numeric policy key has its provenance --------------------------

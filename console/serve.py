@@ -814,7 +814,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             env = {k: v for k, v in os.environ.items() if not k.startswith("PAUSE_") and k not in ("BAND", "REASON")}
             env.update(PAUSE_BY=who, PAUSE_VIA="console", REASON=reason)
-            line, rc = self.run_make(["make", "--no-print-directory", "pause" if paused else "unpause", f"BAND={band}"], env)
+            if paused:
+                line, rc = self.run_make(["make", "--no-print-directory", "pause", f"BAND={band}"], env)
+            else:
+                line, rc = self.run_make(["make", "--no-print-directory", "unpause", f"BAND={band}"], env)
         finally:
             press.release()
         return self.send(200, {"band": band, "paused": paused, "line": line, "exit": rc})
