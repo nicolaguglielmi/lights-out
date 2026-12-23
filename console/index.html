@@ -342,6 +342,14 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 .badges .chip { margin-left: auto; }
 .only-mine { font-size: 0.875rem; padding: 5px 12px; border-radius: 999px; font-weight: 600; }
 .only-mine[aria-pressed="true"] { background: var(--wait-bg); color: var(--wait); border-color: var(--wait); }
+/* docs/adr/0149 §8: a paused band says so in words, a column's rules wrap
+   inside it and never widen it, and the closed count sits under the board. */
+.band-paused { font-size: 12px; color: var(--wait); background: var(--wait-bg); border-left: 3px solid var(--wait); margin: 0 0 6px; padding: 4px 8px;
+  border-radius: 6px; overflow-wrap: anywhere; width: 0; min-width: 100%; box-sizing: border-box; }
+.col-rules { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--muted); margin: 0 0 6px; overflow-wrap: anywhere; min-width: 0; }
+.col-rules .rule { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.col-rules svg { width: 12px; height: 12px; flex: none; }
+#closed-count { margin: 8px 0 0; }
 .band-jump { display: none; }
 @media (max-width: 720px) { .band-jump { display: flex; } }
 .band-jump button { padding: 5px 12px; font-size: 13px; border-radius: 999px; white-space: nowrap; }
@@ -722,6 +730,8 @@ tr[data-changed="true"] { background: var(--wait-bg); }
          "rework": "The dev-worker reworks it with the verdict"},
  "actor": {"interview": "product", "intake-answer": "product", "perimeter": "architect", "clarify": "product", "answer": "product", "spec": "spec", "assign": "dev", "ci": "gates", "review": "reviewer",
            "merge": "tower", "mainline": "tower", "release": "canary", "rework": "dev"},
+ "role": {"interview": "product", "intake-answer": "product", "clarify": "product", "answer": "product", "perimeter": "architect",
+          "assign": "dev-worker", "rework": "dev-worker", "review": "test-reviewer", "release": "release"},
  "bands": [{"band": "spec", "name": "Spec", "states": ["requested", "questions", "spec-ready"]},
            {"band": "build", "name": "Build", "states": ["opened", "pr-opened"]},
            {"band": "test", "name": "Test and review", "states": ["review", "ci-passed", "ci-failed", "needs-human"]},
@@ -896,6 +906,22 @@ const MACHINE = JSON.parse(document.getElementById("tower-machine").textContent)
 const BANDS = MACHINE.bands;
 const bandOf = (state) => (BANDS.find((b) => b.states.includes(state)) || {band: "other"}).band;
 const bandName = (band) => (BANDS.find((b) => b.band === band) || {name: "Other"}).name;
+// A band a person paused (docs/adr/0149 §7): its record, or null; a logbook
+// older than 1.9 has no `pauses` and nothing is paused on it.
+function bandPause(band) {
+  const p = book && book.pauses && Array.isArray(book.pauses.bands) ? book.pauses.bands.find((b) => b.band === band) : null;
+  return p && p.paused ? p : null;
+}
+function pauseLine(p) {
+  return "Paused by " + shown(p.by) + " via " + shown(p.via) + " since " + shown(p.since) + ": " + shown(p.reason);
+}
+// A ticket the tower would close (docs/adr/0149 §5): at rest, so no step runs.
+function closable(t) {
+  if (!t || t.state === "closed" || ["merged", "main-green", "rolled-back", "held"].includes(t.state)) return false;
+  const history = Array.isArray(t.history) ? t.history : [];
+  const last = history[history.length - 1] || {};
+  return t.state === "questions" || t.state === "needs-human" || Boolean(last.error) || Boolean(t.paused);
+}
 function reworkMax() {
   const t = Array.isArray(book.thresholds) ? book.thresholds.find((x) => x.key === "REWORK_MAX_ATTEMPTS") : null;
   return t && /^[0-9]+$/.test(String(t.value)) ? Number(t.value) : null;
@@ -912,6 +938,14 @@ function now(t) {
   const history = Array.isArray(t.history) ? t.history : [];
   const last = history[history.length - 1] || {};
   const resume = "./go resume TICKET=" + id;
+  // A person closed it (docs/adr/0149 §5), or the tower holds its step on a paused band (§3).
+  if (t.state === "closed" && t.closed) return {turn: "done", text: "Closed (" + shown(t.closed.outcome) + ") by " + shown(t.closed.by)
+    + " via " + shown(t.closed.via) + ": " + shown(t.closed.reason)};
+  if (t.paused) {
+    const p = bandPause(t.paused.band);
+    return {turn: "stopped", text: "Held: the " + bandName(t.paused.band) + " band is paused" + (p ? " by " + shown(p.by) + " since " + shown(p.since)
+      + ": " + shown(p.reason) : "") + "; " + shown(t.paused.step) + " runs when it is unpaused"};
+  }
   // A failed step strands the ticket (ADR 0034): it waits for the tickets
   // holding its files, or for a person to resume it.
   if (out.verdict === "stranded" || t.wait) {
@@ -1255,6 +1289,15 @@ function rollbackRelease(reason) {
   return _runOpsFetch("rollback", () =>
     fetch("/v1/rollback", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({reason: reason})}));
 }
+function pauseBand(band, paused, reason) {
+  return _runOpsFetch((paused ? "pause " : "unpause ") + band, () =>
+    fetch("/v1/pause", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({band: band, paused: paused, reason: reason})}));
+}
+function closeTicket(ticket, outcome, reason, supersededBy) {
+  return _runOpsFetch("close " + ticket, () =>
+    fetch("/v1/close", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ticket: ticket, outcome: outcome, reason: reason, superseded_by: supersededBy || null})}));
+}
 function toggleFreeze(state, reason) {
   return _runOpsFetch("freeze " + state, () =>
     fetch("/v1/freeze", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({state: state, reason: reason})}));
@@ -1289,6 +1332,7 @@ function openOpsDialog(kind, opts, opener) {
   const d = document.getElementById("ops-dialog");
   if (!d) return;
   const p = opsPermissions();
+  if (kind === "pause" || kind === "unpause" || kind === "close") return openGovernedDialog(d, kind, opts || {}, opener);
   if (!p.canPrivileged) return;
   const st = (opts && opts.state) === "off" ? "off" : "on";
   const isRollback = kind === "rollback";
@@ -1327,6 +1371,55 @@ function openOpsDialog(kind, opts, opener) {
   if (!d.open) { if (typeof d.showModal === "function") d.showModal(); else d.open = true; }
   input.focus();
 }
+// The two governed writes (docs/adr/0149 §6): a band paused or unpaused, a
+// ticket closed. The tower decides and writes; the confirm stays disabled
+// until a reason is typed.
+function openGovernedDialog(d, kind, opts, opener) {
+  if (!opsPermissions().canOps) return;
+  opsOpener = opener || null;
+  const input = h("input", {type: "text", id: "ops-reason-input", cls: "ops-reason-input", maxlength: String(OPS_REASON_MAX_LEN),
+    placeholder: "Reason (required, recorded in the logbook)", "aria-label": "Reason"});
+  const unpaused = BANDS.filter((b) => !bandPause(b.band));
+  const band = kind === "pause" ? h("select", {id: "ops-band-select", "aria-label": "Band"},
+    unpaused.map((b) => h("option", {value: b.band}, b.name))) : null;
+  const outcome = kind === "close" ? h("select", {id: "ops-outcome-select", "aria-label": "Outcome"},
+    [["dropped", "dropped: nobody wants it any more"], ["superseded", "superseded: another ticket does this work"],
+      ["pivoted", "pivoted: the need stands in another form"]].map(([v, x]) => h("option", {value: v}, x))) : null;
+  const sup = kind === "close" ? h("input", {type: "text", id: "ops-superseded-input", placeholder: "the ticket that does this work, e.g. 0009",
+    "aria-label": "Superseded by"}) : null;
+  const confirm = h("button", {type: "button", id: "ops-dialog-confirm", cls: "warn", disabled: true, onclick: submit},
+    kind === "pause" ? "Pause the band" : kind === "unpause" ? "Unpause " + bandName(opts.band) : "Close " + opts.ticket);
+  const ready = () => { confirm.disabled = !input.value.trim(); };
+  input.addEventListener("input", ready);
+  function submit() {
+    const reason = input.value.replace(/\s+/g, " ").trim();
+    if (!reason) return;
+    closeOpsDialog();
+    if (kind === "pause") pauseBand(band.value, true, reason);
+    else if (kind === "unpause") pauseBand(opts.band, false, reason);
+    else closeTicket(opts.ticket, outcome.value, reason, outcome.value === "superseded" ? sup.value.trim() : null);
+  }
+  input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter") { e.preventDefault(); submit(); }
+  });
+  const titles = {pause: "Pause a band", unpause: "Unpause " + bandName(opts.band), close: "Close ticket " + opts.ticket};
+  const copy = {pause: "The tower moves no ticket into or through the band until it is unpaused; a step already running finishes. NO-GO and rollback stay open.",
+    unpause: "Every step the band held is requested again.",
+    close: "The ticket leaves the board and keeps its timeline; the outcome and the reason are recorded with who closed it."};
+  d.replaceChildren(
+    h("div", {cls: "back-top"},
+      h("h2", {id: "ops-dialog-title", style: "flex:1;margin:0"}, titles[kind]),
+      h("button", {type: "button", cls: "close", onclick: closeOpsDialog}, "Close (Esc)")),
+    h("p", {cls: "muted"}, copy[kind]),
+    band ? [h("label", {for: "ops-band-select"}, "Band"), band] : null,
+    outcome ? [h("label", {for: "ops-outcome-select"}, "Outcome"), outcome, h("label", {for: "ops-superseded-input"}, "Superseded by (only for superseded)"), sup] : null,
+    h("label", {for: "ops-reason-input"}, "Reason (required, max " + OPS_REASON_MAX_LEN + " chars)"),
+    input,
+    h("div", {cls: "buttons"}, confirm, h("button", {type: "button", onclick: closeOpsDialog}, "Cancel")));
+  if (!d.open) { if (typeof d.showModal === "function") d.showModal(); else d.open = true; }
+  input.focus();
+}
 (function () {
   bindDialogLightDismiss(document.getElementById("ops-dialog"), closeOpsDialog);
 })();
@@ -1340,7 +1433,13 @@ function opsBar(scopeId) {
       h("button", {type: "button", id: scopeId + "-freeze-off-btn", disabled: !p.canPrivileged,
         onclick: (e) => openOpsDialog("freeze", {state: "off"}, e.currentTarget)}, "Unfreeze releases"),
       h("button", {type: "button", id: scopeId + "-rollback-btn", cls: "nogo", disabled: !p.canPrivileged,
-        onclick: (e) => openOpsDialog("rollback", {}, e.currentTarget)}, "Emergency rollback")),
+        onclick: (e) => openOpsDialog("rollback", {}, e.currentTarget)}, "Emergency rollback"),
+      BANDS.some((b) => !bandPause(b.band)) ? h("button", {type: "button", id: scopeId + "-pause-btn", cls: "warn", disabled: !p.canOps,
+        onclick: (e) => openOpsDialog("pause", {}, e.currentTarget)}, "Pause a band") : null,
+      BANDS.filter((b) => bandPause(b.band)).map((b) => h("button", {type: "button", id: scopeId + "-unpause-" + b.band + "-btn", disabled: !p.canOps,
+        onclick: (e) => openOpsDialog("unpause", {band: b.band}, e.currentTarget)}, "Unpause " + b.name))),
+    BANDS.filter((b) => bandPause(b.band)).map((b) => h("p", {cls: "muted ops-status band-paused-line", "data-band": b.band, style: "margin:0"},
+      b.name + ": " + pauseLine(bandPause(b.band)))),
     p.reason ? h("p", {cls: "muted ops-status", style: "margin:0"}, p.reason) : null,
     opsNotice ? h("p", {cls: "ops-status mono " + (opsNotice.ok ? "go" : "nogo"), style: "margin:0"},
       opsNotice.action + ": " + opsNotice.line) : null);
@@ -1846,9 +1945,10 @@ function screenTickets() {
   if (!rows.length) return out.concat(h("div", {cls: "panel"}, h("p", {cls: "muted"}, "No ticket touched in this window. Switch the window selector to all or ", h("a", {href: "#request"}, "create a new request →"))));
   out.push(h("div", {cls: "panel", tabindex: "0", role: "region", "aria-label": "This week's tickets table"}, h("table", {},
     h("tr", {}, ["Ticket", "Outcome", "Decided by", "Why, in one line", "State", "Attempts", "Last activity", "Cost"].map((c) => h("th", {}, c))),
-    rows.map((t) => h("tr", {},
+    rows.map((t) => h("tr", {"data-id": t.id, "data-closed": t.closed ? t.closed.outcome : null},
       h("td", {}, h("a", {href: "#ticket/" + encodeURIComponent(t.id)}, t.id), " ", t.title,
-        t.origin ? h("div", {cls: "muted"}, "from " + t.origin) : null),
+        t.origin ? h("div", {cls: "muted"}, "from " + t.origin) : null,
+        t.closed ? h("div", {cls: "muted"}, "closed (" + t.closed.outcome + "): " + shown(t.closed.reason)) : null),
       h("td", {}, chip(t.outcome.verdict)),
       h("td", {}, shown(t.outcome.judge)),
       h("td", {cls: "mono"}, shown(t.outcome.line)),
@@ -1866,6 +1966,16 @@ function cost(task) {
   if (task.duration_s !== null && task.duration_s !== undefined) parts.push(task.duration_s + " s");
   if (!parts.length) return "—";
   return parts.join(", ") + (task.replayed ? " (recorded, replayed)" : "");
+}
+
+// A closed ticket's record (docs/adr/0149 §5): off the board, never gone.
+function closedPanel(t) {
+  const c = t.closed;
+  if (!c) return null;
+  return h("section", {cls: "panel", id: "closed", "data-outcome": c.outcome},
+    h("h2", {}, "Closed: " + c.outcome),
+    dl([["Outcome", c.outcome], c.superseded_by ? ["Superseded by", h("a", {href: "#ticket/" + encodeURIComponent(c.superseded_by)}, c.superseded_by)] : null,
+      ["Reason", c.reason], ["By", c.by], ["Via", c.via], ["At", h("span", {cls: "mono"}, shown(c.at))], ["From", c.from]]));
 }
 
 // --- screen 2: one ticket's timeline (docs/adr/0055 §6) ----------------
@@ -1984,12 +2094,15 @@ function screenTicket(id) {
           onclick: () => assignTicket(t.id)}, "Assign ticket") : null,
         isResumableTicket(t) ? h("button", {type: "button", id: "ticket-resume-btn", cls: "warn", disabled: !perms.canOps,
           onclick: () => resumeTicket(t.id)}, "Resume stranded step") : null,
+        closable(t) ? h("button", {type: "button", id: "close-ticket", cls: "warn", "aria-haspopup": "dialog", disabled: !perms.canOps,
+          onclick: (e) => openOpsDialog("close", {ticket: t.id}, e.currentTarget)}, "Close ticket…") : null,
         h("a", {href: "#network/" + encodeURIComponent(t.id)}, "Inspect in Network →")),
       stageStrip(t, "stages"),
       flowDetail(t, "flow"),
       liveLine(t),
       t.jury || t.provenance_summary ? h("div", {cls: "badges", style: "margin:8px 0"}, juryBadge(t), provenanceBadge(t)) : null,
       h("p", {cls: "muted", style: "margin: 0"}, "Last verdict: ", chip(t.outcome.verdict), " ", shown(t.outcome.judge), ": ", h("span", {cls: "mono"}, shown(t.outcome.line)))),
+    closedPanel(t),
     provenanceReceiptPanel(t),
     answerPanel(t),
     h("p", {cls: "lede"}, "Every phase from the request to the release, one row each, each from its record, under the band it belongs to. Check it against the code host: ",
@@ -2070,17 +2183,23 @@ function launchTicket() {
 function launchDrop() {
   const t = launchTicket();
   if (!t) return null;
-  const target = (id, answer, text) => h("button", {type: "button", id, "data-answer": answer, "aria-haspopup": "dialog",
-    title: text + ": drop the card of " + t.id + " here, or press Enter",
-    ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add("over"); },
-    ondragleave: (e) => e.currentTarget.classList.remove("over"),
-    ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); openLaunch(answer, e.currentTarget); },
-    onclick: (e) => openLaunch(answer, e.currentTarget)}, text + " — " + launchable().version);
+  // GO waits while Release is paused; NO-GO never does (docs/adr/0149 §4).
+  const paused = bandPause("release");
+  const target = (id, answer, text) => {
+    const off = answer === "GO" && paused;
+    return h("button", {type: "button", id, "data-answer": answer, "aria-haspopup": off ? null : "dialog", "aria-disabled": off ? "true" : null,
+      title: off ? "GO waits: the Release band is " + pauseLine(paused).toLowerCase() : text + ": drop the card of " + t.id + " here, or press Enter",
+      ondragover: (e) => { e.preventDefault(); if (!off) e.currentTarget.classList.add("over"); },
+      ondragleave: (e) => e.currentTarget.classList.remove("over"),
+      ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); if (!off) openLaunch(answer, e.currentTarget); },
+      onclick: (e) => { if (!off) openLaunch(answer, e.currentTarget); }}, text + " — " + launchable().version);
+  };
   return h("div", {id: "launch-drop", role: "group", "aria-label": "The human gate for " + named(t)},
     target("drop-promote", "GO", "Promote to 100%"), target("drop-rollback", "NO-GO", "Rollback"));
 }
 let lc = null;  // {answer, opener, reason} while the confirmation is open
 function openLaunch(answer, opener) {
+  if (answer === "GO" && bandPause("release")) return;  // docs/adr/0149 §4
   lc = {answer, opener: opener || null, reason: ""};
   const d = document.getElementById("launch-confirm");
   drawLaunch();
@@ -2306,12 +2425,15 @@ function screenLaunch() {
   if (!con.can_launch && con.reason) reasons.push(con.reason);
   if (L.disabled_reason) reasons.push(L.disabled_reason);
   const can = con.can_launch && !busy;
+  const relPaused = bandPause("release");
   out.push(h("h2", {}, "Answer"), h("div", {cls: "panel"},
     reasons.length ? h("p", {}, "Disabled: ", reasons.join("; ")) : h("p", {}, "Pressing answers the brief above, as " + shown(con.identity === "loopback" ? "unauthenticated (loopback)" : con.identity) + "."),
     h("div", {cls: "buttons"},
       L.preparable ? h("button", {onclick: () => pressAnswer("PREPARE"), disabled: !can}, "Prepare the brief") : null,
-      h("button", {cls: "go", id: "launch-go", onclick: (e) => openLaunch("GO", e.currentTarget), disabled: !(can && L.pressable)}, "GO — promote to 100%"),
+      h("button", {cls: "go", id: "launch-go", onclick: (e) => openLaunch("GO", e.currentTarget), disabled: !(can && L.pressable) || Boolean(relPaused)}, "GO — promote to 100%"),
       h("button", {cls: "nogo", id: "launch-nogo", onclick: (e) => openLaunch("NO-GO", e.currentTarget), disabled: !(can && L.pressable)}, "NO-GO — roll back")),
+    relPaused ? h("p", {id: "launch-paused", cls: "ops-status"}, "GO waits: the Release band is " + pauseLine(relPaused).replace(/^Paused/, "paused")
+      + ". NO-GO and rollback stay open (docs/adr/0149 §4).") : null,
     busy ? h("p", {cls: "muted"}, "core/promote.sh is running…") : null,
     lastLine ? h("pre", {}, lastLine) : null));
   out.push(h("h2", {}, "Workstation Controls"), h("div", {cls: "panel", id: "launch-ops"}, opsBar("launch")));
@@ -3037,6 +3159,23 @@ function screenIntake(id) {
     h("p", {cls: "fan"}, (i.tickets || []).length ? ["Tickets: "].concat(i.tickets.map((tid) => h("a", {href: "#ticket/" + encodeURIComponent(tid)}, tid))) : "No ticket was kept.")));
   return out;
 }
+// A column's rules, read from the logbook (docs/adr/0149 §8): who acts
+// next, the rework cap on ci-failed, and the skills of the role that runs
+// the next step. No control: a fact in the header, wrapping, never wider.
+function colRules(state) {
+  const step = MACHINE.next[state];
+  const actor = step ? MACHINE.actor[step] : null;
+  const role = step ? MACHINE.role[step] : null;
+  const rules = [];
+  if (actor) rules.push(h("span", {cls: "rule", "data-rule": "actor", "data-actor": actor}, icon(actor), ACTOR_NAME[actor]));
+  const mx = state === "ci-failed" ? reworkMax() : null;
+  if (mx !== null) rules.push(h("span", {cls: "rule", "data-rule": "attempts"}, "at most " + mx + " attempts"));
+  const row = role && Array.isArray(book.roles) ? book.roles.find((r) => r.role === role) : null;
+  const skills = row && row.configured ? row.configured.skills : undefined;
+  if (skills === "off") rules.push(h("span", {cls: "rule", "data-rule": "skills"}, "skills off"));
+  else if (Array.isArray(skills)) rules.push(h("span", {cls: "rule", "data-rule": "skills", title: skills.join("\n")}, "skills: " + skills.length + " files"));
+  return rules.length ? h("div", {cls: "col-rules"}, rules) : null;
+}
 // The board and the drawer, redrawn in place: the controls keep their focus.
 function drawBoard() {
   const area = document.getElementById("board-area");
@@ -3056,7 +3195,9 @@ function drawBoard() {
     const inLane = (t) => keep(t) && (lane === null || (t[group] || "") === lane);
     // Hiding the empty columns is a view, like the filters: the order of
     // the columns left is still the tower's.
-    const cols = book.kanban.map((col) => [col.state, col.tickets.filter((id) => byId[id] && inLane(byId[id]))])
+    // A closed ticket leaves the board (docs/adr/0149 §8): its column is not
+    // drawn, and one line under the board counts it.
+    const cols = book.kanban.filter((col) => col.state !== "closed").map((col) => [col.state, col.tickets.filter((id) => byId[id] && inLane(byId[id]))])
       .filter(([, ids]) => !v.empty || ids.length);
     const column = ([state, ids]) => {
       const shut = v.collapsed.has(state);
@@ -3066,6 +3207,7 @@ function drawBoard() {
       return h("div", {cls: "col" + (shut ? " collapsed" : ids.length ? "" : " empty"), "data-state": state},
         h("h3", {}, h("button", {cls: "col-toggle", onclick: toggle, "aria-expanded": shut ? "false" : "true",
           title: (shut ? "Expand " : "Collapse ") + state}, shut ? "+" : "−"), state + " · " + ids.length),
+        shut ? null : colRules(state),
         shut ? null : ids.map((id) => card(byId[id], v)));
     };
     // The columns stay in the logbook's order; consecutive columns of one
@@ -3079,9 +3221,12 @@ function drawBoard() {
     }
     const board = h("div", {cls: "board"}, runs.map((r) => {
       const wide = r.cols.some(([state, ids]) => ids.length && !v.collapsed.has(state));
-      return h("div", {cls: "band" + (wide ? " wide" : ""), "data-band": r.band,
+      const p = bandPause(r.band);
+      return h("div", {cls: "band" + (wide ? " wide" : ""), "data-band": r.band, "data-paused": p ? "true" : null,
         style: wide ? "flex-grow: " + r.cols.filter(([state, ids]) => ids.length && !v.collapsed.has(state)).length : null},
-        h("div", {cls: "band-name"}, bandName(r.band)), h("div", {cls: "band-cols"}, r.cols.map(column)));
+        h("div", {cls: "band-name"}, bandName(r.band)),
+        p ? h("p", {cls: "band-paused"}, pauseLine(p)) : null,
+        h("div", {cls: "band-cols"}, r.cols.map(column)));
     }));
     kids.push(h("div", {cls: "lane", "data-lane": lane === null ? "" : lane},
       lane === null ? null : h("h2", {}, lane || (group === "priority" ? "unprioritised" : "no feature")),
@@ -3094,7 +3239,10 @@ function drawBoard() {
     h("button", {"data-band": b.band, onclick: () => {
       const el = area.querySelector('.band[data-band="' + b.band + '"]');
       if (el) el.scrollIntoView({block: "start", behavior: still() ? "auto" : "smooth"});
-    }}, b.name))));
+    }}, b.name + (bandPause(b.band) ? ", paused" : "")))));
+  const closedCol = book.kanban.find((col) => col.state === "closed");
+  const nClosed = closedCol ? closedCol.tickets.length : 0;
+  if (nClosed) kids.push(h("p", {id: "closed-count", cls: "muted"}, nClosed + " closed: ", h("a", {href: "#tickets"}, "listed on Tickets")));
   const drop = launchDrop();
   if (drop) kids.unshift(drop);
   area.replaceChildren(...kids);

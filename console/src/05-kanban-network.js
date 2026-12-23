@@ -261,6 +261,23 @@ function screenIntake(id) {
     h("p", {cls: "fan"}, (i.tickets || []).length ? ["Tickets: "].concat(i.tickets.map((tid) => h("a", {href: "#ticket/" + encodeURIComponent(tid)}, tid))) : "No ticket was kept.")));
   return out;
 }
+// A column's rules, read from the logbook (docs/adr/0149 §8): who acts
+// next, the rework cap on ci-failed, and the skills of the role that runs
+// the next step. No control: a fact in the header, wrapping, never wider.
+function colRules(state) {
+  const step = MACHINE.next[state];
+  const actor = step ? MACHINE.actor[step] : null;
+  const role = step ? MACHINE.role[step] : null;
+  const rules = [];
+  if (actor) rules.push(h("span", {cls: "rule", "data-rule": "actor", "data-actor": actor}, icon(actor), ACTOR_NAME[actor]));
+  const mx = state === "ci-failed" ? reworkMax() : null;
+  if (mx !== null) rules.push(h("span", {cls: "rule", "data-rule": "attempts"}, "at most " + mx + " attempts"));
+  const row = role && Array.isArray(book.roles) ? book.roles.find((r) => r.role === role) : null;
+  const skills = row && row.configured ? row.configured.skills : undefined;
+  if (skills === "off") rules.push(h("span", {cls: "rule", "data-rule": "skills"}, "skills off"));
+  else if (Array.isArray(skills)) rules.push(h("span", {cls: "rule", "data-rule": "skills", title: skills.join("\n")}, "skills: " + skills.length + " files"));
+  return rules.length ? h("div", {cls: "col-rules"}, rules) : null;
+}
 // The board and the drawer, redrawn in place: the controls keep their focus.
 function drawBoard() {
   const area = document.getElementById("board-area");
@@ -280,7 +297,9 @@ function drawBoard() {
     const inLane = (t) => keep(t) && (lane === null || (t[group] || "") === lane);
     // Hiding the empty columns is a view, like the filters: the order of
     // the columns left is still the tower's.
-    const cols = book.kanban.map((col) => [col.state, col.tickets.filter((id) => byId[id] && inLane(byId[id]))])
+    // A closed ticket leaves the board (docs/adr/0149 §8): its column is not
+    // drawn, and one line under the board counts it.
+    const cols = book.kanban.filter((col) => col.state !== "closed").map((col) => [col.state, col.tickets.filter((id) => byId[id] && inLane(byId[id]))])
       .filter(([, ids]) => !v.empty || ids.length);
     const column = ([state, ids]) => {
       const shut = v.collapsed.has(state);
@@ -290,6 +309,7 @@ function drawBoard() {
       return h("div", {cls: "col" + (shut ? " collapsed" : ids.length ? "" : " empty"), "data-state": state},
         h("h3", {}, h("button", {cls: "col-toggle", onclick: toggle, "aria-expanded": shut ? "false" : "true",
           title: (shut ? "Expand " : "Collapse ") + state}, shut ? "+" : "−"), state + " · " + ids.length),
+        shut ? null : colRules(state),
         shut ? null : ids.map((id) => card(byId[id], v)));
     };
     // The columns stay in the logbook's order; consecutive columns of one
@@ -303,9 +323,12 @@ function drawBoard() {
     }
     const board = h("div", {cls: "board"}, runs.map((r) => {
       const wide = r.cols.some(([state, ids]) => ids.length && !v.collapsed.has(state));
-      return h("div", {cls: "band" + (wide ? " wide" : ""), "data-band": r.band,
+      const p = bandPause(r.band);
+      return h("div", {cls: "band" + (wide ? " wide" : ""), "data-band": r.band, "data-paused": p ? "true" : null,
         style: wide ? "flex-grow: " + r.cols.filter(([state, ids]) => ids.length && !v.collapsed.has(state)).length : null},
-        h("div", {cls: "band-name"}, bandName(r.band)), h("div", {cls: "band-cols"}, r.cols.map(column)));
+        h("div", {cls: "band-name"}, bandName(r.band)),
+        p ? h("p", {cls: "band-paused"}, pauseLine(p)) : null,
+        h("div", {cls: "band-cols"}, r.cols.map(column)));
     }));
     kids.push(h("div", {cls: "lane", "data-lane": lane === null ? "" : lane},
       lane === null ? null : h("h2", {}, lane || (group === "priority" ? "unprioritised" : "no feature")),
@@ -318,7 +341,10 @@ function drawBoard() {
     h("button", {"data-band": b.band, onclick: () => {
       const el = area.querySelector('.band[data-band="' + b.band + '"]');
       if (el) el.scrollIntoView({block: "start", behavior: still() ? "auto" : "smooth"});
-    }}, b.name))));
+    }}, b.name + (bandPause(b.band) ? ", paused" : "")))));
+  const closedCol = book.kanban.find((col) => col.state === "closed");
+  const nClosed = closedCol ? closedCol.tickets.length : 0;
+  if (nClosed) kids.push(h("p", {id: "closed-count", cls: "muted"}, nClosed + " closed: ", h("a", {href: "#tickets"}, "listed on Tickets")));
   const drop = launchDrop();
   if (drop) kids.unshift(drop);
   area.replaceChildren(...kids);

@@ -382,9 +382,10 @@ function screenTickets() {
   if (!rows.length) return out.concat(h("div", {cls: "panel"}, h("p", {cls: "muted"}, "No ticket touched in this window. Switch the window selector to all or ", h("a", {href: "#request"}, "create a new request →"))));
   out.push(h("div", {cls: "panel", tabindex: "0", role: "region", "aria-label": "This week's tickets table"}, h("table", {},
     h("tr", {}, ["Ticket", "Outcome", "Decided by", "Why, in one line", "State", "Attempts", "Last activity", "Cost"].map((c) => h("th", {}, c))),
-    rows.map((t) => h("tr", {},
+    rows.map((t) => h("tr", {"data-id": t.id, "data-closed": t.closed ? t.closed.outcome : null},
       h("td", {}, h("a", {href: "#ticket/" + encodeURIComponent(t.id)}, t.id), " ", t.title,
-        t.origin ? h("div", {cls: "muted"}, "from " + t.origin) : null),
+        t.origin ? h("div", {cls: "muted"}, "from " + t.origin) : null,
+        t.closed ? h("div", {cls: "muted"}, "closed (" + t.closed.outcome + "): " + shown(t.closed.reason)) : null),
       h("td", {}, chip(t.outcome.verdict)),
       h("td", {}, shown(t.outcome.judge)),
       h("td", {cls: "mono"}, shown(t.outcome.line)),
@@ -402,6 +403,16 @@ function cost(task) {
   if (task.duration_s !== null && task.duration_s !== undefined) parts.push(task.duration_s + " s");
   if (!parts.length) return "—";
   return parts.join(", ") + (task.replayed ? " (recorded, replayed)" : "");
+}
+
+// A closed ticket's record (docs/adr/0149 §5): off the board, never gone.
+function closedPanel(t) {
+  const c = t.closed;
+  if (!c) return null;
+  return h("section", {cls: "panel", id: "closed", "data-outcome": c.outcome},
+    h("h2", {}, "Closed: " + c.outcome),
+    dl([["Outcome", c.outcome], c.superseded_by ? ["Superseded by", h("a", {href: "#ticket/" + encodeURIComponent(c.superseded_by)}, c.superseded_by)] : null,
+      ["Reason", c.reason], ["By", c.by], ["Via", c.via], ["At", h("span", {cls: "mono"}, shown(c.at))], ["From", c.from]]));
 }
 
 // --- screen 2: one ticket's timeline (docs/adr/0055 §6) ----------------
@@ -520,12 +531,15 @@ function screenTicket(id) {
           onclick: () => assignTicket(t.id)}, "Assign ticket") : null,
         isResumableTicket(t) ? h("button", {type: "button", id: "ticket-resume-btn", cls: "warn", disabled: !perms.canOps,
           onclick: () => resumeTicket(t.id)}, "Resume stranded step") : null,
+        closable(t) ? h("button", {type: "button", id: "close-ticket", cls: "warn", "aria-haspopup": "dialog", disabled: !perms.canOps,
+          onclick: (e) => openOpsDialog("close", {ticket: t.id}, e.currentTarget)}, "Close ticket…") : null,
         h("a", {href: "#network/" + encodeURIComponent(t.id)}, "Inspect in Network →")),
       stageStrip(t, "stages"),
       flowDetail(t, "flow"),
       liveLine(t),
       t.jury || t.provenance_summary ? h("div", {cls: "badges", style: "margin:8px 0"}, juryBadge(t), provenanceBadge(t)) : null,
       h("p", {cls: "muted", style: "margin: 0"}, "Last verdict: ", chip(t.outcome.verdict), " ", shown(t.outcome.judge), ": ", h("span", {cls: "mono"}, shown(t.outcome.line)))),
+    closedPanel(t),
     provenanceReceiptPanel(t),
     answerPanel(t),
     h("p", {cls: "lede"}, "Every phase from the request to the release, one row each, each from its record, under the band it belongs to. Check it against the code host: ",
@@ -606,17 +620,23 @@ function launchTicket() {
 function launchDrop() {
   const t = launchTicket();
   if (!t) return null;
-  const target = (id, answer, text) => h("button", {type: "button", id, "data-answer": answer, "aria-haspopup": "dialog",
-    title: text + ": drop the card of " + t.id + " here, or press Enter",
-    ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add("over"); },
-    ondragleave: (e) => e.currentTarget.classList.remove("over"),
-    ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); openLaunch(answer, e.currentTarget); },
-    onclick: (e) => openLaunch(answer, e.currentTarget)}, text + " — " + launchable().version);
+  // GO waits while Release is paused; NO-GO never does (docs/adr/0149 §4).
+  const paused = bandPause("release");
+  const target = (id, answer, text) => {
+    const off = answer === "GO" && paused;
+    return h("button", {type: "button", id, "data-answer": answer, "aria-haspopup": off ? null : "dialog", "aria-disabled": off ? "true" : null,
+      title: off ? "GO waits: the Release band is " + pauseLine(paused).toLowerCase() : text + ": drop the card of " + t.id + " here, or press Enter",
+      ondragover: (e) => { e.preventDefault(); if (!off) e.currentTarget.classList.add("over"); },
+      ondragleave: (e) => e.currentTarget.classList.remove("over"),
+      ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove("over"); if (!off) openLaunch(answer, e.currentTarget); },
+      onclick: (e) => { if (!off) openLaunch(answer, e.currentTarget); }}, text + " — " + launchable().version);
+  };
   return h("div", {id: "launch-drop", role: "group", "aria-label": "The human gate for " + named(t)},
     target("drop-promote", "GO", "Promote to 100%"), target("drop-rollback", "NO-GO", "Rollback"));
 }
 let lc = null;  // {answer, opener, reason} while the confirmation is open
 function openLaunch(answer, opener) {
+  if (answer === "GO" && bandPause("release")) return;  // docs/adr/0149 §4
   lc = {answer, opener: opener || null, reason: ""};
   const d = document.getElementById("launch-confirm");
   drawLaunch();
@@ -842,12 +862,15 @@ function screenLaunch() {
   if (!con.can_launch && con.reason) reasons.push(con.reason);
   if (L.disabled_reason) reasons.push(L.disabled_reason);
   const can = con.can_launch && !busy;
+  const relPaused = bandPause("release");
   out.push(h("h2", {}, "Answer"), h("div", {cls: "panel"},
     reasons.length ? h("p", {}, "Disabled: ", reasons.join("; ")) : h("p", {}, "Pressing answers the brief above, as " + shown(con.identity === "loopback" ? "unauthenticated (loopback)" : con.identity) + "."),
     h("div", {cls: "buttons"},
       L.preparable ? h("button", {onclick: () => pressAnswer("PREPARE"), disabled: !can}, "Prepare the brief") : null,
-      h("button", {cls: "go", id: "launch-go", onclick: (e) => openLaunch("GO", e.currentTarget), disabled: !(can && L.pressable)}, "GO — promote to 100%"),
+      h("button", {cls: "go", id: "launch-go", onclick: (e) => openLaunch("GO", e.currentTarget), disabled: !(can && L.pressable) || Boolean(relPaused)}, "GO — promote to 100%"),
       h("button", {cls: "nogo", id: "launch-nogo", onclick: (e) => openLaunch("NO-GO", e.currentTarget), disabled: !(can && L.pressable)}, "NO-GO — roll back")),
+    relPaused ? h("p", {id: "launch-paused", cls: "ops-status"}, "GO waits: the Release band is " + pauseLine(relPaused).replace(/^Paused/, "paused")
+      + ". NO-GO and rollback stay open (docs/adr/0149 §4).") : null,
     busy ? h("p", {cls: "muted"}, "core/promote.sh is running…") : null,
     lastLine ? h("pre", {}, lastLine) : null));
   out.push(h("h2", {}, "Workstation Controls"), h("div", {cls: "panel", id: "launch-ops"}, opsBar("launch")));

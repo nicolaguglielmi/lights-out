@@ -429,12 +429,16 @@ DRAFT = [("input[name=title]", "Show who requested a ticket on its card"),
 # the board fits it, with every card's now line; since ADR 0068 the cards
 # carry labels and badges, and console-card is a card's back, the modal over
 # the board (0009, whose turn is a person's). The rollback still is a
-# ticket's timeline down to the automatic rollback.
+# ticket's timeline down to the automatic rollback. Since ADR 0149 the
+# kanban also shows the paused Build band and each column's rules.
 CONSOLE = [
     ("console-kanban", GOLDEN, "kanban", (1440, 820), "light", None),
     ("console-card", GOLDEN, "kanban?card=0009", (1440, 900), "dark", None),
     ("console-ticket", GOLDEN, "ticket/0009", (1440, 1040), "light", None),
     ("console-rollback", GOLDEN, "ticket/0001", (1440, 900), "dark", None),
+    # Since ADR 0149 a closed ticket leaves the board and is listed here, with
+    # its outcome and reason.
+    ("console-tickets", GOLDEN, "tickets", (1440, 900), "light", None),
     ("console-overview", GOLDEN, "overview", (1440, 1000), "light", None),
     ("console-request", GOLDEN, "request", (1440, 1200), "light", DRAFT),
     ("console-adrs", REPO, "adrs?q=kanban", (1440, 1000), "dark", None),

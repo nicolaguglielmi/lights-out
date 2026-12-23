@@ -83,6 +83,8 @@
          "rework": "The dev-worker reworks it with the verdict"},
  "actor": {"interview": "product", "intake-answer": "product", "perimeter": "architect", "clarify": "product", "answer": "product", "spec": "spec", "assign": "dev", "ci": "gates", "review": "reviewer",
            "merge": "tower", "mainline": "tower", "release": "canary", "rework": "dev"},
+ "role": {"interview": "product", "intake-answer": "product", "clarify": "product", "answer": "product", "perimeter": "architect",
+          "assign": "dev-worker", "rework": "dev-worker", "review": "test-reviewer", "release": "release"},
  "bands": [{"band": "spec", "name": "Spec", "states": ["requested", "questions", "spec-ready"]},
            {"band": "build", "name": "Build", "states": ["opened", "pr-opened"]},
            {"band": "test", "name": "Test and review", "states": ["review", "ci-passed", "ci-failed", "needs-human"]},

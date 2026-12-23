@@ -89,6 +89,22 @@ const MACHINE = JSON.parse(document.getElementById("tower-machine").textContent)
 const BANDS = MACHINE.bands;
 const bandOf = (state) => (BANDS.find((b) => b.states.includes(state)) || {band: "other"}).band;
 const bandName = (band) => (BANDS.find((b) => b.band === band) || {name: "Other"}).name;
+// A band a person paused (docs/adr/0149 §7): its record, or null; a logbook
+// older than 1.9 has no `pauses` and nothing is paused on it.
+function bandPause(band) {
+  const p = book && book.pauses && Array.isArray(book.pauses.bands) ? book.pauses.bands.find((b) => b.band === band) : null;
+  return p && p.paused ? p : null;
+}
+function pauseLine(p) {
+  return "Paused by " + shown(p.by) + " via " + shown(p.via) + " since " + shown(p.since) + ": " + shown(p.reason);
+}
+// A ticket the tower would close (docs/adr/0149 §5): at rest, so no step runs.
+function closable(t) {
+  if (!t || t.state === "closed" || ["merged", "main-green", "rolled-back", "held"].includes(t.state)) return false;
+  const history = Array.isArray(t.history) ? t.history : [];
+  const last = history[history.length - 1] || {};
+  return t.state === "questions" || t.state === "needs-human" || Boolean(last.error) || Boolean(t.paused);
+}
 function reworkMax() {
   const t = Array.isArray(book.thresholds) ? book.thresholds.find((x) => x.key === "REWORK_MAX_ATTEMPTS") : null;
   return t && /^[0-9]+$/.test(String(t.value)) ? Number(t.value) : null;
@@ -105,6 +121,14 @@ function now(t) {
   const history = Array.isArray(t.history) ? t.history : [];
   const last = history[history.length - 1] || {};
   const resume = "./go resume TICKET=" + id;
+  // A person closed it (docs/adr/0149 §5), or the tower holds its step on a paused band (§3).
+  if (t.state === "closed" && t.closed) return {turn: "done", text: "Closed (" + shown(t.closed.outcome) + ") by " + shown(t.closed.by)
+    + " via " + shown(t.closed.via) + ": " + shown(t.closed.reason)};
+  if (t.paused) {
+    const p = bandPause(t.paused.band);
+    return {turn: "stopped", text: "Held: the " + bandName(t.paused.band) + " band is paused" + (p ? " by " + shown(p.by) + " since " + shown(p.since)
+      + ": " + shown(p.reason) : "") + "; " + shown(t.paused.step) + " runs when it is unpaused"};
+  }
   // A failed step strands the ticket (ADR 0034): it waits for the tickets
   // holding its files, or for a person to resume it.
   if (out.verdict === "stranded" || t.wait) {
@@ -448,6 +472,15 @@ function rollbackRelease(reason) {
   return _runOpsFetch("rollback", () =>
     fetch("/v1/rollback", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({reason: reason})}));
 }
+function pauseBand(band, paused, reason) {
+  return _runOpsFetch((paused ? "pause " : "unpause ") + band, () =>
+    fetch("/v1/pause", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({band: band, paused: paused, reason: reason})}));
+}
+function closeTicket(ticket, outcome, reason, supersededBy) {
+  return _runOpsFetch("close " + ticket, () =>
+    fetch("/v1/close", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ticket: ticket, outcome: outcome, reason: reason, superseded_by: supersededBy || null})}));
+}
 function toggleFreeze(state, reason) {
   return _runOpsFetch("freeze " + state, () =>
     fetch("/v1/freeze", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({state: state, reason: reason})}));
@@ -482,6 +515,7 @@ function openOpsDialog(kind, opts, opener) {
   const d = document.getElementById("ops-dialog");
   if (!d) return;
   const p = opsPermissions();
+  if (kind === "pause" || kind === "unpause" || kind === "close") return openGovernedDialog(d, kind, opts || {}, opener);
   if (!p.canPrivileged) return;
   const st = (opts && opts.state) === "off" ? "off" : "on";
   const isRollback = kind === "rollback";
@@ -520,6 +554,55 @@ function openOpsDialog(kind, opts, opener) {
   if (!d.open) { if (typeof d.showModal === "function") d.showModal(); else d.open = true; }
   input.focus();
 }
+// The two governed writes (docs/adr/0149 §6): a band paused or unpaused, a
+// ticket closed. The tower decides and writes; the confirm stays disabled
+// until a reason is typed.
+function openGovernedDialog(d, kind, opts, opener) {
+  if (!opsPermissions().canOps) return;
+  opsOpener = opener || null;
+  const input = h("input", {type: "text", id: "ops-reason-input", cls: "ops-reason-input", maxlength: String(OPS_REASON_MAX_LEN),
+    placeholder: "Reason (required, recorded in the logbook)", "aria-label": "Reason"});
+  const unpaused = BANDS.filter((b) => !bandPause(b.band));
+  const band = kind === "pause" ? h("select", {id: "ops-band-select", "aria-label": "Band"},
+    unpaused.map((b) => h("option", {value: b.band}, b.name))) : null;
+  const outcome = kind === "close" ? h("select", {id: "ops-outcome-select", "aria-label": "Outcome"},
+    [["dropped", "dropped: nobody wants it any more"], ["superseded", "superseded: another ticket does this work"],
+      ["pivoted", "pivoted: the need stands in another form"]].map(([v, x]) => h("option", {value: v}, x))) : null;
+  const sup = kind === "close" ? h("input", {type: "text", id: "ops-superseded-input", placeholder: "the ticket that does this work, e.g. 0009",
+    "aria-label": "Superseded by"}) : null;
+  const confirm = h("button", {type: "button", id: "ops-dialog-confirm", cls: "warn", disabled: true, onclick: submit},
+    kind === "pause" ? "Pause the band" : kind === "unpause" ? "Unpause " + bandName(opts.band) : "Close " + opts.ticket);
+  const ready = () => { confirm.disabled = !input.value.trim(); };
+  input.addEventListener("input", ready);
+  function submit() {
+    const reason = input.value.replace(/\s+/g, " ").trim();
+    if (!reason) return;
+    closeOpsDialog();
+    if (kind === "pause") pauseBand(band.value, true, reason);
+    else if (kind === "unpause") pauseBand(opts.band, false, reason);
+    else closeTicket(opts.ticket, outcome.value, reason, outcome.value === "superseded" ? sup.value.trim() : null);
+  }
+  input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter") { e.preventDefault(); submit(); }
+  });
+  const titles = {pause: "Pause a band", unpause: "Unpause " + bandName(opts.band), close: "Close ticket " + opts.ticket};
+  const copy = {pause: "The tower moves no ticket into or through the band until it is unpaused; a step already running finishes. NO-GO and rollback stay open.",
+    unpause: "Every step the band held is requested again.",
+    close: "The ticket leaves the board and keeps its timeline; the outcome and the reason are recorded with who closed it."};
+  d.replaceChildren(
+    h("div", {cls: "back-top"},
+      h("h2", {id: "ops-dialog-title", style: "flex:1;margin:0"}, titles[kind]),
+      h("button", {type: "button", cls: "close", onclick: closeOpsDialog}, "Close (Esc)")),
+    h("p", {cls: "muted"}, copy[kind]),
+    band ? [h("label", {for: "ops-band-select"}, "Band"), band] : null,
+    outcome ? [h("label", {for: "ops-outcome-select"}, "Outcome"), outcome, h("label", {for: "ops-superseded-input"}, "Superseded by (only for superseded)"), sup] : null,
+    h("label", {for: "ops-reason-input"}, "Reason (required, max " + OPS_REASON_MAX_LEN + " chars)"),
+    input,
+    h("div", {cls: "buttons"}, confirm, h("button", {type: "button", onclick: closeOpsDialog}, "Cancel")));
+  if (!d.open) { if (typeof d.showModal === "function") d.showModal(); else d.open = true; }
+  input.focus();
+}
 (function () {
   bindDialogLightDismiss(document.getElementById("ops-dialog"), closeOpsDialog);
 })();
@@ -533,7 +616,13 @@ function opsBar(scopeId) {
       h("button", {type: "button", id: scopeId + "-freeze-off-btn", disabled: !p.canPrivileged,
         onclick: (e) => openOpsDialog("freeze", {state: "off"}, e.currentTarget)}, "Unfreeze releases"),
       h("button", {type: "button", id: scopeId + "-rollback-btn", cls: "nogo", disabled: !p.canPrivileged,
-        onclick: (e) => openOpsDialog("rollback", {}, e.currentTarget)}, "Emergency rollback")),
+        onclick: (e) => openOpsDialog("rollback", {}, e.currentTarget)}, "Emergency rollback"),
+      BANDS.some((b) => !bandPause(b.band)) ? h("button", {type: "button", id: scopeId + "-pause-btn", cls: "warn", disabled: !p.canOps,
+        onclick: (e) => openOpsDialog("pause", {}, e.currentTarget)}, "Pause a band") : null,
+      BANDS.filter((b) => bandPause(b.band)).map((b) => h("button", {type: "button", id: scopeId + "-unpause-" + b.band + "-btn", disabled: !p.canOps,
+        onclick: (e) => openOpsDialog("unpause", {band: b.band}, e.currentTarget)}, "Unpause " + b.name))),
+    BANDS.filter((b) => bandPause(b.band)).map((b) => h("p", {cls: "muted ops-status band-paused-line", "data-band": b.band, style: "margin:0"},
+      b.name + ": " + pauseLine(bandPause(b.band)))),
     p.reason ? h("p", {cls: "muted ops-status", style: "margin:0"}, p.reason) : null,
     opsNotice ? h("p", {cls: "ops-status mono " + (opsNotice.ok ? "go" : "nogo"), style: "margin:0"},
       opsNotice.action + ": " + opsNotice.line) : null);
