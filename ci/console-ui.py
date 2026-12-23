@@ -10,9 +10,12 @@ to stderr. It is not in `./go ci`: the workbench has no browser. It runs as a
 job of .github/workflows/ci.yml, in the Playwright image site.yml pins.
 
 Written from docs/adr/0059 and the DOM contract it names (and, for t-z, from
-docs/adr/0071; for `agents`, from docs/adr/0073), not from console/index.html.
+docs/adr/0071; for `agents`, from docs/adr/0073), not from console/index.html; aj-ap are written from docs/adr/0149 and the DOM
+contract fixed with it for M106.
 It starts console/serve.py itself, in snapshot mode, over
-fixtures/logbook/golden-1.8.json, and drives it with Playwright:
+fixtures/logbook/golden-1.9.json, and drives it with Playwright. A closed
+ticket has no card (docs/adr/0149 §8), so where a case below says every ticket
+or every card, the board's are the logbook's tickets that are not closed:
 
   a. every interaction of the kanban in a scripted sequence (search, each
      filter, grouping, hiding the empty columns, collapsing, a click on a
@@ -202,6 +205,36 @@ from the golden's own fields at run time):
      (docs/adr/0073 §10), and each card's back shows its task's MCP calls and
      its review's instructions, and no such row when they are null.
 
+ADR 0149, a band paused, a ticket closed, a column's rules (every expectation
+is worked out from the logbook's own fields at run time, over golden-1.9.json,
+light and dark). g now measures the fit with the column rules drawn and without
+a `closed` column, and q's AA contrast covers .band-paused, .col-rules and
+#closed-count:
+
+  aj. a paused band (§8): .band[data-paused=true] and its .band-paused, word for
+     word from `pauses.bands`; no data-paused on any other band; at 390x844 the
+     band bar says "<Band>, paused";
+  ak. a card held by a pause: data-turn stopped, its now line naming the band
+     and who paused it;
+  al. closed tickets (§5, §8): no closed column and no card on the board,
+     #closed-count and its link to #tickets, the ticket's row there and
+     section#closed on its screen with the outcome, the reason, by, via and at;
+  am. the column rules: .col-rules on every column that is not collapsed, the
+     actor of NEXT[state] by the page's #tower-machine (checked against the
+     tables), "at most N attempts" on ci-failed only, the skills of the step's
+     role; over a derived logbook with another N, skills files and a role with
+     none recorded;
+  an. the writes, on a LIVE console SIMULATED as ab does, with a session that
+     may operate: pause and unpause from the ops bar, close on the ticket screen
+     only where §5 allows it, the confirm disabled until a reason is typed, one
+     POST per confirmation (intercepted); no such control on the kanban, and
+     none enabled in a snapshot;
+  ao. Release paused (§4), over a logbook derived here from the golden: GO and
+     #drop-promote refused with the pause's line and nothing sent, NO-GO and
+     #drop-rollback as ADR 0079 has them;
+  ap. golden-1.8.json, a second console: no pause mark, no closed count, no
+     skills rule.
+
 Every comparison is shown first to fail on a wrong input (self_checks, and
 the probes in a_board and a_posts): a gate that cannot fail is not a gate.
 """
@@ -221,7 +254,8 @@ import urllib.request
 
 NAME = "console-ui"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GOLDEN = ROOT / "fixtures" / "logbook" / "golden-1.8.json"
+GOLDEN = ROOT / "fixtures" / "logbook" / "golden-1.9.json"
+GOLDEN_18 = ROOT / "fixtures" / "logbook" / "golden-1.8.json"  # before 1.9: no pauses, no skills (ap)
 GOLDEN_15 = ROOT / "fixtures" / "logbook" / "golden-1.5.json"
 GOLDEN_14 = ROOT / "fixtures" / "logbook" / "golden-1.4.json"
 SCREENS = ["overview", "kanban", "tickets", "ticket/{id}", "specs", "request", "adrs", "incidents", "launch", "thresholds", "network", "network/0010"]
@@ -529,7 +563,7 @@ class Kanban:
 
     def __init__(self, tab, golden):
         self.tab, self.page = tab, tab.page
-        self.tickets = golden["tickets"]
+        self.tickets = drawn(golden)
         self.col_of = {c: col["state"] for col in golden["kanban"] for c in col["tickets"]}
         self.order = {col["state"]: col["tickets"] for col in golden["kanban"]}
         self.you = {i for i, e in turns_of(golden).items() if e["turn"] == "you"}
@@ -856,8 +890,8 @@ def b_hash(browser, base, golden):
     # A hash written by hand, with the keys in the order the page writes them:
     # grouped by feature, the empty columns hidden, one column collapsed, and
     # the drawer of a card in another column open.
-    opened = next(t for t in golden["tickets"] if t.get("feature"))
-    folded = golden_state(golden, next(t["id"] for t in golden["tickets"] if golden_state(golden, t["id"]) != golden_state(golden, opened["id"])))
+    opened = next(t for t in drawn(golden) if t.get("feature"))
+    folded = golden_state(golden, next(t["id"] for t in drawn(golden) if golden_state(golden, t["id"]) != golden_state(golden, opened["id"])))
     hand = f"#kanban?group=feature&empty=hide&collapsed={enc(folded)}&card={opened['id']}"
     hand_tab = Tab(ctx, base)
     hand_tab.load(hand)
@@ -865,7 +899,7 @@ def b_hash(browser, base, golden):
                   "b: a hash written by hand did not open the drawer")
     hk = Kanban(hand_tab, golden)
     b = hk.board()
-    want = {t["id"] for t in golden["tickets"] if golden_state(golden, t["id"]) != folded}
+    want = {t["id"] for t in drawn(golden) if golden_state(golden, t["id"]) != folded}
     need(not board_problems(b, hk.col_of), f"b: the hash {hand!r}: {board_problems(b, hk.col_of)[:1]}")
     need(set(shown(b)) == want, f"b: the hash {hand!r} shows {sorted(shown(b))}, want every card but those of {folded}: {sorted(want)}")
     need(any(c["collapsed"] and c["state"] == folded for c in b["cols"]), f"b: the hash {hand!r} did not collapse {folded}")
@@ -1198,6 +1232,8 @@ BAND_OF = {"requested": "spec", "questions": "spec", "spec-ready": "spec", "open
            "review": "test", "ci-passed": "test", "ci-failed": "test", "needs-human": "test",
            "merged": "release", "main-green": "release", "held": "release", "rolled-back": "release"}
 STAGES = ["spec", "build", "test", "release"]
+# docs/adr/0149 §1: the bands a person pauses, in order, and their names.
+BAND_NAMES = {"spec": "Spec", "build": "Build", "test": "Test and review", "release": "Release"}
 # The ADR's numbers: a narrow column is 40 px, a card column at least 140 (§1,
 # decisions); a few px of slack for rounding; the stack's "a few px" is 4.
 NARROW_PX, WIDE_MIN_PX, SLACK_PX, STACK_PX = 40, 140, 0.5, 4
@@ -1242,10 +1278,36 @@ def derive(golden, tmp):
     return {"held": held, "holders": holders, "faces": faces, "long": long}, paths
 
 
-def expected_now(t, launch, max_attempts, who=None):
+def drawn(book):
+    """The tickets the kanban draws: a closed ticket leaves the board (docs/adr/0149 §8)."""
+    return [t for t in book["tickets"] if not t.get("closed")]
+
+
+def drawn_states(book):
+    """The columns the kanban draws: the logbook's, without `closed` (docs/adr/0149 §8)."""
+    return [c["state"] for c in book["kanban"] if c["state"] != "closed"]
+
+
+def paused_bands(book):
+    """{band: its `pauses.bands` entry} of the paused ones; none in a logbook with no pauses."""
+    bands = (book.get("pauses") or {}).get("bands") or []
+    return {b["band"]: b for b in bands if b.get("paused")}
+
+
+def pause_line(entry):
+    """What a paused band's header says (docs/adr/0149 §8)."""
+    return f"Paused by {entry['by']} via {entry['via']} since {entry['since']}: {entry['reason']}"
+
+
+def expected_now(t, launch, max_attempts, who=None, paused=None):
     """What the now line of ticket T must be, by the first rule that matches (the DOM contract):
-    {turn, contains, starts, href}. WHO is the page's own sentence per step, when it is known."""
+    {turn, contains, starts, href}. WHO is the page's own sentence per step, when it is known;
+    PAUSED is paused_bands(), read for a ticket a pause holds (docs/adr/0149 §8)."""
     out, wait, state, ident = t.get("outcome") or {}, t.get("wait"), t["state"], t["id"]
+    held = t.get("paused")
+    if held:
+        by = (paused or {})[held["band"]]["by"]
+        return {"turn": "stopped", "contains": [f"the {BAND_NAMES[held['band']]} band is paused by {by}"], "starts": None, "href": None}
     if out.get("verdict") == "stranded" or wait:
         if (wait or {}).get("holders"):
             return {"turn": "stopped", "contains": [], "starts": None, "href": None}
@@ -1279,7 +1341,7 @@ def max_attempts_of(book):
 
 
 def turns_of(book):
-    return {t["id"]: expected_now(t, book["launch"], max_attempts_of(book)) for t in book["tickets"]}
+    return {t["id"]: expected_now(t, book["launch"], max_attempts_of(book), paused=paused_bands(book)) for t in book["tickets"]}
 
 
 def now_problems(got, exp):
@@ -1401,7 +1463,7 @@ def draw_kanban(tab, what):
 # --- g. the board fits ---------------------------------------------------------------------
 
 def g_fit(browser, bases, golden):
-    order = [c["state"] for c in golden["kanban"]]
+    order = drawn_states(golden)
     ctx = browser.new_context(viewport=DESKTOP)
     tab = Tab(ctx, bases["golden"])
     draw_kanban(tab, "g, 1440x900")
@@ -1409,6 +1471,11 @@ def g_fit(browser, bases, golden):
     info = tab.page.evaluate(FIT_JS)
     bad = fit_problems(info, order)
     need(not bad, f"g, 1440x900: {bad[0] if bad else ''}", *bad)
+    # docs/adr/0149 §8: the fit is the board's with its column rules, which never widen a column.
+    bare = tab.page.evaluate("() => [...document.querySelectorAll('.col[data-state]:not(.collapsed)')]"
+                             ".filter((c) => !c.querySelector('.col-rules')).map((c) => c.dataset.state)")
+    need(not bare and tab.page.locator(".col-rules [data-rule]").count() > 0,
+         f"g, 1440x900: the fit is measured without the column rules: no .col-rules in {bare or 'any column with a rule'}")
     tab.audit("g, 1440x900")
     ctx.close()
     ctx = browser.new_context(viewport=PHONE)
@@ -1431,12 +1498,14 @@ def check_now_of(tab, base, name, book, ids):
     turns = turns_of(book)
     draw_kanban(tab, f"h ({name})")
     cards = tab.page.evaluate(CARDS_JS)
-    need(sorted(c["id"] for c in cards) == sorted(t["id"] for t in book["tickets"]),
-         f"h ({name}): the cards are {sorted(c['id'] for c in cards)}, the tickets are {sorted(t['id'] for t in book['tickets'])}")
+    on_board = [t["id"] for t in drawn(book)]
+    need(sorted(c["id"] for c in cards) == sorted(on_board),
+         f"h ({name}): the cards are {sorted(c['id'] for c in cards)}, the tickets not closed are {sorted(on_board)}")
     for c in cards:
         need(c["nows"] == 1, f"h ({name}): card {c['id']} holds {c['nows']} .now lines, want exactly one")
     on_card = {}
-    for ident, exp in turns.items():
+    for ident in on_board:
+        exp = turns[ident]
         got = one_now(tab, f".card[data-id='{ident}'] .now", f"h ({name}), card {ident}")
         problem = now_problems(got, exp)
         need(problem is None, f"h ({name}), card {ident}: {problem}")
@@ -1465,7 +1534,7 @@ def check_now_of(tab, base, name, book, ids):
 def h_now(browser, bases, golden, books):
     ctx = browser.new_context(viewport=DESKTOP)
     tab = Tab(ctx, bases["golden"])
-    turns = check_now_of(tab, bases["golden"], "golden", golden, [t["id"] for t in golden["tickets"]])
+    turns = check_now_of(tab, bases["golden"], "golden", golden, [t["id"] for t in drawn(golden)])
     you = sorted(i for i, e in turns.items() if e["turn"] == "you")
     need(you == sorted(YOUR_TURN_GOLDEN), f"h: the golden's rules give {you} as a person's turn, the ADR names {sorted(YOUR_TURN_GOLDEN)}")
     # The launch screen of the golden: no ticket carries the record's version, and it names none.
@@ -1697,13 +1766,18 @@ def j_timeline(browser, bases, golden):
         # band to mark for it, so only a ticket in one of the four bands must have one.
         if turns[ident]["turn"] != "done" and t["state"] in BAND_OF:
             need(len(active) == 1, f"j, {ident}: the turn is {turns[ident]['turn']} and no stage is marked now or stopped: {marks}")
-        if t["state"] not in BAND_OF:
+        # A closed ticket's strip is not specified (docs/adr/0149 §8), nor is where its
+        # back link leads: it has no card to open.
+        if t["state"] not in BAND_OF and not t.get("closed"):
             need(not active, f"j, {ident}: its state {t['state']} is in no band, but the strip marks {active}")
         opened_directly = bool(t["history"]) and t["history"][0]["step"] == "open"
         need((stages[0]["mark"] == "skipped") == opened_directly,
              f"j, {ident}: {'opened directly' if opened_directly else 'requested'}, and spec is marked {stages[0]['mark']!r}")
         if ident == "0001":
             need(stages[3]["mark"] == "stopped", f"j, 0001: rolled back, and release is marked {stages[3]['mark']!r}, want 'stopped'")
+        if t.get("closed"):
+            tab.audit(f"j, {ident}")
+            continue
         need(info["back"] == f"#kanban?card={ident}", f"j, {ident}: a#back-to-kanban links {info['back']!r}, want '#kanban?card={ident}'")
         tab.page.click("a#back-to-kanban")
         tab.wait("id => { const d = document.querySelector('aside#drawer'); return !!d && d.dataset.id === id; }", ident,
@@ -1919,8 +1993,8 @@ def check_faces(tab, book, what, ref=None):
     """Every card of BOOK has the face the ADR gives it, the age measured to REF (the snapshot's by default)."""
     turns, ref = turns_of(book), ref or snapshot_ref(book)
     faces = {f["id"]: f for f in tab.page.evaluate(FACE_JS)}
-    need(sorted(faces) == sorted(t["id"] for t in book["tickets"]), f"{what}: the cards are {sorted(faces)}")
-    for t in book["tickets"]:
+    need(sorted(faces) == sorted(t["id"] for t in drawn(book)), f"{what}: the cards are {sorted(faces)}")
+    for t in drawn(book):
         bad = face_problems(faces[t["id"]], t, turns[t["id"]], book, ref)
         need(not bad, f"{what}, card {t['id']}: {bad[0] if bad else ''}", *bad)
     return faces
@@ -1953,7 +2027,7 @@ def l_face(browser, bases, golden, books):
     marked = plain = False
     for q in ("waitlist", "WAITLIST", "app/backend/geocoder/cache.py", "readme", "0009"):
         tab.page.fill("input#kanban-q", q)
-        want = {t["id"] for t in golden["tickets"] if matches(t, q)}
+        want = {t["id"] for t in drawn(golden) if matches(t, q)}
         for _ in range(60):
             if set(shown(k.board())) == want:
                 break
@@ -2086,7 +2160,7 @@ def m_back(browser, bases, golden):
     tab, tl = Tab(ctx, bases["golden"]), Tab(ctx, bases["golden"])
     turns = turns_of(golden)
     stages_of = {}
-    for t in golden["tickets"]:
+    for t in drawn(golden):
         tl.page.goto("about:blank")
         tl.load(f"#ticket/{t['id']}")
         wait_for(tl, "ol#stages li", f"m, the timeline of {t['id']}")
@@ -2098,7 +2172,7 @@ def m_back(browser, bases, golden):
     sensitive = tab.page.evaluate(INERT_JS, "0009")
     need(sensitive["found"] and sensitive["card"] == sensitive["other"],
          f"m: with the back closed, the point on card {sensitive.get('other')} does not hit a card: the inert probe proves nothing: {sensitive}")
-    for t in golden["tickets"]:
+    for t in drawn(golden):
         ident, exp = t["id"], turns[t["id"]]
         now_text = one_now(tab, f".card[data-id='{ident}'] .now", f"m, card {ident}")["text"]
         phases = [row["phase"] for row in t["timeline"]]
@@ -2183,7 +2257,7 @@ def n_only_mine(browser, bases, golden):
     k.select("group", "", "ungrouped")
     k.select("priority", "", "priority cleared")
     b = k.only_mine(False, "Your turn only released")
-    need(sorted(shown(b)) == sorted(t["id"] for t in golden["tickets"]), f"n: released, the cards are {sorted(shown(b))}, want every ticket")
+    need(sorted(shown(b)) == sorted(t["id"] for t in drawn(golden)), f"n: released, the cards are {sorted(shown(b))}, want every ticket")
     need("turn" not in b["hash"], f"n: released, the hash is still {b['hash']!r}")
     need(b["history"] == h0, f"n: the toggle added {b['history'] - h0} history entries; it must replaceState")
     tab.audit("n, the whole sequence")
@@ -2440,6 +2514,11 @@ MEASURE_JS = "(sel) => {" + COLOR_JS + """
   }
   return out;
 }"""
+# The same walk over every element a selector matches: the column rules are one per column.
+MEASURE_ALL_JS = MEASURE_JS.replace("const root = document.querySelector(sel);\n  if (!root) return null;",
+                                    "const roots = [...document.querySelectorAll(sel)];").replace(
+    "[root, ...root.querySelectorAll('*')]", "roots.flatMap((r) => [r, ...r.querySelectorAll('*')])")
+NEW_TEXTS = (".band-paused", ".col-rules", "#closed-count")  # docs/adr/0149 §8, AA by ADR 0068 §6
 FOCUS_JS = "() => {" + COLOR_JS + """
   const a = document.activeElement;
   const card = a && a.closest ? a.closest('.card[data-id]') : null;
@@ -2460,6 +2539,12 @@ def q_contrast(browser, bases):
         need(items and len(items) >= 20, f"q ({scheme}): the walker found {len(items or [])} texts in .board, want a board's worth")
         bad = contrast_problems(items, f"q ({scheme}), the board")
         need(not bad, bad[0] if bad else "", *bad[:20])
+        # docs/adr/0149: each new text is there to be measured, inside .board or not.
+        for sel in NEW_TEXTS:
+            items = tab.page.evaluate(MEASURE_ALL_JS, sel)
+            need(items, f"q ({scheme}): {sel} has no visible text on the board: its contrast proves nothing")
+            bad = contrast_problems(items, f"q ({scheme}), {sel}")
+            need(not bad, bad[0] if bad else "", *bad[:20])
         # The keyboard reaches a card, and the card says so.
         tab.page.focus("#kanban-q")
         info = None
@@ -2496,7 +2581,7 @@ def r_bands(browser, bases, golden):
     tab = Tab(ctx, bases["golden"])
     draw_kanban(tab, "r, 390x844")
     tab.page.wait_for_timeout(300)
-    want = sorted({BAND_OF.get(t["state"], "other") for t in golden["tickets"]})
+    want = sorted({BAND_OF.get(t["state"], "other") for t in drawn(golden)})
     got = tab.page.evaluate("() => [...document.querySelectorAll('.band-jump button[data-band]')].map((b) => b.dataset.band)")
     need(sorted(got) == want and len(got) == len(set(got)), f"r: the band bar has {got}, want one button for each band that holds a card: {want}")
     tab.page.evaluate("() => window.scrollTo(0, 0)")
@@ -2909,13 +2994,13 @@ def launch_book(held):
     return book
 
 
-def launch_tab(browser, bases, book, sent, dialogs=None, size=DESKTOP):
+def launch_tab(browser, bases, book, sent, dialogs=None, size=DESKTOP, scheme="light"):
     """A LIVE console SIMULATED in the browser (as o does): page.route answers /v1/console.json with the real
     answer turned live and able to launch, /v1/logbook.json with BOOK, and /v1/go-for-launch with promote's line
     for the answer posted, recording each body in SENT. Window.confirm and friends are recorded in DIALOGS."""
     real = json.loads(urllib.request.urlopen(bases["golden"] + "/v1/console.json", timeout=5).read())
     live = {**real, "mode": "live", "read_at": READ_AT, "can_launch": True, "reason": None}
-    ctx = browser.new_context(viewport=size)
+    ctx = browser.new_context(viewport=size, color_scheme=scheme)
     ctx.add_init_script(RECORD_DRAG)
     tab = Tab(ctx, bases["golden"])
     if dialogs is not None:
@@ -3010,6 +3095,15 @@ def lc_problems(info, book):
     return bad
 
 
+def drag_card(tab, card, target, **kw):
+    """Playwright's drag_to, from a viewport that shows both CARD and TARGET: the card's bottom on the
+    viewport's, so the target above it stays in view. A scroll in the middle of a native drag ends it
+    before dragstart, and how far the page scrolls to show the card depends on how tall the board is."""
+    tab.page.evaluate("(sel) => document.querySelector(sel).scrollIntoView({block: 'end'})", card)
+    tab.page.wait_for_timeout(100)
+    tab.page.locator(card).drag_to(tab.page.locator(target), **kw)
+
+
 def lc_open(tab, what):
     tab.wait(LC_OPEN_JS, None, f"ab, {what}: dialog#launch-confirm never opened")
     tab.page.wait_for_timeout(300)
@@ -3088,7 +3182,7 @@ def ab_launch(browser, bases, golden, books):
     for sel in ("#launch-drop button#drop-promote", "#launch-drop button#drop-rollback"):
         need(tab.page.locator(sel).count() == 1, f"ab: {sel} is not in the page exactly once")
     # 3. The drag onto Rollback opens the panel and sends nothing.
-    tab.page.locator(f".card[data-id='{HELD_ID}']").drag_to(tab.page.locator("#drop-rollback"))
+    drag_card(tab, f".card[data-id='{HELD_ID}']", "#drop-rollback")
     info = lc_open(tab, "the drag onto Rollback")
     bad = lc_problems(info, book)
     need(not bad, f"ab, the drag: {bad[0] if bad else ''}", *bad)
@@ -3457,10 +3551,10 @@ def t_agents(browser, bases, golden):
     shown_text = tab.page.evaluate("() => { const h = [...document.querySelectorAll('h2')].find((x) => x.textContent === 'Agents'); const pre = h && h.nextElementSibling && h.nextElementSibling.querySelector('pre'); return pre ? pre.textContent : null; }")
     need(shown_text == "\n".join(lines), f"agents: the Agents panel shows {shown_text!r}, the logbook's lines are {lines!r}")
     # The ticket's back shows the review's instructions and run.json's mcp.calls; nothing when null.
-    both = [t for t in golden["tickets"] if len(expected_agent_rows(t)) == 2]
+    both = [t for t in drawn(golden) if len(expected_agent_rows(t)) == 2]
     need(both, "agents: no golden ticket has both a task's mcp and a review's instructions: the back's check proves nothing")
     draw_kanban(tab, "agents")
-    for t in golden["tickets"]:
+    for t in drawn(golden):
         open_back(tab, t["id"])
         got = tab.page.evaluate(BACK_ROWS_JS)
         want = expected_agent_rows(t)
@@ -4479,7 +4573,9 @@ def self_checks_0068(book):
     by_id = {t["id"]: t for t in book["tickets"]}
     turns = turns_of(book)
     want = {"0001": "done", "0002": "done", "0003": "dev", "0004": "you", "0005": "you", "0007": "you", "0008": "dev", "0009": "you", "0010": "done"}
-    need({i: actor_of(by_id[i], turns[i]) for i in by_id} == want, f"the badge rule gives {({i: actor_of(by_id[i], turns[i]) for i in by_id})}, want {want}")
+    want.update({t["id"]: "stopped" for t in book["tickets"] if t.get("paused")})  # docs/adr/0149 §8
+    got = {t["id"]: actor_of(t, turns[t["id"]]) for t in drawn(book)}
+    need(got == want, f"the badge rule gives {got}, want {want}")
     answered = {"id": "9", "state": "questions", "questions": [{"question": "q", "answer": "a"}]}
     need(actor_of(answered, {"turn": "tower"}) == "product", "an answered question is not the product role's turn")
     need(actor_of({"id": "9", "state": "pr-opened"}, {"turn": "tower"}) == "gates" and actor_of({"id": "9", "state": "merged"}, {"turn": "tower"}) == "tower"
@@ -4494,9 +4590,11 @@ def self_checks_0068(book):
     # The age: the boundaries, the run, the reference.
     need([age_text(s) for s in (0, 59, 3599, 3600, 86399, 86400, 3 * 86400 + 85000)] == ["0m", "0m", "59m", "1h", "23h", "1d", "3d"], "the age's units are wrong")
     ref = snapshot_ref(book)
-    need(ref == "2026-11-07T08:10:07Z", f"the snapshot's reference is {ref}")
-    need(expected_age(by_id["0004"], ref) == ("2026-11-03T09:01:00Z", "3d"), f"the age of 0004 is {expected_age(by_id['0004'], ref)}: the run of assigned starts at 09:01")
-    need(expected_age(by_id["0009"], ref) == ("2026-11-07T08:10:07Z", "0m"), f"the age of 0009 is {expected_age(by_id['0009'], ref)}")
+    two_histories = {"tickets": [{"history": [{"at": "2026-01-01T00:00:00Z"}]}, {"history": [{"at": "2026-02-01T00:00:00Z"}, {"at": "2025-01-01T00:00:00Z"}]}]}
+    need(snapshot_ref(two_histories) == "2026-02-01T00:00:00Z", "the snapshot's reference is not the newest `at` of every ticket")
+    then = "2026-11-07T08:10:07Z"  # 0009's own newest entry
+    need(expected_age(by_id["0004"], then) == ("2026-11-03T09:01:00Z", "3d"), f"the age of 0004 is {expected_age(by_id['0004'], then)}: the run of assigned starts at 09:01")
+    need(expected_age(by_id["0009"], then) == (then, "0m"), f"the age of 0009 is {expected_age(by_id['0009'], then)}")
     stale = json.loads(json.dumps(by_id["0003"]))
     stale["history"][-1]["state"] = "pr-opened"
     need(expected_age(stale, ref) is None, "a ticket whose last history entry is not its state has an age")
@@ -4528,7 +4626,7 @@ def self_checks_0068(book):
                           ("a wrong actor", {**face9, "who": ["tower"]}, nine),
                           ("no actor", {**face9, "who": []}, nine),
                           ("a badge for a state with no step", {**face2, "who": ["tower"]}, two),
-                          ("a wrong time", {**face9, "age": [{"datetime": "2026-11-07T08:10:07Z", "text": "1h"}]}, nine),
+                          ("a wrong time", {**face9, "age": [{"datetime": "2026-11-07T08:10:07Z", "text": "99d"}]}, nine),
                           ("a time on a ticket that has none", {**face9, "age": []}, nine),
                           ("pips of another size", {**face7, "pips": [{**face7["pips"][0], "pip": 3}]}, seven),
                           ("pips filled wrong", {**face7, "pips": [{**face7["pips"][0], "on": 2}]}, seven),
@@ -4884,7 +4982,7 @@ def ae_flow(browser, bases, golden):
         draw_kanban(tab, f"ae ({scheme})")
         tab.page.wait_for_timeout(300)
         faces = tab.page.evaluate(FACE_FLOW_JS)
-        need(len(faces) == len(golden["tickets"]), f"ae ({scheme}): {len(faces)} cards, the golden has {len(golden['tickets'])} tickets")
+        need(len(faces) == len(drawn(golden)), f"ae ({scheme}): {len(faces)} cards, the golden has {len(drawn(golden))} tickets not closed")
         for f in faces:
             t = by_id[f["id"]]
             need(f.get("nodes") is not None, f"ae ({scheme}): card {f['id']} has no ol.flow")
@@ -5323,7 +5421,7 @@ SCREEN_MARKS_JS = """() => ({
 
 
 def ai_screen(browser, bases, golden):
-    marked = sorted(t["id"] for t in golden.get("tickets") or [] if (t.get("screen") or {}).get("verdict") in ("flag", "cleared"))
+    marked = sorted(t["id"] for t in drawn(golden) if (t.get("screen") or {}).get("verdict") in ("flag", "cleared"))
     marked_i = sorted(i["id"] for i in golden.get("intakes") or [] if (i.get("screen") or {}).get("verdict") in ("flag", "cleared"))
     need(marked and marked_i, "ai: the golden holds no flagged ticket or intake to draw")
     for scheme in ("light", "dark"):
@@ -5368,6 +5466,935 @@ def ai_screen(browser, bases, golden):
     ctx.close()
 
 
+# --- aj-ap. a band paused, a ticket closed, a column's rules (docs/adr/0149 §8, §9) ---------------
+# Written from docs/adr/0149 and the DOM contract of M106, not from console/index.html. Every
+# expectation is worked out from the logbook's own fields (`pauses`, `tickets[].paused`,
+# `tickets[].closed`, `roles[]`, `thresholds`) and the page's #tower-machine, itself checked.
+
+# The role each step runs (the contract of #tower-machine.role); spec, ci, merge and mainline have none.
+ROLE_OF_STEP = {"interview": "product", "intake-answer": "product", "clarify": "product", "answer": "product", "perimeter": "architect",
+                "assign": "dev-worker", "rework": "dev-worker", "review": "test-reviewer", "release": "release"}
+# What an actor's name must say, from the phrases of ADR 0063 §2 (the gates, the merge step, main's check...).
+ACTOR_WORDS = {"product": ("product",), "architect": ("architect",), "spec": ("spec",), "dev": ("dev",), "gates": ("gate",),
+               "reviewer": ("review",), "tower": ("tower", "merge", "main"), "canary": ("canary",)}
+OUTCOMES = ["dropped", "superseded", "pivoted"]  # §5
+WRITES = '[id$="-pause-btn"], [id*="-unpause-"], #close-ticket'
+
+BANDS_JS = """() => {
+  const norm = (n) => n.textContent.replace(/\\s+/g, ' ').trim();
+  const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible';
+  return [...document.querySelectorAll('.band[data-band]')].map((b) => ({band: b.dataset.band, paused: b.getAttribute('data-paused'),
+    lines: [...b.querySelectorAll('.band-paused')].map((e) => ({text: norm(e), shown: shown(e)}))}));
+}"""
+JUMP_JS = "() => [...document.querySelectorAll('.band-jump button[data-band]')].map((b) => [b.dataset.band, b.textContent.replace(/\\s+/g, ' ').trim()])"
+HELD_CARD_JS = """(id) => {
+  const c = document.querySelector(".card[data-id='" + id + "']");
+  if (!c) return null;
+  return {turn: c.dataset.turn || null,
+    nows: [...c.querySelectorAll('.now')].map((n) => ({turn: n.dataset.turn || null, text: n.textContent.replace(/\\s+/g, ' ').trim()}))};
+}"""
+SHELF_JS = """() => {
+  const counts = [...document.querySelectorAll('#closed-count')], c = counts[0] || null;
+  const r = c ? c.getBoundingClientRect() : null;
+  const floor = Math.max(0, ...[...document.querySelectorAll('.col[data-state]')].map((x) => x.getBoundingClientRect().bottom));
+  return {cols: [...document.querySelectorAll('.col[data-state]')].map((x) => x.dataset.state),
+    cards: [...document.querySelectorAll('.card[data-id]')].map((x) => x.dataset.id),
+    counts: counts.length, text: c ? c.textContent.replace(/\\s+/g, ' ').trim() : null,
+    links: c ? [...c.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')) : [],
+    shown: !!r && r.width > 0 && r.height > 0, under: !!r && r.top >= floor - 1};
+}"""
+ROWS_JS = """() => [...document.querySelectorAll('main [data-id][data-closed]')].map((r) => (
+  {id: r.dataset.id, closed: r.dataset.closed, text: r.textContent.replace(/\\s+/g, ' ').trim()}))"""
+SECTION_JS = """() => {
+  const all = document.querySelectorAll('section#closed'), s = all[0] || null;
+  return {n: all.length, outcome: s ? s.dataset.outcome || null : null, text: s ? s.textContent.replace(/\\s+/g, ' ').trim() : null,
+    button: document.querySelectorAll('button#close-ticket').length};
+}"""
+MACHINE_JS = "() => { const e = document.getElementById('tower-machine'); return e ? JSON.parse(e.textContent) : null; }"
+# The page's own names of the actors, when its script exposes them.
+ACTOR_NAME_JS = "() => (typeof ACTOR_NAME === 'object' ? ACTOR_NAME : null)"
+RULES_JS = """() => {
+  const words = (el) => { const c = el.cloneNode(true); c.querySelectorAll('svg, [aria-hidden="true"]').forEach((x) => x.remove());
+    return c.textContent.replace(/\\s+/g, ' ').trim(); };
+  const icon = (el) => [el, ...el.querySelectorAll('*')].some((n) => ['svg', 'img'].includes(n.tagName.toLowerCase())
+    || n.getAttribute('aria-hidden') === 'true' || !['none', 'normal'].includes(getComputedStyle(n, '::before').content));
+  return [...document.querySelectorAll('.col[data-state]')].map((col) => {
+    const boxes = [...col.querySelectorAll('.col-rules')];
+    const card = col.querySelector('.card[data-id]');
+    const r = col.getBoundingClientRect();
+    return {state: col.dataset.state, collapsed: col.classList.contains('collapsed'), empty: col.classList.contains('empty'),
+      boxes: boxes.length, all: col.querySelectorAll('[data-rule]').length,
+      rules: boxes.flatMap((b) => [...b.querySelectorAll('[data-rule]')].map((e) => (
+        {rule: e.dataset.rule, actor: e.dataset.actor || null, text: words(e), icon: icon(e)}))),
+      header: !card || !boxes.length || !!(boxes[0].compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING),
+      spill: boxes.reduce((m, b) => Math.max(m, b.getBoundingClientRect().right - r.right, b.scrollWidth - b.clientWidth), 0)};
+  });
+}"""
+OPS_OPEN_JS = "() => { const d = document.querySelector('#ops-dialog'); return !!d && d.open; }"
+OPS_CLOSED_JS = "() => { const d = document.querySelector('#ops-dialog'); return !d || !d.open; }"
+OPS_JS = """() => {
+  const d = document.querySelector('#ops-dialog');
+  const options = (id) => { const s = d && d.querySelector('select#' + id); return s ? [...s.options].map((o) => o.value).filter((v) => v !== '') : null; };
+  const ok = d && d.querySelector('#ops-dialog-confirm');
+  return {open: !!d && d.open, bands: options('ops-band-select'), outcomes: options('ops-outcome-select'),
+    reason: !!(d && d.querySelector('#ops-reason-input')), superseded: !!(d && d.querySelector('input#ops-superseded-input')),
+    confirm: !!ok, disabled: ok ? ok.disabled : null};
+}"""
+WRITES_JS = """(sel) => [...document.querySelectorAll(sel)].map((e) => ({id: e.id,
+  on: !(e.disabled || e.getAttribute('aria-disabled') === 'true'), shown: e.getClientRects().length > 0}))"""
+ENABLED_JS = "(s) => { const b = document.querySelector(s); return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true'; }"
+# A drop made of events, for a target a person's gesture may be kept from: the same DataTransfer all through.
+DROP_JS = """([from, to]) => {
+  const src = document.querySelector(from), dst = document.querySelector(to);
+  if (!src || !dst) return false;
+  const dt = new DataTransfer();
+  const fire = (el, type) => el.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: dt}));
+  fire(src, 'dragstart'); fire(dst, 'dragenter'); fire(dst, 'dragover'); fire(dst, 'drop'); fire(src, 'dragend');
+  return true;
+}"""
+GATE_JS = """() => {
+  const off = (s) => { const e = document.querySelector(s); return e ? !!(e.disabled || e.getAttribute('aria-disabled') === 'true') : null; };
+  const p = document.querySelector('#launch-paused'), drop = document.querySelector('#drop-promote');
+  return {go: off('#launch-go'), nogo: off('#launch-nogo'), promote: drop ? drop.getAttribute('aria-disabled') : null, rollback: off('#drop-rollback'),
+    line: p && p.getClientRects().length > 0 ? p.textContent.replace(/\\s+/g, ' ').trim() : null};
+}"""
+OLD_JS = """() => ({paused: document.querySelectorAll('[data-paused], .band-paused').length,
+  count: document.querySelectorAll('#closed-count').length, skills: document.querySelectorAll('[data-rule=skills]').length,
+  actor: document.querySelectorAll('.col-rules [data-rule=actor]').length})"""
+
+
+def band_problems(info, paused):
+    """Why the bands the board draws (BANDS_JS) do not say the pauses PAUSED (paused_bands), or []."""
+    bad = [f"no .band[data-band={b}] on the board, and the logbook pauses it" for b in sorted(set(paused) - {x["band"] for x in info})]
+    for x in info:
+        entry, name = paused.get(x["band"]), f".band[data-band={x['band']}]"
+        if entry is None:
+            if x["paused"] is not None:
+                bad.append(f"{name} has data-paused={x['paused']!r}, and the logbook does not pause it")
+            if x["lines"]:
+                bad.append(f"{name} says {x['lines'][0]['text']!r}, and the logbook does not pause it")
+            continue
+        if x["paused"] != "true":
+            bad.append(f"{name} has data-paused={x['paused']!r}, want 'true'")
+        said = [line["text"] for line in x["lines"]]
+        if said != [pause_line(entry)]:
+            bad.append(f"{name}'s .band-paused is {said}, want exactly {pause_line(entry)!r}")
+        elif not x["lines"][0]["shown"]:
+            bad.append(f"{name}'s .band-paused is not visible: the header says the pause in text")
+    return bad
+
+
+def jump_problems(got, paused, with_cards):
+    """Why the phone's band bar GOT [(band, text)] does not say which bands are paused, or []."""
+    bad = [f"no .band-jump button for the paused band {b}" for b in sorted(set(paused) & set(with_cards)) if b not in dict(got)]
+    for band, text in got:
+        if band in paused:
+            if text != f"{BAND_NAMES[band]}, paused":
+                bad.append(f"the {band} button says {text!r}, want {BAND_NAMES[band] + ', paused'!r}")
+        elif "paused" in text.lower():
+            bad.append(f"the {band} button says {text!r}, and the logbook does not pause it")
+    return bad
+
+
+def held_phrase(t, book):
+    band = t["paused"]["band"]
+    return f"the {BAND_NAMES[band]} band is paused by {paused_bands(book)[band]['by']}"
+
+
+def held_card_problems(info, phrase):
+    """Why the card INFO (HELD_CARD_JS) is not one a pause holds, saying PHRASE, or []."""
+    if info is None:
+        return ["it has no card"]
+    bad = []
+    if info["turn"] != "stopped":
+        bad.append(f"the card's data-turn is {info['turn']!r}, want 'stopped'")
+    if len(info["nows"]) != 1:
+        return bad + [f"{len(info['nows'])} .now lines, want one"]
+    now = info["nows"][0]
+    if now["turn"] != "stopped":
+        bad.append(f"the now line's data-turn is {now['turn']!r}, want 'stopped'")
+    if phrase not in now["text"]:
+        bad.append(f"the now line says {now['text'][:160]!r}, want it to say {phrase!r}")
+    if "Your turn" in now["text"]:
+        bad.append(f"the now line says 'Your turn' for a ticket a pause holds: {now['text'][:160]!r}")
+    return bad
+
+
+def shelf_problems(info, book):
+    """Why the board (SHELF_JS) still draws a closed ticket, or does not count them under it."""
+    gone = sorted(t["id"] for t in book["tickets"] if t.get("closed"))
+    bad = []
+    if "closed" in info["cols"]:
+        bad.append("the board draws a .col[data-state=closed]")
+    if set(gone) & set(info["cards"]):
+        bad.append(f"the closed tickets {sorted(set(gone) & set(info['cards']))} still have a card")
+    if info["counts"] != 1 or info["text"] != f"{len(gone)} closed: listed on Tickets":
+        bad.append(f"{info['counts']} #closed-count saying {info['text']!r}, want one saying '{len(gone)} closed: listed on Tickets'")
+    if "#tickets" not in info["links"]:
+        bad.append(f"#closed-count links {info['links']}, want '#tickets'")
+    if not info["shown"] or not info["under"]:
+        bad.append(f"#closed-count is visible={info['shown']}, under the board's columns={info['under']}: want both")
+    return bad
+
+
+def rows_problems(rows, book):
+    """Why the Tickets screen's closed rows (ROWS_JS) are not the closed tickets with their outcome and reason."""
+    want = {t["id"]: t["closed"] for t in book["tickets"] if t.get("closed")}
+    got = sorted((r["id"], r["closed"]) for r in rows)
+    if got != sorted((i, c["outcome"]) for i, c in want.items()):
+        return [f"the rows with data-closed are {got}, want {sorted((i, c['outcome']) for i, c in want.items())}"]
+    bad = []
+    for r in rows:
+        c = want[r["id"]]
+        miss = [w for w in (c["outcome"], norm(c["reason"])) if w not in r["text"]]
+        if miss:
+            bad.append(f"the row of {r['id']} lacks {miss}: {r['text'][:160]!r}")
+    return bad
+
+
+def section_problems(info, record):
+    """Why the screen of a closed ticket (SECTION_JS) does not show its close RECORD."""
+    if info["n"] != 1:
+        return [f"{info['n']} section#closed, want one"]
+    bad = []
+    if info["outcome"] != record["outcome"]:
+        bad.append(f"section#closed has data-outcome={info['outcome']!r}, want {record['outcome']!r}")
+    at = record["at"]  # ISO: its date and its time of day, however the page separates them
+    miss = [w for w in (record["outcome"], norm(record["reason"]), record["by"], record["via"], at[:10], at[11:16]) if w not in info["text"]]
+    if miss:
+        bad.append(f"section#closed lacks {miss}: {info['text'][:200]!r}")
+    if info["button"]:
+        bad.append("a closed ticket still has button#close-ticket")
+    return bad
+
+
+def rules_expect(state, machine, book):
+    """{rule: value} of the column STATE (docs/adr/0149 §8): the actor of NEXT[state], "at most N attempts" on
+    ci-failed, the skills of the role of that step. Skills the logbook could not read are None: not pinned."""
+    step = tower.NEXT.get(state)
+    want = {}
+    if step:
+        want["actor"] = machine["actor"][step]
+    if state == "ci-failed":
+        want["attempts"] = f"at most {max_attempts_of(book)} attempts"
+    role = machine["role"].get(step) if step else None
+    row = next((r for r in book.get("roles") or [] if r.get("role") == role), None) if role else None
+    skills = ((row or {}).get("configured") or {}).get("skills")
+    if skills == "off":
+        want["skills"] = "skills off"
+    elif isinstance(skills, list):
+        want["skills"] = f"skills: {len(skills)} files"
+    elif isinstance(skills, dict):
+        want["skills"] = None
+    return want
+
+
+def rules_problems(cols, machine, book, names=None):
+    """Why the columns (RULES_JS) do not show their rules, or []. NAMES is the page's ACTOR_NAME, when it has one."""
+    bad, said = [], {}
+    for col in cols:
+        state = col["state"]
+        if col["collapsed"]:
+            if col["boxes"] or col["all"]:
+                bad.append(f"the collapsed column {state} shows .col-rules")
+            continue
+        if col["boxes"] != 1:
+            bad.append(f"the column {state} holds {col['boxes']} .col-rules, want one")
+            continue
+        want = rules_expect(state, machine, book)
+        unread = "skills" in want and want["skills"] is None
+        rules = [r for r in col["rules"] if not (unread and r["rule"] == "skills")]
+        if unread:
+            want.pop("skills")
+        if col["all"] != len(col["rules"]):
+            bad.append(f"{state}: a [data-rule] outside .col-rules")
+        if sorted(r["rule"] for r in rules) != sorted(want):
+            bad.append(f"{state}: the rules are {sorted(r['rule'] for r in rules)}, want {sorted(want)}")
+            continue
+        for r in rules:
+            if r["rule"] != "actor":
+                if r["text"] != want[r["rule"]]:
+                    bad.append(f"{state}: the {r['rule']} rule says {r['text']!r}, want {want[r['rule']]!r}")
+                continue
+            actor = want["actor"]
+            if r["actor"] != actor:
+                bad.append(f"{state}: the actor rule has data-actor={r['actor']!r}, want {actor!r}")
+            if not any(w in r["text"].lower() for w in ACTOR_WORDS[actor]):
+                bad.append(f"{state}: the actor rule says {r['text']!r}, which does not name the actor {actor!r}")
+            if names and r["text"] != names.get(actor):
+                bad.append(f"{state}: the actor rule says {r['text']!r}, the page's ACTOR_NAME of {actor} is {names.get(actor)!r}")
+            if not r["icon"]:
+                bad.append(f"{state}: the actor rule has no icon")
+            said.setdefault(actor, set()).add(r["text"])
+        if not col["header"]:
+            bad.append(f"{state}: .col-rules follows a card, want it in the column's header")
+        if not col["empty"] and col["spill"] > 1:
+            bad.append(f"{state}: the rules do not wrap: they pass their column by {col['spill']:.0f} px")
+    bad += [f"the actor {a} is named {sorted(t)}: want one name" for a, t in said.items() if len(t) > 1]
+    every = [x for t in said.values() for x in t]
+    if len(every) != len(set(every)):
+        bad.append(f"two actors share one name: {said}")
+    return bad
+
+
+def rules_book(golden):
+    """A logbook DERIVED from the golden (whose ROLE_SKILLS is off): REWORK_MAX_ATTEMPTS 7, two skills files for
+    the dev-worker, three for the test-reviewer, and no `skills` at all for the product role."""
+    book = json.loads(json.dumps(golden))
+    cap = next(x for x in book["thresholds"] if x["key"] == "REWORK_MAX_ATTEMPTS")
+    cap["value"] = type(cap["value"])(7)
+    rows = {r["role"]: r for r in book["roles"]}
+    for role, n in (("dev-worker", 2), ("test-reviewer", 3)):
+        rows[role]["configured"] = {**(rows[role]["configured"] or {}), "skills": [f"roles/{role}/skills/{i}/SKILL.md" for i in range(n)]}
+    rows["product"]["configured"] = {k: v for k, v in (rows["product"]["configured"] or {}).items() if k != "skills"}
+    return book
+
+
+def closable(t):
+    """docs/adr/0149 §5, from the logbook's own fields: not closed, not on main or held, and at rest (a person's
+    state, a failed last step, or a wait). A ticket named in an open ticket's depends_on is the tower's to refuse."""
+    if t.get("closed") or t["state"] in ("merged", "main-green", "held", "rolled-back"):
+        return False
+    history = t.get("history") or []
+    failed = bool(history and history[-1].get("error"))
+    return t["state"] in ("questions", "needs-human") or failed or bool(t.get("wait") or t.get("paused"))
+
+
+def post_problems(sent, path, body):
+    """Why the writes SENT [(path, body, content type)] are not the one POST of BODY to PATH, or []."""
+    if len(sent) != 1:
+        return [f"{len(sent)} POSTs were sent, want exactly one: {[s[:2] for s in sent]}"]
+    got_path, got, ctype = sent[0]
+    bad = []
+    if got_path != path:
+        bad.append(f"the POST went to {got_path}, want {path}")
+    if got != body or any(type(got[k]) is not type(v) for k, v in body.items()):
+        bad.append(f"the POST body is {got}, want {body}")
+    if not str(ctype or "").startswith("application/json"):
+        bad.append(f"the POST's Content-Type is {ctype!r}, want application/json")
+    return bad
+
+
+def gate_problems(info, entry, where):
+    """Why the human gate (GATE_JS) on WHERE ("launch" or "kanban") is not what a Release pause ENTRY, or None for
+    no pause, makes it (docs/adr/0149 §4): GO refused with the pause's line, NO-GO and rollback open."""
+    bad = []
+    if where == "launch":
+        if info["go"] is not (entry is not None):
+            bad.append(f"#launch-go disabled is {info['go']}, want {entry is not None}")
+        if info["nogo"] is not False:
+            bad.append(f"#launch-nogo disabled is {info['nogo']}: NO-GO is never refused by a pause")
+        if entry is None and info["line"] is not None:
+            bad.append(f"#launch-paused says {info['line']!r} with Release not paused")
+        if entry is not None and pause_line(entry) not in (info["line"] or ""):
+            bad.append(f"#launch-paused is {info['line']!r}, want the pause's line {pause_line(entry)!r}")
+    else:
+        if (info["promote"] == "true") is not (entry is not None):
+            bad.append(f"#drop-promote aria-disabled is {info['promote']!r}, want {'true' if entry else 'not true'}")
+        if info["rollback"] is not False:
+            bad.append(f"#drop-rollback disabled is {info['rollback']}: rollback is never refused by a pause")
+    return bad
+
+
+def old_problems(info):
+    """Why a 1.8 logbook's board (OLD_JS) shows what only 1.9 records, or lost the rules it can still draw."""
+    bad = []
+    if info["paused"]:
+        bad.append(f"{info['paused']} pause mark(s) over a logbook with no `pauses`")
+    if info["count"]:
+        bad.append("#closed-count over a logbook with no closed ticket")
+    if info["skills"]:
+        bad.append(f"{info['skills']} skills rule(s) over a logbook with no `skills`: never defaulted")
+    if not info["actor"]:
+        bad.append("no actor rule at all: the absence of the skills rule proves nothing")
+    return bad
+
+
+def self_checks_0149(golden):
+    """aj-ap: the golden holds what they need, and each comparison is shown to fail on a wrong input."""
+    bands = (golden.get("pauses") or {}).get("bands") or []
+    need([b.get("band") for b in bands] == list(BAND_NAMES), f"aj: the golden's pauses.bands are {bands}, want the four bands in order")
+    paused = paused_bands(golden)
+    need("build" in paused and "release" not in paused, f"aj: the golden pauses {sorted(paused)}: want build paused and release not")
+    holds = [t for t in golden["tickets"] if t.get("paused")]
+    need(holds and all(t["paused"]["band"] in paused and t["state"] != "closed" for t in holds), f"ak: the golden holds no ticket a pause holds: {holds[:1]}")
+    gone = [t for t in golden["tickets"] if t.get("closed")]
+    need(gone and all(t["state"] == "closed" for t in gone) and any(t["closed"]["outcome"] == "superseded" and t["closed"].get("superseded_by") for t in gone),
+         "al: the golden holds no closed ticket with the outcome superseded and its superseded_by")
+    need("closed" in [c["state"] for c in golden["kanban"]], "al: the golden's kanban has no closed column: not drawing it proves nothing")
+    need(any(closable(t) for t in golden["tickets"]) and any(not closable(t) and not t.get("closed") for t in golden["tickets"]),
+         "an: the golden needs a ticket that can be closed and one that cannot")
+    need("roots.flatMap" in MEASURE_ALL_JS and "const root = " not in MEASURE_ALL_JS, "q: MEASURE_ALL_JS still measures the first match only")
+
+    # The now line of a held ticket is stopped, whatever its state and wait say.
+    hold = holds[0]
+    turn = turns_of(golden)[hold["id"]]
+    need(turn["turn"] == "stopped" and turn["contains"] == [held_phrase(hold, golden)], f"ak: the rule for a held ticket gave {turn}")
+
+    # aj
+    entry = paused["build"]
+    good = [{"band": b, "paused": "true" if b in paused else None,
+             "lines": [{"text": pause_line(paused[b]), "shown": True}] if b in paused else []} for b in list(BAND_NAMES) + ["other"]]
+    need(band_problems(good, paused) == [], f"aj: right bands are refused: {band_problems(good, paused)}")
+    build, spec = good[1], good[0]
+    for what, bad in (("no data-paused", [spec, {**build, "paused": None}]), ("no line", [spec, {**build, "lines": []}]),
+                      ("another reason", [spec, {**build, "lines": [{"text": pause_line({**entry, "reason": "x"}), "shown": True}]}]),
+                      ("a hidden line", [spec, {**build, "lines": [{**build["lines"][0], "shown": False}]}]),
+                      ("an unpaused band marked", [{**spec, "paused": "false"}, build]), ("a line on an unpaused band", [{**spec, "lines": build["lines"]}, build]),
+                      ("no build band", [spec])):
+        need(band_problems(bad, paused), f"aj: {what} is accepted")
+    bar = [("spec", "Spec"), ("build", "Build, paused")]
+    need(jump_problems(bar, paused, {"spec", "build"}) == [], "aj: a right band bar is refused")
+    for what, bad in (("no mark", [("build", "Build")]), ("another name", [("build", "build, paused")]),
+                      ("a mark on another band", bar[1:] + [("spec", "Spec, paused")]), ("no build button", bar[:1])):
+        need(jump_problems(bad, paused, {"spec", "build"}), f"aj: a band bar with {what} is accepted")
+
+    # ak
+    phrase = held_phrase(hold, golden)
+    card = {"turn": "stopped", "nows": [{"turn": "stopped", "text": "Waiting: " + phrase}]}
+    need(held_card_problems(card, phrase) == [], "ak: a right held card is refused")
+    for what, bad in (("another turn on the card", {**card, "turn": "tower"}), ("another turn on the line", {**card, "nows": [{**card["nows"][0], "turn": "you"}]}),
+                      ("no band named", {**card, "nows": [{"turn": "stopped", "text": "Waiting"}]}), ("no now line", {**card, "nows": []}), ("no card", None)):
+        need(held_card_problems(bad, phrase), f"ak: a held card with {what} is accepted")
+
+    # al
+    n = len(gone)
+    shelf = {"cols": drawn_states(golden), "cards": [t["id"] for t in drawn(golden)], "counts": 1, "text": f"{n} closed: listed on Tickets",
+             "links": ["#tickets"], "shown": True, "under": True}
+    need(shelf_problems(shelf, golden) == [], f"al: a right board is refused: {shelf_problems(shelf, golden)}")
+    for what, change in (("a closed column", {"cols": shelf["cols"] + ["closed"]}), ("a closed card", {"cards": shelf["cards"] + [gone[0]["id"]]}),
+                         ("no count", {"counts": 0, "text": None}), ("another count", {"text": f"{n + 1} closed: listed on Tickets"}),
+                         ("no link", {"links": []}), ("a hidden count", {"shown": False}), ("a count over the board", {"under": False})):
+        need(shelf_problems({**shelf, **change}, golden), f"al: a board with {what} is accepted")
+    rows = [{"id": t["id"], "closed": t["closed"]["outcome"], "text": f"{t['id']} {t['closed']['outcome']} {norm(t['closed']['reason'])}"} for t in gone]
+    need(rows_problems(rows, golden) == [], f"al: right rows are refused: {rows_problems(rows, golden)}")
+    for what, bad in (("no row", []), ("another outcome", [{**rows[0], "closed": "x"}] + rows[1:]), ("no reason", [{**rows[0], "text": rows[0]["closed"]}] + rows[1:]),
+                      ("an open ticket marked closed", rows + [{"id": hold["id"], "closed": "dropped", "text": "dropped"}])):
+        need(rows_problems(bad, golden), f"al: a Tickets screen with {what} is accepted")
+    rec = gone[0]["closed"]
+    screen = {"n": 1, "outcome": rec["outcome"], "button": 0, "text": " ".join([rec["outcome"], norm(rec["reason"]), rec["by"], rec["via"], rec["at"]])}
+    need(section_problems(screen, rec) == [], f"al: a right section is refused: {section_problems(screen, rec)}")
+    for what, change in (("no section", {"n": 0}), ("another outcome", {"outcome": "x"}), ("no reason", {"text": rec["outcome"]}),
+                         ("no time", {"text": " ".join([rec["outcome"], norm(rec["reason"]), rec["by"], rec["via"], rec["at"][:10]])}),
+                         ("a close button", {"button": 1})):
+        need(section_problems({**screen, **change}, rec), f"al: a closed ticket's screen with {what} is accepted")
+
+    # am
+    machine = {"next": tower.NEXT, "actor": ACTOR_OF_STEP, "role": ROLE_OF_STEP}
+    names = {"product": "product role", "architect": "architect", "spec": "spec gate", "dev": "dev-worker", "gates": "gates",
+             "reviewer": "reviewer", "tower": "merge step", "canary": "canary"}
+    cols = []
+    for state in drawn_states(golden):
+        want = rules_expect(state, machine, golden)
+        rules = [{"rule": k, "actor": v if k == "actor" else None, "text": names[v] if k == "actor" else v, "icon": True} for k, v in want.items()]
+        cols.append({"state": state, "collapsed": False, "empty": False, "boxes": 1, "all": len(rules), "rules": rules, "header": True, "spill": 0})
+    need(rules_problems(cols, machine, golden, names) == [], f"am: right columns are refused: {rules_problems(cols, machine, golden, names)}")
+    by = {c["state"]: c for c in cols}
+    need([r["rule"] for r in by["ci-failed"]["rules"]] == ["actor", "attempts", "skills"], f"am: ci-failed's expected rules are {by['ci-failed']['rules']}")
+    need([r["rule"] for r in by["pr-opened"]["rules"]] == ["actor"], f"am: pr-opened's expected rules are {by['pr-opened']['rules']}")
+
+    def with_col(state, **change):
+        return [{**c, **change} if c["state"] == state else c for c in cols]
+
+    def with_rule(state, rule, **change):
+        return with_col(state, rules=[{**r, **change} if r["rule"] == rule else r for r in by[state]["rules"]])
+
+    extra = {"rule": "attempts", "actor": None, "text": f"at most {max_attempts_of(golden)} attempts", "icon": False}
+    for what, bad in (("no .col-rules", with_col("ci-failed", boxes=0, all=0, rules=[])),
+                      ("attempts on another column", with_col("opened", rules=by["opened"]["rules"] + [extra], all=len(by["opened"]["rules"]) + 1)),
+                      ("no skills rule", with_col("ci-failed", rules=by["ci-failed"]["rules"][:2], all=2)),
+                      ("a rule outside .col-rules", with_col("ci-failed", all=4)),
+                      ("another actor", with_rule("ci-failed", "actor", actor="gates")), ("another name", with_rule("ci-failed", "actor", text="gates")),
+                      ("no icon", with_rule("ci-failed", "actor", icon=False)), ("another cap", with_rule("ci-failed", "attempts", text="at most 9 attempts")),
+                      ("other skills words", with_rule("ci-failed", "skills", text="skills: 0 files")),
+                      ("rules under the cards", with_col("ci-failed", header=False)), ("rules that do not wrap", with_col("ci-failed", spill=40)),
+                      ("rules on a collapsed column", with_col("ci-failed", collapsed=True))):
+        need(rules_problems(bad, machine, golden, names), f"am: {what} is accepted")
+    need(rules_problems(with_rule("ci-failed", "actor", text="The dev"), machine, golden, names), "am: a name that is not ACTOR_NAME's is accepted")
+    derived = rules_book(golden)
+    need(rules_expect("ci-failed", machine, derived) == {"actor": "dev", "attempts": "at most 7 attempts", "skills": "skills: 2 files"}
+         and rules_expect("review", machine, derived) == {"actor": "reviewer", "skills": "skills: 3 files"}
+         and rules_expect("requested", machine, derived) == {"actor": "product"}, "am: the derived logbook's rules are not worked out")
+    need(rules_problems(cols, machine, derived, names), "am: the golden's rules are accepted over the derived logbook")
+
+    # an
+    for t, want in (({"state": "questions", "history": []}, True), ({"state": "needs-human", "history": []}, True),
+                    ({"state": "assigned", "history": [{"error": "x"}]}, True), ({"state": "opened", "history": [], "paused": {"band": "build"}}, True),
+                    ({"state": "opened", "history": [], "wait": {"holders": []}}, True), ({"state": "ci-failed", "history": [{}]}, False),
+                    ({"state": "held", "history": [{"error": "x"}]}, False), ({"state": "merged", "history": [{"error": "x"}]}, False),
+                    ({"state": "closed", "history": [], "closed": {"outcome": "dropped"}}, False)):
+        need(closable(t) is want, f"an: closable({t}) is not {want}")
+    body = {"ticket": "1", "outcome": "dropped", "reason": "r", "superseded_by": None}
+    sent = [("/v1/close", dict(body), "application/json")]
+    need(post_problems(sent, "/v1/close", body) == [], "an: a right POST is refused")
+    pause = {"band": "test", "paused": True, "reason": "r"}
+    for what, bad, path, want in (("no POST", [], "/v1/close", body), ("two POSTs", sent * 2, "/v1/close", body), ("another route", sent, "/v1/pause", body),
+                                  ("an empty superseded_by", [("/v1/close", {**body, "superseded_by": ""}, "application/json")], "/v1/close", body),
+                                  ("a missing key", [("/v1/close", {"ticket": "1"}, "application/json")], "/v1/close", body),
+                                  ("paused as a number", [("/v1/pause", {**pause, "paused": 1}, "application/json")], "/v1/pause", pause),
+                                  ("a form's content type", [("/v1/close", dict(body), "text/plain")], "/v1/close", body)):
+        need(post_problems(bad, path, want), f"an: {what} is accepted")
+
+    # ao, ap
+    release = {"by": "b", "via": "cli", "since": "2026-11-08T09:00:00Z", "reason": "r"}
+    launch = {"go": True, "nogo": False, "promote": None, "rollback": None, "line": pause_line(release)}
+    kanban = {"go": None, "nogo": None, "promote": "true", "rollback": False, "line": None}
+    need(gate_problems(launch, release, "launch") == [] and gate_problems(kanban, release, "kanban") == []
+         and gate_problems({**launch, "go": False, "line": None}, None, "launch") == []
+         and gate_problems({**kanban, "promote": None}, None, "kanban") == [], "ao: a right gate is refused")
+    for what, info, where in (("GO enabled", {**launch, "go": False}, "launch"), ("NO-GO disabled", {**launch, "nogo": True}, "launch"),
+                              ("no pause line", {**launch, "line": None}, "launch"), ("Promote enabled", {**kanban, "promote": None}, "kanban"),
+                              ("Rollback disabled", {**kanban, "rollback": True}, "kanban")):
+        need(gate_problems(info, release, where), f"ao: {what} is accepted")
+    old = {"paused": 0, "count": 0, "skills": 0, "actor": 3}
+    need(old_problems(old) == [], "ap: a right 1.8 board is refused")
+    for what, change in (("a pause mark", {"paused": 1}), ("a closed count", {"count": 1}), ("a defaulted skills rule", {"skills": 1}), ("no rules at all", {"actor": 0})):
+        need(old_problems({**old, **change}), f"ap: a 1.8 board with {what} is accepted")
+
+
+def aj_paused_band(browser, bases, golden):
+    paused = paused_bands(golden)
+    with_cards = {BAND_OF.get(t["state"], "other") for t in drawn(golden)}
+    for scheme in ("light", "dark"):
+        ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+        tab = Tab(ctx, bases["golden"])
+        draw_kanban(tab, f"aj ({scheme})")
+        tab.page.wait_for_timeout(300)
+        bad = band_problems(tab.page.evaluate(BANDS_JS), paused)
+        need(not bad, f"aj ({scheme}): {bad[0] if bad else ''}", *bad)
+        tab.audit(f"aj ({scheme})")
+        ctx.close()
+        ctx = browser.new_context(color_scheme=scheme, viewport=PHONE)
+        tab = Tab(ctx, bases["golden"])
+        draw_kanban(tab, f"aj ({scheme}, 390x844)")
+        tab.page.wait_for_timeout(300)
+        bad = jump_problems(tab.page.evaluate(JUMP_JS), paused, with_cards)
+        need(not bad, f"aj ({scheme}, 390x844): {bad[0] if bad else ''}", *bad)
+        tab.audit(f"aj ({scheme}, 390x844)")
+        ctx.close()
+
+
+def ak_held_card(browser, bases, golden):
+    holds = [t for t in golden["tickets"] if t.get("paused")]
+    for scheme in ("light", "dark"):
+        ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+        tab = Tab(ctx, bases["golden"])
+        draw_kanban(tab, f"ak ({scheme})")
+        tab.page.wait_for_timeout(300)
+        for t in holds:
+            bad = held_card_problems(tab.page.evaluate(HELD_CARD_JS, t["id"]), held_phrase(t, golden))
+            need(not bad, f"ak ({scheme}), card {t['id']}: {bad[0] if bad else ''}", *bad)
+        said = tab.page.evaluate("() => [...document.querySelectorAll('.card[data-id]')].filter((c) => /band is paused by/.test(c.textContent))"
+                                 ".map((c) => c.dataset.id)")
+        need(sorted(said) == sorted(t["id"] for t in holds), f"ak ({scheme}): the cards that say a band is paused are {said}, "
+             f"the tickets a pause holds are {[t['id'] for t in holds]}")
+        tab.audit(f"ak ({scheme})")
+        ctx.close()
+
+
+def al_closed(browser, bases, golden):
+    gone = [t for t in golden["tickets"] if t.get("closed")]
+    hold = next(t for t in golden["tickets"] if t.get("paused"))
+    for scheme in ("light", "dark"):
+        ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+        tab = Tab(ctx, bases["golden"])
+        for hash_ in ("#kanban?group=priority&empty=hide", "#kanban"):
+            tab.page.goto("about:blank")
+            tab.load(hash_)
+            wait_for(tab, ".card[data-id]", f"al ({scheme})")
+            tab.page.wait_for_timeout(300)
+            bad = shelf_problems(tab.page.evaluate(SHELF_JS), golden)
+            need(not bad, f"al ({scheme}), {hash_}: {bad[0] if bad else ''}", *bad)
+        tab.page.click("#closed-count a[href='#tickets']")
+        tab.wait("() => location.hash === '#tickets' && !!document.querySelector('main [data-closed]')", None,
+                 f"al ({scheme}): #closed-count's link did not reach a Tickets screen with a closed row")
+        tab.page.wait_for_timeout(200)
+        bad = rows_problems(tab.page.evaluate(ROWS_JS), golden)
+        need(not bad, f"al ({scheme}), #tickets: {bad[0] if bad else ''}", *bad)
+        for t in gone:
+            tab.page.goto("about:blank")
+            tab.load(f"#ticket/{t['id']}")
+            wait_for(tab, "section#closed", f"al ({scheme}), {t['id']}")
+            tab.page.wait_for_timeout(200)
+            bad = section_problems(tab.page.evaluate(SECTION_JS), t["closed"])
+            need(not bad, f"al ({scheme}), #ticket/{t['id']}: {bad[0] if bad else ''}", *bad)
+        tab.page.goto("about:blank")
+        tab.load(f"#ticket/{hold['id']}")
+        wait_for(tab, "#ticket-now", f"al ({scheme}), {hold['id']}")
+        need(tab.page.locator("section#closed").count() == 0, f"al ({scheme}): #ticket/{hold['id']}, which is open, has a section#closed")
+        tab.audit(f"al ({scheme})")
+        ctx.close()
+
+
+def rules_of(tab, machine, book, names, what, collapsed=()):
+    """The board's columns, their rules checked, exactly the states COLLAPSED folded."""
+    cols = tab.page.evaluate(RULES_JS)
+    need([c["state"] for c in cols] == drawn_states(book), f"{what}: the columns are {[c['state'] for c in cols]}, want {drawn_states(book)}")
+    need(sorted(c["state"] for c in cols if c["collapsed"]) == sorted(collapsed),
+         f"{what}: the collapsed columns are {[c['state'] for c in cols if c['collapsed']]}, want {sorted(collapsed)}")
+    bad = rules_problems(cols, machine, book, names)
+    need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+
+
+def read_machine(tab, what):
+    """The page's #tower-machine, its next, actor and role proved to be the tables this suite holds."""
+    machine = tab.page.evaluate(MACHINE_JS)
+    need(isinstance(machine, dict), f"{what}: the page has no script#tower-machine")
+    for key, want in (("next", tower.NEXT), ("actor", ACTOR_OF_STEP), ("role", ROLE_OF_STEP)):
+        need(machine.get(key) == want, f"{what}: #tower-machine.{key} is {machine.get(key)}, want {want}")
+    return machine
+
+
+def am_rules(browser, bases, golden, tmp):
+    for scheme in ("light", "dark"):
+        ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+        tab = Tab(ctx, bases["golden"])
+        draw_kanban(tab, f"am ({scheme})")
+        tab.page.wait_for_timeout(300)
+        machine, names = read_machine(tab, f"am ({scheme})"), tab.page.evaluate(ACTOR_NAME_JS)
+        rules_of(tab, machine, golden, names, f"am ({scheme})")
+        # A column folded by its own toggle shows no rule, and gets them back.
+        for state in ("ci-failed", "opened"):
+            toggle = f".col[data-state='{state}'] button.col-toggle"
+            js = "([s, want]) => document.querySelector(\".col[data-state='\" + s + \"']\").classList.contains('collapsed') === want"
+            tab.page.locator(toggle).first.click()
+            tab.wait(js, [state, True], f"am ({scheme}): {state} never collapsed")
+            rules_of(tab, machine, golden, names, f"am ({scheme}), {state} collapsed", collapsed=[state])
+            tab.page.locator(toggle).first.click()
+            tab.wait(js, [state, False], f"am ({scheme}): {state} never expanded")
+            rules_of(tab, machine, golden, names, f"am ({scheme}), {state} expanded again")
+        # And by the hash.
+        tab.page.goto("about:blank")
+        tab.load("#kanban?collapsed=opened,ci-failed")
+        wait_for(tab, ".col.collapsed", f"am ({scheme}), the hash")
+        tab.page.wait_for_timeout(300)
+        rules_of(tab, machine, golden, names, f"am ({scheme}), two collapsed by the hash", collapsed=["opened", "ci-failed"])
+        tab.audit(f"am ({scheme})")
+        ctx.close()
+    # Another cap and skills that are on: the numbers are the logbook's.
+    book = rules_book(golden)
+    path = tmp / "am-rules.json"
+    path.write_text(json.dumps(book), encoding="utf-8")
+    with Console(path) as c:
+        for scheme in ("light", "dark"):
+            ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+            tab = Tab(ctx, c.base)
+            draw_kanban(tab, f"am ({scheme}, derived)")
+            tab.page.wait_for_timeout(300)
+            rules_of(tab, read_machine(tab, f"am ({scheme}, derived)"), book, tab.page.evaluate(ACTOR_NAME_JS), f"am ({scheme}, derived)")
+            tab.audit(f"am ({scheme}, derived)")
+            ctx.close()
+
+
+def operator_tab(browser, bases, book, sent, scheme):
+    """A LIVE console SIMULATED in the browser, as launch_tab does, with a session that may operate (loopback, role
+    operator, can_launch true): /v1/console.json is the real answer turned live, /v1/logbook.json is BOOK, and
+    /v1/pause and /v1/close record (path, body, content type) in SENT and answer 200 with a line."""
+    real = json.loads(urllib.request.urlopen(bases["golden"] + "/v1/console.json", timeout=5).read())
+    live = {**real, "mode": "live", "auth": "loopback", "identity": "loopback", "role": "operator", "can_launch": True,
+            "reason": None, "snapshot": None, "read_at": READ_AT}
+    ctx = browser.new_context(viewport=DESKTOP, color_scheme=scheme)
+    tab = Tab(ctx, bases["golden"])
+
+    def console_route(route):
+        route.fulfill(status=200, content_type="application/json", headers={"Cache-Control": "no-store"}, body=json.dumps(live))
+
+    def logbook_route(route):
+        if route.request.headers.get("if-none-match") == '"ops"':
+            route.fulfill(status=304, headers={"ETag": '"ops"'})
+        else:
+            route.fulfill(status=200, content_type="application/json", headers={"Cache-Control": "no-store", "ETag": '"ops"'}, body=json.dumps(book))
+
+    def write_route(route):
+        path = urllib.parse.urlparse(route.request.url).path
+        body = json.loads(route.request.post_data or "null")
+        sent.append((path, body, route.request.headers.get("content-type")))
+        verb = path.rsplit("/", 1)[1]
+        answer = {k: (body or {}).get(k) for k in (("band", "paused") if verb == "pause" else ("ticket",))}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({**answer, "line": f"GO: {verb} — intercepted", "exit": 0}))
+
+    tab.page.route("**/v1/console.json", console_route)
+    tab.page.route("**/v1/logbook.json", logbook_route)
+    tab.page.route("**/v1/pause", write_route)
+    tab.page.route("**/v1/close", write_route)
+    return ctx, tab
+
+
+def ops_open(tab, button, what):
+    """Press BUTTON once it is there and enabled; #ops-dialog opens and nothing is sent."""
+    tab.wait(ENABLED_JS, button, f"{what}: {button} never appeared enabled")
+    tab.page.click(button)
+    tab.wait(OPS_OPEN_JS, None, f"{what}: {button} did not open #ops-dialog")
+    tab.page.wait_for_timeout(200)
+    need(not tab.posts, f"{what}: opening the dialog sent {tab.posts}")
+    return tab.page.evaluate(OPS_JS)
+
+
+def ops_reason_gate(tab, reason, what):
+    """docs/adr/0149 §8: the confirm stays disabled until a reason is given, and typing sends nothing."""
+    info = tab.page.evaluate(OPS_JS)
+    need(info["reason"] and info["confirm"], f"{what}: #ops-dialog has no #ops-reason-input or no #ops-dialog-confirm: {info}")
+    for typed_, off in ((None, True), ("   ", True), (reason, False), ("", True), (reason, False)):
+        if typed_ is not None:
+            tab.page.fill("#ops-reason-input", typed_)
+            tab.page.wait_for_timeout(100)
+        got = tab.page.evaluate(OPS_JS)["disabled"]
+        need(got is off, f"{what}: #ops-dialog-confirm disabled is {got} with the reason {'untouched' if typed_ is None else repr(typed_)}, want {off}")
+    need(not tab.posts, f"{what}: typing a reason sent {tab.posts}")
+
+
+def ops_confirm(tab, sent, path, body, what):
+    """Press the confirm: exactly one POST of BODY to PATH."""
+    tab.page.click("#ops-dialog-confirm")
+    tab.page.wait_for_timeout(1500)
+    bad = post_problems(sent, path, body)
+    need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+    need(tab.posts == [path], f"{what}: the page's POSTs are {tab.posts}, want the one to {path}")
+    tab.audit(what, allow=(path,))
+
+
+def an_writes(browser, bases, golden):
+    paused = paused_bands(golden)
+    unpaused = [b for b in BAND_NAMES if b not in paused]
+    hold = next(t for t in golden["tickets"] if t.get("paused"))["id"]
+    replaces = next(t["closed"]["superseded_by"] for t in golden["tickets"] if (t.get("closed") or {}).get("superseded_by"))
+    target = unpaused[1]  # not the select's first: a page that sends the first option is caught
+    for scheme in ("light", "dark"):
+        # Pause, from the Overview's ops bar.
+        what, sent = f"an ({scheme}), pause", []
+        ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+        tab.load("#overview")
+        tab.wait(ENABLED_JS, "#overview-pause-btn", f"{what}: #overview-pause-btn never appeared enabled")
+        ids = tab.page.evaluate("() => [...document.querySelectorAll('[id^=\"overview-unpause-\"]')].map((e) => e.id)")
+        need(sorted(ids) == sorted(f"overview-unpause-{b}-btn" for b in paused),
+             f"{what}: the unpause buttons are {ids}, want one for each paused band {sorted(paused)}")
+        info = ops_open(tab, "#overview-pause-btn", what)
+        need(info["bands"] is not None and sorted(info["bands"]) == sorted(unpaused),
+             f"{what}: select#ops-band-select lists {info['bands']}, want the bands not paused {unpaused}")
+        tab.page.select_option("select#ops-band-select", target)
+        ops_reason_gate(tab, "a release drill", what)
+        ops_confirm(tab, sent, "/v1/pause", {"band": target, "paused": True, "reason": "a release drill"}, what)
+        ctx.close()
+        # A dialog closed with a reason typed sends nothing.
+        what, sent = f"an ({scheme}), a pause given up", []
+        ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+        tab.load("#overview")
+        ops_open(tab, "#overview-pause-btn", what)
+        tab.page.fill("#ops-reason-input", "a reason never confirmed")
+        tab.page.keyboard.press("Escape")
+        tab.wait(OPS_CLOSED_JS, None, f"{what}: Escape did not close #ops-dialog")
+        tab.page.wait_for_timeout(800)
+        need(not sent and not tab.posts, f"{what}: closing the dialog sent {sent or tab.posts}")
+        tab.audit(what)
+        ctx.close()
+        # Unpause each paused band.
+        for band in paused:
+            what, sent = f"an ({scheme}), unpause {band}", []
+            ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+            tab.load("#overview")
+            ops_open(tab, f"#overview-unpause-{band}-btn", what)
+            ops_reason_gate(tab, "the freeze is over", what)
+            ops_confirm(tab, sent, "/v1/pause", {"band": band, "paused": False, "reason": "the freeze is over"}, what)
+            ctx.close()
+        # The Launch screen's ops bar holds the same controls.
+        what, sent = f"an ({scheme}), launch", []
+        ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+        tab.load("#launch")
+        tab.wait(ENABLED_JS, "#launch-pause-btn", f"{what}: #launch-pause-btn never appeared enabled")
+        for band in paused:
+            need(tab.page.evaluate(ENABLED_JS, f"#launch-unpause-{band}-btn"), f"{what}: no enabled #launch-unpause-{band}-btn")
+        tab.audit(what)
+        ctx.close()
+        # Close, on the held ticket's screen.
+        for outcome, other in (("pivoted", None), ("superseded", replaces)):
+            what, sent = f"an ({scheme}), close {hold} as {outcome}", []
+            ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+            tab.load(f"#ticket/{hold}")
+            info = ops_open(tab, "button#close-ticket", what)
+            need(info["outcomes"] is not None and sorted(info["outcomes"]) == sorted(OUTCOMES),
+                 f"{what}: select#ops-outcome-select lists {info['outcomes']}, want {OUTCOMES}")
+            need(info["superseded"], f"{what}: #ops-dialog has no input#ops-superseded-input")
+            tab.page.select_option("select#ops-outcome-select", outcome)
+            if other:
+                tab.page.fill("input#ops-superseded-input", other)
+            ops_reason_gate(tab, "another ticket does this work", what)
+            ops_confirm(tab, sent, "/v1/close", {"ticket": hold, "outcome": outcome, "reason": "another ticket does this work", "superseded_by": other}, what)
+            ctx.close()
+        # Which tickets have the button: every ticket's screen, the same session, the same wait, so a
+        # ticket that must have it proves the wait long enough for one that must not.
+        what, sent = f"an ({scheme}), who can be closed", []
+        ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+        for t in golden["tickets"]:
+            tab.page.goto("about:blank")
+            tab.load(f"#ticket/{t['id']}")
+            wait_for(tab, "tr[data-phase]", f"{what}: #ticket/{t['id']}")
+            tab.page.wait_for_timeout(600)
+            n, want = tab.page.locator("button#close-ticket").count(), 1 if closable(t) else 0
+            need(n == want, f"{what}: #ticket/{t['id']} ({t['state']}) has {n} button#close-ticket, want {want}")
+        need(not sent, f"{what}: looking at tickets sent {sent}")
+        tab.audit(what)
+        ctx.close()
+        # The writes stay off the kanban, the card's back included.
+        what, sent = f"an ({scheme}), the kanban", []
+        ctx, tab = operator_tab(browser, bases, golden, sent, scheme)
+        draw_kanban(tab, what)
+        tab.page.wait_for_timeout(600)
+        found = [w for w in tab.page.evaluate(WRITES_JS, WRITES) if w["shown"]]
+        need(not found, f"{what}: the live board shows {[w['id'] for w in found]}: pause and close are not the kanban's")
+        tab.page.click(".band-paused")
+        tab.page.click(".col[data-state='ci-failed'] .col-rules")
+        open_back(tab, hold)
+        need(tab.page.locator("dialog#card-back #close-ticket").count() == 0, f"{what}: the card's back has #close-ticket")
+        close_back(tab, hold, "Escape")
+        need(not sent and not tab.posts, f"{what}: the kanban sent {sent or tab.posts}")
+        tab.audit(what)
+        ctx.close()
+    # A snapshot enables none of them.
+    for scheme in ("light", "dark"):
+        ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+        tab = Tab(ctx, bases["golden"])
+        for hash_ in ("#overview", "#launch", f"#ticket/{hold}", "#kanban"):
+            tab.page.goto("about:blank")
+            tab.load(hash_)
+            tab.page.wait_for_timeout(600)
+            on = [w["id"] for w in tab.page.evaluate(WRITES_JS, WRITES) if w["on"] and w["shown"]]
+            need(not on, f"an ({scheme}), a snapshot, {hash_}: {on} enabled with no plane behind the page")
+            need(tab.page.evaluate(OPS_CLOSED_JS), f"an ({scheme}), a snapshot, {hash_}: #ops-dialog is open")
+        tab.audit(f"an ({scheme}), a snapshot")
+        ctx.close()
+
+
+def release_paused_book(held):
+    """A logbook DERIVED from golden 1.9 here, not a stub's: launch_book (0002 is the card of the held record's
+    release) with `pauses.bands` release set paused, Build left as the golden has it."""
+    book = launch_book(held)
+    entry = next(b for b in book["pauses"]["bands"] if b["band"] == "release")
+    entry.update(paused=True, since="2026-11-08T09:00:00Z", by="bob@example.com", via="cli", reason="release window closed for the audit")
+    return book
+
+
+def ao_release_paused(browser, bases, golden, books):
+    free = launch_book(books["held"])
+    book = release_paused_book(books["held"])
+    entry, rec = paused_bands(book)["release"], book["launch"]["record"]
+    card, drag = f".card[data-id='{HELD_ID}']", [f".card[data-id='{HELD_ID}']", "#drop-promote"]
+    for scheme in ("light", "dark"):
+        # The control: with Release not paused GO is open, and a drop made of events reaches the page's handler.
+        what, sent = f"ao ({scheme}), Release not paused", []
+        ctx, tab = launch_tab(browser, bases, free, sent, scheme=scheme)
+        draw_kanban(tab, what)
+        wait_for(tab, ".card[draggable='true']", what)
+        tab.page.wait_for_timeout(300)
+        bad = gate_problems(tab.page.evaluate(GATE_JS), None, "kanban")
+        need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+        need(tab.page.evaluate(DROP_JS, drag), f"{what}: no card {HELD_ID} or no #drop-promote")
+        lc_open(tab, f"{what}: a drop on #drop-promote")
+        tab.page.keyboard.press("Escape")
+        lc_closed(tab, what)
+        tab.load("#launch")
+        wait_for(tab, "#launch-go", what)
+        tab.page.wait_for_timeout(300)
+        bad = gate_problems(tab.page.evaluate(GATE_JS), None, "launch")
+        need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+        need(not sent and not tab.posts, f"{what}: sent {sent or tab.posts}")
+        tab.audit(what)
+        ctx.close()
+        # Paused: GO is refused on the board, by drop, drag and keyboard.
+        what, sent = f"ao ({scheme}), Release paused", []
+        ctx, tab = launch_tab(browser, bases, book, sent, scheme=scheme)
+        draw_kanban(tab, what)
+        wait_for(tab, ".card[draggable='true']", f"{what}: the card must still drag to Rollback")
+        tab.page.wait_for_timeout(300)
+        bad = band_problems(tab.page.evaluate(BANDS_JS), paused_bands(book))
+        need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+        bad = gate_problems(tab.page.evaluate(GATE_JS), entry, "kanban")
+        need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+        for how in ("a drop made of events", "a drag"):
+            if how == "a drag":
+                drag_card(tab, card, "#drop-promote", force=True)
+            else:
+                tab.page.evaluate(DROP_JS, drag)
+            tab.page.wait_for_timeout(500)
+            need(tab.page.evaluate(LC_CLOSED_JS), f"{what}: {how} on #drop-promote opened dialog#launch-confirm")
+            need(not sent and not tab.posts, f"{what}: {how} on #drop-promote sent {sent or tab.posts}")
+        tab.page.focus("#drop-promote")
+        tab.page.keyboard.press("Enter")
+        tab.page.wait_for_timeout(500)
+        state = tab.page.evaluate(LC_JS)
+        need(not state["open"] or state["confirm_disabled"] is True, f"{what}: Enter on #drop-promote opened a GO that can be confirmed")
+        need(not sent and not tab.posts, f"{what}: Enter on #drop-promote sent {sent or tab.posts}")
+        tab.audit(what)
+        ctx.close()
+        # Rollback is as ADR 0079 has it, from the card and from the launch screen.
+        for way in ("the drag onto Rollback", "#launch-nogo"):
+            what, sent = f"ao ({scheme}), Release paused, {way}", []
+            ctx, tab = launch_tab(browser, bases, book, sent, scheme=scheme)
+            if way == "#launch-nogo":
+                tab.load("#launch")
+                wait_for(tab, "#launch-go", what)
+                tab.page.wait_for_timeout(300)
+                bad = gate_problems(tab.page.evaluate(GATE_JS), entry, "launch")
+                need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+                tab.page.evaluate("document.querySelector('#launch-go').click()")
+                tab.page.wait_for_timeout(500)
+                state = tab.page.evaluate(LC_JS)
+                need(not state["open"] and not sent and not tab.posts, f"{what}: the disabled #launch-go opened a panel or sent {sent or tab.posts}")
+                tab.page.click("#launch-nogo")
+            else:
+                draw_kanban(tab, what)
+                wait_for(tab, ".card[draggable='true']", what)
+                tab.page.wait_for_timeout(300)
+                drag_card(tab, card, "#drop-rollback")
+            info = lc_open(tab, what)
+            bad = lc_problems(info, book)
+            need(not bad, f"{what}: {bad[0] if bad else ''}", *bad)
+            need(info["confirm_disabled"] is True, f"{what}: #lc-confirm is enabled with no reason for a rollback")
+            reason = "the audit found a fault"
+            tab.page.fill("textarea#lc-reason", reason)
+            tab.page.wait_for_timeout(150)
+            need(tab.page.is_enabled("button#lc-confirm"), f"{what}: #lc-confirm is disabled with a reason typed: NO-GO is never refused")
+            need(not sent and not tab.posts, f"{what}: sent {sent or tab.posts} before the confirmation")
+            tab.page.click("button#lc-confirm")
+            tab.page.wait_for_timeout(500)
+            want = {"answer": "NO-GO", "version": rec["version"], "held_at": rec["held_at"], "brief_sha256": book["launch"]["brief"]["sha256"], "reason": reason}
+            need(len(sent) == 1 and {k: sent[0].get(k) for k in want} == want, f"{what}: the POSTs are {sent}, want one {want}")
+            tab.audit(what, allow=("/v1/go-for-launch",))
+            ctx.close()
+
+
+def ap_old_18(browser):
+    book = json.loads(GOLDEN_18.read_text(encoding="utf-8"))
+    need(book.get("schema") == "lights-out/logbook/1.8" and "pauses" not in book, "ap: golden-1.8.json is not a 1.8 logbook with no pauses")
+    with Console(GOLDEN_18) as old:
+        for scheme in ("light", "dark"):
+            ctx = browser.new_context(color_scheme=scheme, viewport=DESKTOP)
+            tab = Tab(ctx, old.base)
+            draw_kanban(tab, f"ap ({scheme})")
+            tab.page.wait_for_timeout(300)
+            bad = old_problems(tab.page.evaluate(OLD_JS))
+            need(not bad, f"ap ({scheme}): {bad[0] if bad else ''}", *bad)
+            tab.page.goto("about:blank")
+            tab.load("#tickets")
+            tab.page.wait_for_timeout(300)
+            need(tab.page.locator("main [data-closed]").count() == 0, f"ap ({scheme}): the Tickets screen marks a row closed over 1.8")
+            tab.page.goto("about:blank")
+            tab.load("#overview")
+            wait_for(tab, "#your-turn", f"ap ({scheme})")
+            tab.page.wait_for_timeout(300)
+            need(tab.page.locator('[id*="-unpause-"]').count() == 0, f"ap ({scheme}): the Overview offers an unpause over 1.8")
+            tab.audit(f"ap ({scheme})")
+            ctx.close()
+            ctx = browser.new_context(color_scheme=scheme, viewport=PHONE)
+            tab = Tab(ctx, old.base)
+            draw_kanban(tab, f"ap ({scheme}, 390x844)")
+            tab.page.wait_for_timeout(300)
+            said = tab.page.evaluate(JUMP_JS)
+            bad = jump_problems(said, {}, set())
+            need(said and not bad, f"ap ({scheme}, 390x844): {bad[0] if bad else 'no band bar'}", *bad)
+            tab.audit(f"ap ({scheme}, 390x844)")
+            ctx.close()
+
+
 def main():
     real = sys.stdout
     sys.stdout = sys.stderr  # a library that prints must not break the one-line contract
@@ -5375,7 +6402,8 @@ def main():
         need(GOLDEN.is_file(), f"{GOLDEN.relative_to(ROOT)} not found")
         need((ROOT / "console" / "serve.py").is_file(), "console/serve.py not found")
         golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
-        need(golden.get("schema") == "lights-out/logbook/1.8", f"the golden's schema is {golden.get('schema')!r}, want lights-out/logbook/1.8")
+        need(golden.get("schema") == "lights-out/logbook/1.9", f"the golden's schema is {golden.get('schema')!r}, want lights-out/logbook/1.9")
+        need(GOLDEN_18.is_file(), f"{GOLDEN_18.relative_to(ROOT)} not found: the 1.8 degradation (ap) reads it")
         need(GOLDEN_15.is_file(), f"{GOLDEN_15.relative_to(ROOT)} not found: the 1.5 degradation (ae) reads it")
         need(GOLDEN_14.is_file(), f"{GOLDEN_14.relative_to(ROOT)} not found: the 1.4 degradation (ad) reads it")
         need(any(t.get("adrs") for t in golden["tickets"]), "the golden has no ticket with adrs: it is not a 1.2 or later logbook")
@@ -5386,6 +6414,7 @@ def main():
         self_checks_flow(golden)
         self_checks_roles(golden)
         self_checks_burn(golden)
+        self_checks_0149(golden)
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -5432,6 +6461,13 @@ def main():
                             ag_burn(browser, bases, golden, pathlib.Path(tmp))
                             ah_intakes(browser, bases, golden)
                             ai_screen(browser, bases, golden)
+                            aj_paused_band(browser, bases, golden)
+                            ak_held_card(browser, bases, golden)
+                            al_closed(browser, bases, golden)
+                            am_rules(browser, bases, golden, pathlib.Path(tmp))
+                            an_writes(browser, bases, golden)
+                            ao_release_paused(browser, bases, golden, books)
+                            ap_old_18(browser)
                         g_fit(browser, bases, golden)
                         h_now(browser, bases, golden, books)
                         i_overview(browser, bases, golden, books)
