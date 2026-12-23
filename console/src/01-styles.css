@@ -319,7 +319,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 .only-mine[aria-pressed="true"] { background: var(--wait-bg); color: var(--wait); border-color: var(--wait); }
 /* docs/adr/0149 §8: a paused band says so in words, a column's rules wrap
    inside it and never widen it, and the closed count sits under the board. */
-.band-paused { font-size: 12px; color: var(--wait); background: var(--wait-bg); border-left: 3px solid var(--wait); margin: 0 0 6px; padding: 4px 8px;
+.band-paused { font-size: 12px; color: var(--wait); background: var(--wait-bg); margin: 0 0 6px; padding: 4px 8px;
   border-radius: 6px; overflow-wrap: anywhere; width: 0; min-width: 100%; box-sizing: border-box; }
 .col-rules { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--muted); margin: 0 0 6px; overflow-wrap: anywhere; min-width: 0; }
 .col-rules .rule { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
