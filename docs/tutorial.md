@@ -1082,6 +1082,37 @@ What happened:
 - **The un-promote.** The demo checks 100% with ten health samples, then
   rolls back, so the plane is clean again.
 
+### `./go pause` and `./go close`: hold a band, end a ticket
+
+A pause stops the tower from moving tickets into or through a band. It is
+not `./go freeze`: release-freeze stops the plane, a pause stops the tower.
+With the plane up, pause Build and open the console:
+
+```sh
+./go pause BAND=build REASON="change freeze for the launch"
+./go console
+```
+
+It prints `GO: pause — build paused by unauthenticated via cli`. Now file a
+new ticket in the console's request editor. Its card stops at `spec-ready`,
+because the spec gate would move it into Build. The card says the band is
+paused, the Build header says who paused it, since when and why, and the
+step has used no attempt and no spend.
+
+Close the held ticket with the **Close ticket…** button on its screen, or:
+
+```sh
+./go close TICKET=<id> OUTCOME=dropped REASON="not needed any more"
+./go unpause BAND=build REASON="freeze is over"
+```
+
+The first prints `GO: close — <id> closed (dropped) by unauthenticated via
+cli`. The card leaves the board, and the Tickets screen shows its outcome and
+reason. The second prints `GO: unpause — build unpaused by unauthenticated
+via cli; 0 step(s) requested again`. If you unpause without closing, the
+tower requests the held step again. At L0 the agents replay recordings, and
+a new ticket of yours has none for `assign`, so it stops there.
+
 ## Your repository, without the plane
 
 The gates half of lights-out needs no plane, no key and, with the

@@ -685,3 +685,35 @@ has seconds; a `NO-GO` gate with a why opens `dialog#why`; and
 `#spend-burn`, `svg#spend-hours` (24 `rect.hour[data-hour]`, labelled
 with the burn line), `#spend-projection[data-over]` and `ul#spend-live`.
 A logbook before 1.6 draws none of them, and the matrix says so.
+
+## 1.9: a paused band, a closed ticket, a column's rules (ADR 0149, 2026-12-23)
+
+All additions; the schema is `core/logbook/1.9.schema.json`, the golden
+`fixtures/logbook/golden-1.9.json`.
+
+| Field | From | Rule |
+|---|---|---|
+| `pauses` | the `STATE_STORE` document `pauses/bands` | `{bands: [{band, paused, since, by, via, reason}], history: [{band, paused, at, by, via, reason}]}`, bands in the tower's order, or an unread object |
+| `tickets[].paused` | the tower document | `null`, or `{band, step, since}` |
+| `tickets[].closed` | the tower document | `null`, or `{outcome, reason, by, via, at, from, superseded_by}` |
+| `tickets[].outcome` of a closed ticket | the close record | `{verdict: "NO-GO", judge: "human", line: "closed (<outcome>) by <by> via <via>: <reason>"}` |
+| `kanban[]` | the tickets' states | a closed ticket sits in a `closed` column after the others |
+| `roles[].configured.skills` | `ROLE_SKILLS` and each role's `SKILLS=` | `"off"`, the list of paths, or an unread object |
+
+Timeline rows reuse the phases `wait`, `resume` and `outcome`. A logbook
+without `pauses` draws no pause mark, and one without `skills` leaves skills
+out.
+
+The page draws the paused band's header ("Paused by <by> via <via> since
+<since>: <reason>"), the held card's now line, the column rules, and "N
+closed: listed on Tickets" in place of the `closed` column. The Tickets
+screen and the ticket's Closed section show outcome and reason. The kanban
+sends no POST and gains no filter key: feature, priority and turn were
+already in the hash (ADR 0068).
+
+Two routes, `POST /v1/pause {band, paused, reason}` and `POST /v1/close
+{ticket, outcome, reason, superseded_by}`, at the `operator` tier, refused in
+snapshot and public mode. Their buttons are in the ops bar (Overview,
+Launch) and on the ticket screen, behind a dialog that needs a reason. While
+Release is paused, GO and the Promote drop target are disabled; rollback is
+not.

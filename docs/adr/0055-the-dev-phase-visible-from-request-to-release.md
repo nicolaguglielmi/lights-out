@@ -274,3 +274,8 @@ this branch (ADR 0047, one commit on 105dea2):
 records that it was not consulted, the spec gate is Python in the
 workbench. `./go console` after `./go demo` shows ticket 0001 from
 `requested` to the rollback, with no key. Passes.
+
+## Amendment 2026-12-23 (ADR 0149)
+
+§7 changes by [ADR 0149](0149-band-pause-ticket-close-column-rules.md): the `closed` column of the kanban is not drawn. One
+line under the board counts the closed tickets and links the Tickets screen.

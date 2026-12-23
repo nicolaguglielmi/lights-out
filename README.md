@@ -26,7 +26,7 @@ What is proven and what is not yet is said plainly below, in [What is real and w
 
 <p><a href="https://nicolaguglielmi.github.io/lights-out/media/network.mp4"><img src="https://nicolaguglielmi.github.io/lights-out/media/network.jpg" alt="The console's network screen: the tower, the roles and the dev-worker's workers, the gates on the edges lit GO or NO-GO, each attempt's patch with the gate lines that judged it, and the files by perimeter; a replay of a recorded ticket"></a></p>
 
-The console (`./go console`): the kanban, a ticket's timeline from the request to the spec gate, the overview, and the agent network (`./go network` prints the same in the terminal; the image opens a replay). Every card says whose turn it is, a role's or yours, and when it is yours, the one thing to do. After `./go demo`, the console shows ticket 0001 from the request to the rollback. [The reference](docs/reference.md#the-console) describes every screen.
+The console (`./go console`): the kanban, a ticket's timeline from the request to the spec gate, the overview, and the agent network (`./go network` prints the same in the terminal; the image opens a replay). Every card says whose turn it is, a role's or yours, and when it is yours, the one thing to do. After `./go demo`, the console shows ticket 0001 from the request to the rollback. [The reference](docs/reference.md#the-console) describes every screen. From the console or the command line a person can pause a band, so the tower moves no ticket into or through it, and close a ticket at rest with an outcome and a reason ([ADR 0149](docs/adr/0149-band-pause-ticket-close-column-rules.md)); release-freeze stops the plane, a pause stops the tower. Each column header shows its rules, and the kanban still moves no card.
 
 ## Quick start
 
@@ -107,6 +107,9 @@ That run took 480 s on a clean GitHub runner, cold, with the toolchain image bui
 ./go console         # the client's view: kanban (whose turn on every card), specs, a new-request editor, ADR search, each ticket's timeline from request to release, post mortems, thresholds, go-for-launch, and the #journey checklist: localhost:8098
 ./go request TICKET=<id>   # start a ticket before the code: the product role asks or confirms, then the spec gate
 ./go answer TICKET=<id> ANSWER="<text>"   # answer its open question, then the product role again
+./go pause BAND=build REASON="<text>"     # the tower holds the band's steps (spec, build, test, release)
+./go unpause BAND=build REASON="<text>"   # lift it and request the held steps again
+./go close TICKET=<id> OUTCOME=dropped REASON="<text>"   # close a ticket at rest: dropped, superseded or pivoted
 ./go down            # stop everything
 ```
 

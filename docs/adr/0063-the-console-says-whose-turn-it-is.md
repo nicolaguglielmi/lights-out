@@ -283,3 +283,8 @@ Left out, ranked:
 
 `./go demo` does not open the console. The logbook stays 1.2. There is
 no image, key, dependency, build or network asset. Passes.
+
+## Amendment 2026-12-23 (ADR 0149)
+
+§2 changes by [ADR 0149](0149-band-pause-ticket-close-column-rules.md): the table embedded in the page gains `role`, and its
+`bands` become a checked copy of `BANDS` in `core/tower.py`.

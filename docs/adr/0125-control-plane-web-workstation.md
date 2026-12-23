@@ -83,3 +83,8 @@ Prior milestones turned the web console into a modular SSE-backed logbook viewer
 | `make` action timeout | `900` seconds | Derived: matches existing `run_make` `timeout=900` in `console/serve.py` for end-to-end ticket steps. |
 | Command palette visible match cap | `40` items | Decision: bounds palette DOM nodes and keyboard traversal distance while showing top screens, actions, tickets, and ADRs. |
 | Diff highlighter line cap | `2000` lines | Decision: caps per-line DOM `<span>` creation on oversized patches (`<= 2000` lines), falling back cleanly to plain `<pre>` rendering. |
+
+## Amendment 2026-12-23 (ADR 0149)
+
+[ADR 0149](0149-band-pause-ticket-close-column-rules.md) adds two operator routes, `POST /v1/pause` and `POST /v1/close`,
+at the `operator` tier.

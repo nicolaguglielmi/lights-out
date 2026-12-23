@@ -190,3 +190,9 @@ Decided while building, not in the list above, each also provisional (2026-11-04
 16. **"Prepare the brief" is the same POST with `answer: "PREPARE"`.** It runs `core/promote.sh` with no answer, which writes the brief and moves nothing (§3). Alternative kept: no prepare button; the operator runs `./go promote` once with no answer.
 17. **The console's own state is a second read-only route, `GET /v1/console.json`** (mode, auth, the identity, whether it may press, the time of the last good read, the reader's last error). It is not part of the logbook, because it is about the request, not the record. Alternative kept: fold it into response headers.
 18. **`promote.sh` writes `$PROMOTE_OUT/brief.author`** beside `brief.md`, so `launch.brief.author` has a source; today the author is only on promote's stderr. Alternative kept: `author: null` until a release role writes it.
+
+## Amendment 2026-12-23 (ADR 0149)
+
+§2 changes by [ADR 0149](0149-band-pause-ticket-close-column-rules.md): the logbook goes to 1.9, with additions only:
+`pauses`, `tickets[].paused`, `tickets[].closed` and
+`roles[].configured.skills`.

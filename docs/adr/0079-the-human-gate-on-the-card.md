@@ -145,3 +145,8 @@ The answer line `promote.sh` printed is shown in the panel.
 `./go demo` does not run the console. `releases.py answer` reads two
 files `promote.sh` has already written. No key, no model, no second of
 the demo.
+
+## Amendment 2026-12-23 (ADR 0149)
+
+§2 changes by [ADR 0149](0149-band-pause-ticket-close-column-rules.md): go-for-launch refuses GO while the Release band is
+paused. NO-GO is never refused.

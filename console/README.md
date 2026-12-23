@@ -17,7 +17,7 @@ A switch in the header sets the theme: `system` (the default, it follows `prefer
 
 A segmented switch beside it (`Guided` vs. `Cockpit`, [ADR 0126](../docs/adr/0126-adaptive-persona-ux-and-impeccable-polish.md)) adapts the overview deck and navigation emphasis to junior onboarding guardrails or senior DORA/spend/override telemetry density. Explicit selection persists under `localStorage["lights-out.persona"]`, falling back to `CONSOLE_PERSONA` (`default_persona` on `/v1/console.json`, emitted by `./go start`) when unset or when storage is refused. Header pills indicate `/v1/events` SSE connectivity and the session role when `CONSOLE_AUTH=proxy` supplies RBAC identity ([ADR 0127](../docs/adr/0127-cryptographic-oidc-jwt-and-console-rbac.md)). `Cmd+K` / `Ctrl+K` opens the workstation Command Palette across screens, tickets, ADRs, intakes, persona modes, and authenticated operator writes (`/v1/assign`, `/v1/resume`, `/v1/watch-once`, `/v1/rollback`, `/v1/freeze`; [ADR 0124](../docs/adr/0124-modular-console-build-and-sse-streaming.md), [ADR 0125](../docs/adr/0125-control-plane-web-workstation.md)).
 
-It reads **one document, the logbook** (`lights-out/logbook/1.9`, [schema](../core/logbook/1.9.schema.json)), which `./go logbook` writes. It never reads the tower, the plane or a file behind it. It has **five writes**: go-for-launch, through the same `core/promote.sh` and the same checks as `./go promote`; the answer to a ticket's or an intake's open question, through `make answer`, the recipe `./go answer` runs, accepted only for the question the logbook shows open; a new request, through `make request`, the recipe `./go request` runs; a client's need, through `make intake`; and the decisions on an intake's proposed tickets, through `make intake-confirm`. Each records who pressed and `via: console`. One more route, `/v1/spec-check`, writes nothing. `ci/logbook.sh` checks all of it. `GET /v1/logbook.json` carries an `ETag` and answers `304` to a matching `If-None-Match`, so the 2 s poll of an unchanged logbook costs no body.
+It reads **one document, the logbook** (`lights-out/logbook/1.9`, [schema](../core/logbook/1.9.schema.json)), which `./go logbook` writes. It never reads the tower, the plane or a file behind it. It has **five writes** on the delivery path: go-for-launch, through the same `core/promote.sh` and the same checks as `./go promote`; the answer to a ticket's or an intake's open question, through `make answer`, the recipe `./go answer` runs, accepted only for the question the logbook shows open; a new request, through `make request`, the recipe `./go request` runs; a client's need, through `make intake`; and the decisions on an intake's proposed tickets, through `make intake-confirm`. Each records who pressed and `via: console`. The operator writes of [ADR 0125](../docs/adr/0125-control-plane-web-workstation.md) include two from [ADR 0149](../docs/adr/0149-band-pause-ticket-close-column-rules.md): `POST /v1/pause` and `POST /v1/close` (see "Pause and close" below). One more route, `/v1/spec-check`, writes nothing. `ci/logbook.sh` checks all of it. `GET /v1/logbook.json` carries an `ETag` and answers `304` to a matching `If-None-Match`, so the 2 s poll of an unchanged logbook costs no body.
 
 ## Whose turn it is
 
@@ -39,6 +39,17 @@ A card's column is the logbook's `kanban`. Nothing on the page moves a card: a c
 - **Contrast**: every text on the board and on a card's back is at least WCAG 2.1 AA in both themes, and `ci/console-ui.py` measures it.
 
 A refresh redraws only when the logbook changed, and keeps the focus, the drawer and the search box.
+
+## Pause and close
+
+[ADR 0149](../docs/adr/0149-band-pause-ticket-close-column-rules.md). The tower decides and writes; the console sends the request and shows the tower's line. release-freeze stops the plane, a pause stops the tower.
+
+- **Pause and unpause** are buttons in the ops bar (Overview and Launch). **Close ticket…** is a button on the ticket screen. Each opens a dialog whose confirm stays disabled until a reason is typed.
+- **A paused band's header** reads "Paused by <by> via <via> since <since>: <reason>". On a phone the band bar reads "<Band>, paused". A held card's now line says the band is paused, with its turn stopped.
+- **While Release is paused**, GO and the Promote drop target are disabled. NO-GO and rollback are not.
+- **Closed tickets leave the board.** One line under it reads "N closed: listed on Tickets". The Tickets screen shows their outcome and reason, and the ticket screen has a Closed section.
+- **Column rules**, read only, in each column header: who acts next, "at most N attempts" on `ci-failed` only (`REWORK_MAX_ATTEMPTS`), and "skills off" or "skills: N files" (`ROLE_SKILLS`) for the role that runs the next step. A collapsed column shows none.
+- The kanban still sends no POST and moves no card. The feature and priority filters are the ones it already had in the link; none was added.
 
 ## The flow strip
 

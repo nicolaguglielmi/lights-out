@@ -284,3 +284,8 @@ projected cold ≈ 520 s of 900. Network is now required for `deps`, as it
 already was for the cold pulls. Passes; the clean-container figure is
 recorded at M6 close and the GitHub `engine-compat` job measures it on
 every push.
+
+## Amendment 2026-12-23 (ADR 0149)
+
+§1 changes by [ADR 0149](0149-band-pause-ticket-close-column-rules.md): the tower gains the terminal state `closed`, and
+`step` holds a step whose band is paused.
