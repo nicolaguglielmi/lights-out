@@ -144,7 +144,7 @@ Close writes `state: closed` and `closed: {outcome, reason, by, via, at, from, s
   - the actor of `NEXT[state]`, as icon and name;
   - "at most N attempts", on `ci-failed` only;
   - "skills off" or "skills: N files", when the step's `role` has a `roles[]` row.
-  - The rules wrap and never widen a column; a collapsed 40 px column shows none.
+  - The rules wrap and never widen a column; a collapsed or empty column, drawn 40 px wide, shows none.
 - **The writes stay off the kanban.** Pause and unpause go in the ops bar (Overview, Launch), close on the ticket screen. Both use `#ops-dialog`, whose confirm stays disabled until a reason is given.
 - **While Release is paused**, GO and `#drop-promote` are disabled with the pause's line; NO-GO and `#drop-rollback` are not.
 - **Filters:** feature, priority and turn are already in the hash (ADR 0068 §5). No key is added.
