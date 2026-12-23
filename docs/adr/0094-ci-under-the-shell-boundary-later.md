@@ -128,3 +128,12 @@ ci/workloads.sh 447
 `./go demo` does not run `ci/`; `./go ci` runs the same checks, in the same
 workbench image, with `python3` already in it. No key, no account, no new
 image layer.
+
+## Amendment 2026-12-23 (ADR 0149)
+
+§1's "standard library only" has two exceptions, each a module the gate
+already required in the workbench image before its logic moved to Python:
+`ci/checks/plan_check.py` imports `yaml` (ci/plan.sh), and
+`ci/checks/logbook_check.py` imports `jsonschema` (ci/logbook.sh, which
+validates every logbook against every 1.x schema). No new dependency enters
+the image; a check that would need one is still refused.

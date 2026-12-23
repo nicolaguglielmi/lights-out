@@ -18,11 +18,9 @@
 # `reason` (GO_FOR_LAUNCH_REASON, null without one), `brief_sha256` (the
 # sha256 of the brief promote wrote in PROMOTE_OUT) and `brief_author` (the
 # first line of its brief.author); the CLI never requires a reason.
-# Cases u-y are docs/adr/0149 §4 and §9: GO is refused while the STATE_STORE
-# document pauses/bands holds `release`, with one line saying who paused it,
-# since when and why; NO-GO and PREPARE never read it and behave as before.
-# adapters/stub-state/get.sh serves $root/world/pauses.bands.json and logs what
-# it is asked in store.log.
+# The stubs, and cases u-z (docs/adr/0149 §4 and §9: a Release pause, or a
+# pause that cannot be read, holds GO and never NO-GO), are
+# ci/checks/promote_check.py's.
 # Written from docs/adr/0020 §4, §8, docs/adr/0026 §2, docs/adr/0047 §3,
 # docs/adr/0149 §4 and ticket 0008, not from core/promote.sh.
 set -eu
@@ -34,9 +32,7 @@ name=promote
 repo=$(pwd)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-mkdir -p "$root/adapters/stub-delivery" "$root/adapters/stub-harness" \
-  "$root/adapters/stub-state" "$root/adapters/stub-state-down" \
-  "$root/roles/release" "$root/.crew" "$root/world"
+mkdir -p "$root/roles/release" "$root/.crew" "$root/world"
 ln -s "$repo/core" "$root/core"
 ln -s "$repo/ci" "$root/ci"
 
@@ -46,67 +42,8 @@ TIMEOUT_S=900
 HARNESS=stub-harness
 ENV
 
-cat > "$root/adapters/stub-delivery/shift.sh" <<'STUB'
-#!/bin/sh
-set -eu
-d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-printf 'shift %s\n' "$1" >> "$d/effects.log"
-STUB
-cat > "$root/adapters/stub-delivery/rollback.sh" <<'STUB'
-#!/bin/sh
-set -eu
-d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-printf 'rollback\n' >> "$d/effects.log"
-STUB
-# status.sh reads, it changes nothing: not logged to effects.log.
-cat > "$root/adapters/stub-delivery/status.sh" <<'STUB'
-#!/bin/sh
-set -eu
-d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-cat "$d/world/status.json"
-STUB
-chmod +x "$root/adapters/stub-delivery/shift.sh" "$root/adapters/stub-delivery/rollback.sh" \
-  "$root/adapters/stub-delivery/status.sh"
-
-# stub-harness/run.sh: the ADK adapter's artefact contract (docs/adr/0020
-# §1), but the answer is whatever $root/world/calls.json the case wrote --
-# that file stands in for "what the release role said".
-cat > "$root/adapters/stub-harness/run.sh" <<'STUB'
-#!/bin/sh
-set -eu
-d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-: "${OUT:?OUT not set}"
-mkdir -p "$OUT"
-printf 'harness-called\n' >> "$d/harness.log"
-if [ -f "$d/world/calls.json" ]; then
-  cp "$d/world/calls.json" "$OUT/calls.json"
-else
-  printf '[]\n' > "$OUT/calls.json"
-fi
-printf 'stub release brief run\n' > "$OUT/final.md"
-printf '{"harness":"stub-harness","model":"stub"}\n' > "$OUT/run.json"
-STUB
-chmod +x "$root/adapters/stub-harness/run.sh"
-
-# The state store, as far as go-for-launch may ask it: get.sh exits 1 for a
-# document that does not exist (docs/adr/0149 §3); stub-state-down cannot answer.
-cat > "$root/adapters/stub-state/get.sh" <<'STUB'
-#!/bin/sh
-set -eu
-d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-printf '%s %s\n' "$1" "$2" >> "$d/store.log"
-f="$d/world/$1.$2.json"
-[ -f "$f" ] || exit 1
-cat "$f"
-STUB
-cat > "$root/adapters/stub-state-down/get.sh" <<'STUB'
-#!/bin/sh
-set -eu
-d=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-printf '%s %s\n' "$1" "$2" >> "$d/store.log"
-exit 2
-STUB
-chmod +x "$root/adapters/stub-state/get.sh" "$root/adapters/stub-state-down/get.sh"
+# adapters/stub-{delivery,harness,state,state-down}: see the module.
+python3 -B -m ci.checks.promote_check stubs "$root" || nogo "ci/checks/promote_check.py could not write the stubs; see stderr"
 
 cd "$root"
 
@@ -115,11 +52,10 @@ out_dir="$root/.crew/promote"
 releases_log="$root/releases.jsonl"
 
 reset() {
-  rm -f "$root/effects.log" "$root/harness.log" "$record" "$releases_log" "$root/world/pauses.bands.json"
+  rm -f "$root/effects.log" "$root/harness.log" "$record" "$releases_log"
   rm -rf "$out_dir"
   : > "$root/effects.log"
   : > "$root/harness.log"
-  : > "$root/store.log"
   plane_status '"0.2.0-waitlist"' 25
 }
 
@@ -541,111 +477,9 @@ if [ -z "$mismatch" ]; then
   jq -e '.rejected | has("reason") and .reason == null' "$record" >/dev/null || fail_case t "rejected has no null reason: $(cat "$record")"
 fi
 
-# --- docs/adr/0149 §4: a Release pause holds GO, never NO-GO -----------------
-# band_paused BAND...: the pauses/bands document with each BAND paused.
-band_paused() {
-  printf '%s\n' "$@" | jq -R . | jq -s '
-    {since: "2026-12-20T08:00:00Z", by: "alice", via: "console", reason: "change freeze for the venues launch"} as $w
-    | {bands: (map({key: ., value: $w}) | from_entries),
-       history: map({band: ., paused: true, at: $w.since, by: $w.by, via: $w.via, reason: $w.reason})}' \
-    > "$root/world/pauses.bands.json"
-}
-held_line='NO-GO: go-for-launch — the Release band is paused by alice via console since 2026-12-20T08:00:00Z: change freeze for the venues launch; NO-GO and rollback stay open'
-pauses_read() { awk '$0 == "pauses bands" { n++ } END { print n + 0 }' "$root/store.log"; }
-# refused_paused CASE: the one line, nothing promoted, nothing rolled back, the
-# record as it was and no answer line.
-refused_paused() {
-  want_one_line "$1"
-  [ "$out" = "$held_line" ] || fail_case "$1" "stdout: $out, want: $held_line"
-  [ "$rc" -eq 1 ] || fail_case "$1" "exit $rc, want 1"
-  [ -z "$(effects)" ] || fail_case "$1" "effects: $(effects), want none: GO while Release is paused"
-  cmp -s "$record" "$root/record.before" || fail_case "$1" "the record changed: $(cat "$record")"
-  no_answer "$1"
-}
-
-# (u) GO while Release is paused.
-if [ -z "$mismatch" ]; then
-  reset
-  held_record
-  good_brief_calls
-  band_paused release
-  cp "$record" "$root/record.before"
-  run_promote GO_FOR_LAUNCH=GO
-  refused_paused u
-  [ "$(pauses_read)" != 0 ] || fail_case u "pauses/bands was never read"
-fi
-
-# (v) the console's GO, on the brief it showed: the same refusal.
-if [ -z "$mismatch" ]; then
-  reset
-  held_record
-  good_brief_calls
-  band_paused release
-  run_promote
-  cp "$record" "$root/record.before"
-  shown=$(sha_of "$out_dir/brief.md") || shown=none
-  run_promote GO_FOR_LAUNCH=GO GO_FOR_LAUNCH_BRIEF_SHA256="$shown" GO_FOR_LAUNCH_VIA=console GO_FOR_LAUNCH_BY=bob
-  refused_paused v
-fi
-
-# (w) NO-GO is never refused: it rolls back and is recorded with its reason,
-# without reading the pause, also when the store cannot answer.
-for store in stub-state stub-state-down; do
-  [ -z "$mismatch" ] || break
-  reset
-  held_record
-  good_brief_calls
-  band_paused release
-  run_promote STATE_STORE="$store" GO_FOR_LAUNCH=NO-GO GO_FOR_LAUNCH_REASON="freeze, not this build"
-  want_one_line "w-$store"
-  [ "$out" = "NO-GO: go-for-launch — human said NO-GO" ] || fail_case "w-$store" "stdout: $out"
-  [ "$rc" -eq 1 ] || fail_case "w-$store" "exit $rc, want 1"
-  [ "$(effects)" = "rollback" ] || fail_case "w-$store" "effects: $(effects), want exactly 'rollback'"
-  one_answer "w-$store" NO-GO unauthenticated cli
-  why_ok "w-$store" rejected "freeze, not this build"
-  [ "$(pauses_read)" = 0 ] || fail_case "w-$store" "NO-GO read pauses/bands"
-done
-
-# (x) PREPARE (no answer) is unaffected: the same line as with nothing paused,
-# the brief written, the pause not read.
-if [ -z "$mismatch" ]; then
-  reset
-  held_record
-  good_brief_calls
-  run_promote
-  open_line=$out
-  open_rc=$rc
-  for store in stub-state stub-state-down; do
-    [ -z "$mismatch" ] || break
-    reset
-    held_record
-    good_brief_calls
-    band_paused release
-    run_promote STATE_STORE="$store"
-    want_one_line "x-$store"
-    { [ "$out" = "$open_line" ] && [ "$rc" = "$open_rc" ]; } \
-      || fail_case "x-$store" "stdout '$out' exit $rc; with nothing paused it is '$open_line' exit $open_rc"
-    [ -f "$out_dir/brief.md" ] || fail_case "x-$store" "no brief written"
-    [ -z "$(effects)" ] || fail_case "x-$store" "effects: $(effects), want none"
-    no_answer "x-$store"
-    [ "$(pauses_read)" = 0 ] || fail_case "x-$store" "PREPARE read pauses/bands"
-  done
-fi
-
-# (y) the other bands do not hold GO: only `release` does.
-if [ -z "$mismatch" ]; then
-  reset
-  held_record
-  good_brief_calls
-  band_paused spec build test
-  run_promote GO_FOR_LAUNCH=GO
-  want_one_line y
-  [ "$out" = "GO: go-for-launch" ] || fail_case y "stdout: $out, want GO: Release is not paused"
-  [ "$(effects)" = "shift 100" ] || fail_case y "effects: $(effects), want exactly 'shift 100'"
-  [ "$(pauses_read)" != 0 ] || fail_case y "GO did not read pauses/bands"
-fi
-
 cd "$repo"
+# Cases u-z print the first one that disagrees, and why on stderr.
+[ -n "$mismatch" ] || mismatch=$(python3 -B -m ci.checks.promote_check cases "$root") || mismatch=${mismatch:-promote_check-crashed}
 [ -z "$mismatch" ] || nogo "stub case $mismatch disagrees with docs/adr/0020 §4, docs/adr/0047 §3, docs/adr/0149 §4 or ticket 0008"
 
 go
