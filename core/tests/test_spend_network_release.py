@@ -279,6 +279,8 @@ class ReleaseBriefLedgerTests(unittest.TestCase):
                     s = str(script)
                     if s.endswith("status.sh"):
                         return subprocess.CompletedProcess([], 0, stdout='{"canary": "0.9.1-rc1", "weight": 25}', stderr="")
+                    if s.endswith("get.sh"):  # pauses/bands absent: nothing is paused (docs/adr/0149 §3)
+                        return subprocess.CompletedProcess([], 1, stdout="", stderr="")
                     if s.endswith("run.sh"):
                         out_d = Path(kwargs["env"]["OUT"])  # type: ignore[index]
                         (out_d / "calls.json").write_text(

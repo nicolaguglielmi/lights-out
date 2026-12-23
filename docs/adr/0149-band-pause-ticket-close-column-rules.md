@@ -84,7 +84,7 @@ Refusals:
 
 ### 4. Release, the canary and the human gate
 - **A Release pause holds `merge` and `release` only.** A canary in flight runs inside one `release` step (core/step_release.py runs `make release`), and goes on to `held` or `rolled-back`.
-- **GO waits for the pause to lift.** core/promote_cmd.py refuses GO while Release is paused, with one line naming who paused it, since when and why.
+- **GO waits for the pause to lift.** core/promote_cmd.py refuses GO while Release is paused, with one line naming who paused it, since when and why. GO is also refused when `pauses/bands` cannot be read (`get.sh` exits other than 0 or 1, or answers no JSON object), as a held step is in §3; NO-GO never reads it.
 - **Rollback is never refused.** PREPARE, NO-GO, `./go rollback` and `POST /v1/rollback` stay open. ADR 0079's gate is still the only way to 100%; GO gains one precondition.
 - **`release-freeze` and a pause are separate.** `release-freeze` is the plane's switch: it stops launchpad deploys and shifts, a running canary included, inside or outside the tower. A pause is the tower's switch. Neither sets the other.
 - **No "stop" beyond pause.** A run in flight ends on its own `TOKEN_BUDGET` or `TIMEOUT_S`. The plane's stop already exists: release-freeze and rollback.
