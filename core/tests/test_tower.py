@@ -117,7 +117,7 @@ class Usage(TowerCase):
             self.assertIsNone(self.doc())
 
     def test_a_command_and_a_ticket_are_required(self):
-        for argv in ((), ("open",), ("request",), ("close", "0001"), ("", "0001")):
+        for argv in ((), ("open",), ("request",), ("dismiss", "0001"), ("", "0001")):
             code, err = self.run_tower(*argv)
             self.assertEqual(code, 2, argv)
             self.assertIn("usage:", err)

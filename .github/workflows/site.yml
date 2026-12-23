@@ -21,7 +21,7 @@ on:
       - board/index.html
       - console/index.html
       - console/serve.py
-      - fixtures/logbook/golden-1.8.json
+      - fixtures/logbook/golden-1.9.json
       - core/network.py
       - core/map.py
       - core/logbook.py

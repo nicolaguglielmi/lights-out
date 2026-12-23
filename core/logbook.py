@@ -2,7 +2,7 @@
 
     python3 core/logbook.py --out <file>
 
-Assembles `lights-out/logbook/1.8` (core/logbook/1.8.schema.json) from the
+Assembles `lights-out/logbook/1.9` (core/logbook/1.9.schema.json) from the
 tower's documents (through the STATE_STORE port's get verb), the release
 log and the latest release record, the post mortems, the policy files and
 the plane's status (through the DELIVERY port's status verb) and the
@@ -16,7 +16,9 @@ strip, its fourteen nodes from the request to 100% (docs/adr/0085), the role
 matrix (docs/adr/0086), the burn and the day's projection, the dev-worker's
 attempt in flight from the budget hooks' count (docs/adr/0087), and the
 intakes, each with its questions, proposal and confirmation (docs/adr/0090 §7), and the
-screen before a role read a ticket's or an intake's text (docs/adr/0091 §9). Every rule
+screen before a role read a ticket's or an intake's text (docs/adr/0091 §9), and the
+bands a person paused, each ticket's held step, a closed ticket's outcome and
+reason, and each role's skills (docs/adr/0149 §7). Every rule
 is in docs/plans/console.md, "Decided at build"; this file follows it and
 adds nothing.
 
@@ -51,6 +53,8 @@ try:
     from . import spend as ledger
     from . import network as contract_network
     from . import thresholds as contract_thresholds
+    from . import role_prompt
+    from .tower import BANDS as TOWER_BANDS
 except ImportError:  # run as a script: core/ is sys.path[0]
     from policy import PolicyError, effective
     from spec import fields
@@ -61,8 +65,10 @@ except ImportError:  # run as a script: core/ is sys.path[0]
     import spend as ledger
     import network as contract_network
     import thresholds as contract_thresholds
+    import role_prompt
+    from tower import BANDS as TOWER_BANDS
 
-SCHEMA = "lights-out/logbook/1.8"
+SCHEMA = "lights-out/logbook/1.9"
 # The kanban's columns, the tower's states in its table's order (docs/adr/
 # 0055 §7); a state outside the list gets a column after them.
 COLUMNS = ("requested", "questions", "spec-ready", "opened", "pr-opened", "review", "ci-passed", "ci-failed",
@@ -313,6 +319,11 @@ def outcome(doc, tid, rels):
     history = doc.get("history") or []
     last = history[-1] if history else {}
     state = doc.get("state")
+    closed = doc.get("closed") if isinstance(doc.get("closed"), dict) else None
+    if state == "closed" and closed:
+        # A person's decision (docs/adr/0149 §7): NO-GO judged by a human, no new verdict.
+        return {"verdict": "NO-GO", "judge": "human",
+                "line": f"closed ({closed.get('outcome')}) by {closed.get('by')} via {closed.get('via')}: {closed.get('reason')}"}
     if isinstance(last, dict) and last.get("error"):
         return {"verdict": "stranded", "judge": "step", "line": last["error"]}
     if state == "needs-human":
@@ -446,6 +457,44 @@ def ticket_provenance_summary(doc, tid):
     return None
 
 
+CLOSED_KEYS = ("outcome", "reason", "by", "via", "at", "from", "superseded_by")
+BAND_NAME = {b["band"]: b["name"] for b in TOWER_BANDS}
+
+
+def paused_of(doc):
+    """{band, step, since} while the tower holds the ticket's step on a paused band (docs/adr/0149 §3), or None."""
+    w = doc.get("wait") if isinstance(doc.get("wait"), dict) else {}
+    return {k: w.get(k) for k in ("band", "step", "since")} if w.get("kind") == "paused" else None
+
+
+def pauses():
+    """The four bands, paused or not, and every pause and unpause (docs/adr/0149 §7)."""
+    store = env("STATE_STORE")
+    if not store:
+        return unread("STATE_STORE not set; run this via ./go logbook")
+    rc, stdout, err = run("sh", f"adapters/{store}/get.sh", "pauses", "bands")
+    if rc == 1:
+        doc = {}
+    elif rc != 0:
+        return unread(err or f"adapters/{store}/get.sh pauses bands exited {rc}")
+    else:
+        try:
+            doc = json.loads(stdout)
+        except ValueError:
+            return unread("pauses/bands is not JSON")
+        if not isinstance(doc, dict) or not isinstance(doc.get("bands", {}), dict):
+            return unread("pauses/bands is not an object with a `bands` object")
+    held = doc.get("bands") or {}
+    bands = []
+    for b in TOWER_BANDS:
+        rec = held.get(b["band"]) if isinstance(held.get(b["band"]), dict) else None
+        bands.append({"band": b["band"], "paused": rec is not None,
+                      **{k: (rec or {}).get(k) for k in ("since", "by", "via", "reason")}})
+    history = [{k: h.get(k) for k in ("band", "paused", "at", "by", "via", "reason")}
+               for h in doc.get("history") or [] if isinstance(h, dict)]
+    return {"bands": bands, "history": history}
+
+
 def tickets(rels, docs=None):
     """The tickets the tower holds; DOCS, when given, collects each one's tower document by id."""
     store = env("STATE_STORE")
@@ -503,6 +552,8 @@ def tickets(rels, docs=None):
             "live": live(doc, tid),
             "intake": doc.get("intake") if isinstance(doc.get("intake"), str) else None,
             "screen": pick(doc.get("screen"), SCREEN_KEYS),
+            "paused": paused_of(doc),
+            "closed": pick(doc.get("closed"), CLOSED_KEYS),
         }
         prov_sum = ticket_provenance_summary(doc, tid)
         if prov_sum is not None:
@@ -917,6 +968,14 @@ def timeline(doc, tid, rels, globs):
                                 "release log", answer.get("answer"), via=answer.get("via"), reason=answer.get("reason")))
         elif step == "resume":
             rows.append(row("resume", at, f"{h.get('resumed')} requested again", "tower history"))
+        elif step == "paused":
+            name = BAND_NAME.get(h.get("band"), h.get("band"))
+            rows.append(row("wait", at, f"{h.get('held')} held: the {name} band is paused (docs/adr/0149 §3)",
+                            "tower history", "waiting", band=h.get("band")))
+        elif step == "unpaused":
+            name = BAND_NAME.get(h.get("band"), h.get("band"))
+            rows.append(row("resume", at, f"{h.get('resumed')} requested again: the {name} band is unpaused",
+                            "tower history", by=h.get("by"), via=h.get("via"), band=h.get("band")))
     end = outcome(doc, tid, rels)
     if end["verdict"] != "pending":
         rows.append(row("outcome", None, end["line"], f"outcome, judged by {end['judge']}", end["verdict"]))
@@ -1009,12 +1068,21 @@ def roles(docs, held):
     for e in ledger.release_ledger(env("RELEASES_LOG", ".crew/releases.jsonl")):
         runs.append((str(e.get("at") or ""), str(e.get("ticket") or e.get("version") or "release"), e))
     flying = [(t["id"], t["live"]) for t in held if isinstance(t.get("live"), dict)] if isinstance(held, list) else []
+    try:
+        switch = role_prompt.switch_value(os.environ)
+    except role_prompt.RolePromptError as exc:
+        switch = unread(str(exc))
     rows = []
     for role in order:
         keys, error = role_keys(role)
+        # The role's skills (docs/adr/0144, 0149 §7): "off" while the profile's
+        # ROLE_SKILLS is off, the SKILLS= paths when it is on.
+        skills = switch if is_unread(switch) else "off" if switch == "off" \
+            else ((keys or {}).get("SKILLS") or "").split()
         configured = None if keys is None else {
             "provider": env("MODEL_PROVIDER") or None, "model": env("MODEL") or None,
-            "harness": keys.get("HARNESS") or env("AGENT_HARNESS") or None, "thinking": keys.get("THINKING") or None}
+            "harness": keys.get("HARNESS") or env("AGENT_HARNESS") or None, "thinking": keys.get("THINKING") or None,
+            "skills": skills}
         budget = token_budget(keys)
         mine = [x for x in runs if x[2].get("role") == role]
         at, tid, e = max(mine, key=lambda x: (x[0], x[1])) if mine else (None, None, None)
@@ -1242,6 +1310,13 @@ def flow(doc, tid, rels, globs):
     if stuck:
         at_ = next(i for i, n in enumerate(out) if n["node"] == stuck)
         out = out[:at_ + 1] + [flow_node(n["node"], gate=n["gate"]) for n in out[at_ + 1:]]
+    # A step held on a paused band (docs/adr/0149 §3): the node that runs it says so.
+    held_on = paused_of(doc)
+    if held_on:
+        at_ = next((i for i, n in enumerate(out) if n["verdict"] == "running"), None)
+        if at_ is not None:
+            out[at_] = dict(out[at_], line=f"held: the {BAND_NAME.get(held_on['band'], held_on['band'])} band is paused; "
+                                           f"{held_on['step']} waits for ./go unpause")
     return out
 
 
@@ -1526,6 +1601,7 @@ def main(argv):
         "roles": matrix,
         "roles_summary": matrix_summary,
         "intakes": asked,
+        "pauses": pauses(),
     }
     text = json.dumps(book, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
     tmp = args.out + ".tmp"

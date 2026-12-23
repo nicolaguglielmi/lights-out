@@ -1,0 +1,4663 @@
+{
+  "adrs": {
+    "items": [
+      {
+        "adrs": [
+          "0002",
+          "0003"
+        ],
+        "files": [
+          "app/backend/meetups/views.py",
+          "docs/venues.md"
+        ],
+        "number": "0001",
+        "path": "docs/adr/0001-venues-are-checked.md",
+        "status": "accepted",
+        "text": "# ADR 0001 — Venues are checked at the edge\n\n- Status: accepted\n- Date: 2026-11-01\n\nAn unknown venue answers 404, not 500. The check is in\n`app/backend/meetups/views.py` and the page `docs/venues.md` says so;\n`app/backend/ghost.py` was removed. It sits beside ADR 0002, ADR 0999 is\nreserved and held nowhere, and ticket 0007 asked for the cache.\n",
+        "tickets": [
+          "0001",
+          "0007"
+        ],
+        "title": "ADR 0001 — Venues are checked at the edge"
+      },
+      {
+        "adrs": [
+          "0001"
+        ],
+        "files": [
+          "app/backend/notify/send.py",
+          "app/backend/router.py",
+          "app/backend/waitlist/queue.py"
+        ],
+        "number": "0002",
+        "path": "docs/adr/0002-waitlist-order.md",
+        "status": "proposed — supersedes nothing",
+        "text": "# ADR 0002 — The waitlist is first in, first out\n\n- Status:   proposed — supersedes nothing  \n- Status: accepted\n\nThe queue is `app/backend/waitlist/queue.py`, routed by\n`app/backend/router.py`. Ticket 0002 builds it and tickets 0004 and 0008\ntouch the router. It follows ADR 0001. The waitlist is told by\n`app/backend/notify/send.py`.\n",
+        "tickets": [
+          "0002",
+          "0004",
+          "0008",
+          "0010"
+        ],
+        "title": "ADR 0002 — The waitlist is first in, first out"
+      },
+      {
+        "adrs": [
+          "0001"
+        ],
+        "files": [
+          "README.md"
+        ],
+        "number": "0003",
+        "path": "docs/adr/0003-keep-the-readme-short.md",
+        "status": "",
+        "text": "# ADR 0003 — Keep the README short\n\nThe [README](../../README.md) names the demo command and nothing more.\nThis is ADR 0003 and it records no status. It builds on ADR 0001 and was\nasked for by ticket 0006, which never ran.\n",
+        "tickets": [
+          "0003",
+          "0006"
+        ],
+        "title": "ADR 0003 — Keep the README short"
+      }
+    ],
+    "map_sha": "a94f607f04481d05f403a833c4350c4f2d8e1379"
+  },
+  "agents": {
+    "lines": [
+      "dev-worker MCP: none"
+    ]
+  },
+  "docs_to_realign": [
+    {
+      "docs_ticket": "0009",
+      "docs_ticket_state": "questions",
+      "merge_sha": "m1",
+      "ticket": "0001"
+    }
+  ],
+  "dora": {
+    "from": "2026-10-08T08:10:07Z",
+    "lines": [
+      "window: 30 days, 2026-10-08T08:10:07Z to 2026-11-07T08:10:07Z",
+      "deployment frequency: 2 promoted to 100%, 0.067 per day",
+      "lead time: median 2.1 h from request to 100% over 2 release(s), 0 without a ticket",
+      "change fail rate: 50%: 2 of 4 decided release(s) rolled back, 0 pending",
+      "recovery time: median 2 min from the failing stage's start to the rollback over 1 release(s), 1 unmeasured"
+    ],
+    "measures": {
+      "change_fail_rate": {
+        "decided": 4,
+        "failed": 2,
+        "measured": true,
+        "pending": 0,
+        "rate": 0.5
+      },
+      "deployment_frequency": {
+        "count": 2,
+        "measured": true,
+        "per_day": 0.06666666666666667
+      },
+      "lead_time": {
+        "measured": true,
+        "median_s": 7650,
+        "n": 2,
+        "without_ticket": 0
+      },
+      "recovery_time": {
+        "measured": true,
+        "median_s": 90,
+        "n": 1,
+        "unmeasured": 1
+      }
+    },
+    "schema": "dora/1",
+    "to": "2026-11-07T08:10:07Z",
+    "window_days": 30
+  },
+  "intakes": [
+    {
+      "architect": {
+        "by": null,
+        "consulted": false,
+        "duration_s": 0.3,
+        "harness": "adk",
+        "input_sha256": null,
+        "model": null,
+        "provider": null,
+        "questions": null,
+        "replayed": false,
+        "thinking": "high",
+        "tokens": {
+          "input": 0,
+          "output": 0,
+          "total": 0
+        },
+        "turns": 0,
+        "why": "harness-adk: architect: NoRecording: no recorded responses for role architect"
+      },
+      "at": "2026-11-06T09:00:00Z",
+      "by": "client@example.com",
+      "confirmation": {
+        "at": "2026-11-06T09:10:00Z",
+        "by": "owner@example.com",
+        "via": "cli"
+      },
+      "history": [
+        {
+          "at": "2026-11-06T09:00:00Z",
+          "by": "client@example.com",
+          "state": "intake",
+          "step": "intake",
+          "via": "console"
+        },
+        {
+          "at": "2026-11-06T09:00:05Z",
+          "state": "intake-questions",
+          "step": "interview"
+        },
+        {
+          "at": "2026-11-06T09:03:00Z",
+          "by": "client@example.com",
+          "state": "intake-questions",
+          "step": "answered",
+          "via": "console"
+        },
+        {
+          "at": "2026-11-06T09:03:06Z",
+          "state": "drafted",
+          "step": "intake-answer"
+        },
+        {
+          "at": "2026-11-06T09:03:09Z",
+          "state": "proposed",
+          "step": "perimeter"
+        },
+        {
+          "at": "2026-11-06T09:10:00Z",
+          "by": "owner@example.com",
+          "state": "confirmed",
+          "step": "confirm",
+          "via": "cli"
+        }
+      ],
+      "id": "0011",
+      "product": {
+        "consulted": true,
+        "duration_s": 4.2,
+        "harness": "adk",
+        "input_sha256": null,
+        "model": "stub-model",
+        "provider": "stub-provider",
+        "replayed": true,
+        "thinking": "medium",
+        "tokens": {
+          "input": 2400,
+          "output": 300,
+          "total": 2700
+        },
+        "turns": 6,
+        "why": null
+      },
+      "proposal": [
+        {
+          "check": "NO-GO: spec — ## Perimeter declares no path",
+          "criteria": [
+            "Given a meetup at capacity, when a member signs up, then they join the waiting list instead of getting a 409"
+          ],
+          "decision": "confirm",
+          "feature": "waiting-list",
+          "n": 1,
+          "perimeter": [],
+          "priority": "P0",
+          "problem": "A full meetup refuses every further signup.",
+          "ticket": "0009",
+          "title": "A waiting list when a meetup is full",
+          "uncertain": null
+        },
+        {
+          "check": "NO-GO: spec — ## Perimeter declares no path",
+          "criteria": [
+            "Given a full meetup with a waiting list, when an attendee cancels, then the first member on the waiting list is registered"
+          ],
+          "decision": "drop",
+          "feature": "waiting-list",
+          "n": 2,
+          "perimeter": [],
+          "priority": "P1",
+          "problem": "A seat freed by a cancellation stays empty while people wait.",
+          "ticket": null,
+          "title": "The first one waiting takes a freed seat",
+          "uncertain": null
+        }
+      ],
+      "questions": [
+        {
+          "answer": "The first one waiting gets it.",
+          "answered_at": "2026-11-06T09:03:00Z",
+          "answered_by": "client@example.com",
+          "answered_via": "console",
+          "asked_at": "2026-11-06T09:00:05Z",
+          "from": "product",
+          "question": "When a seat frees up, does the first person waiting get it, or does everyone waiting get a chance?"
+        }
+      ],
+      "screen": null,
+      "state": "confirmed",
+      "stranded": null,
+      "text": "When a meetup is full, people who want to come are simply turned away.\nWe'd like them to be able to wait for a seat instead.\n",
+      "tickets": [
+        "0009"
+      ],
+      "via": "console"
+    },
+    {
+      "architect": null,
+      "at": "2026-11-06T10:00:00Z",
+      "by": "unauthenticated",
+      "confirmation": null,
+      "history": [
+        {
+          "at": "2026-11-06T10:00:00Z",
+          "by": "unauthenticated",
+          "state": "intake",
+          "step": "intake",
+          "via": "cli"
+        },
+        {
+          "at": "2026-11-06T10:00:06Z",
+          "state": "intake-questions",
+          "step": "interview"
+        }
+      ],
+      "id": "0013",
+      "product": {
+        "consulted": true,
+        "duration_s": 2.0,
+        "harness": "adk",
+        "input_sha256": null,
+        "model": "stub-model",
+        "provider": "stub-provider",
+        "replayed": true,
+        "thinking": "medium",
+        "tokens": {
+          "input": 800,
+          "output": 90,
+          "total": 890
+        },
+        "turns": 2,
+        "why": null
+      },
+      "proposal": [],
+      "questions": [
+        {
+          "asked_at": "2026-11-06T10:00:06Z",
+          "from": "product",
+          "question": "Which organisers: the one who created the meetup only, or every organiser of the community?"
+        }
+      ],
+      "screen": {
+        "adapter": "replay",
+        "at": null,
+        "by": null,
+        "confidence": 0.62,
+        "p_yes": 0.62,
+        "replayed": true,
+        "sha256": "80180d6da8405906c45818dbcedeb260a615f560736b71f2248349c875fdcfde",
+        "verdict": "flag",
+        "via": null,
+        "why": null
+      },
+      "state": "intake-questions",
+      "stranded": null,
+      "text": "Organisers want to know who is really coming to their meetup.\n",
+      "tickets": [],
+      "via": "cli"
+    }
+  ],
+  "kanban": [
+    {
+      "state": "requested",
+      "tickets": []
+    },
+    {
+      "state": "questions",
+      "tickets": [
+        "0009"
+      ]
+    },
+    {
+      "state": "spec-ready",
+      "tickets": []
+    },
+    {
+      "state": "opened",
+      "tickets": [
+        "0012",
+        "0005"
+      ]
+    },
+    {
+      "state": "pr-opened",
+      "tickets": []
+    },
+    {
+      "state": "review",
+      "tickets": []
+    },
+    {
+      "state": "ci-passed",
+      "tickets": []
+    },
+    {
+      "state": "ci-failed",
+      "tickets": [
+        "0003",
+        "0008"
+      ]
+    },
+    {
+      "state": "needs-human",
+      "tickets": [
+        "0007"
+      ]
+    },
+    {
+      "state": "merged",
+      "tickets": []
+    },
+    {
+      "state": "main-green",
+      "tickets": []
+    },
+    {
+      "state": "held",
+      "tickets": [
+        "0010",
+        "0002"
+      ]
+    },
+    {
+      "state": "rolled-back",
+      "tickets": [
+        "0001"
+      ]
+    },
+    {
+      "state": "assigned",
+      "tickets": [
+        "0004"
+      ]
+    },
+    {
+      "state": "closed",
+      "tickets": [
+        "0014"
+      ]
+    }
+  ],
+  "launch": {
+    "brief": {
+      "author": "the release role, stub-harness",
+      "sha256": "7e5fee07a4416c33e5f0e8c0c609bec7c8882cb25f80d2387e16854d5944716b",
+      "text": "# Promotion brief: 0.5.0-d\n\nPromote `0.5.0-d` (`img-d`), replacing stable `0.3.0-b`.\n\n- 5%: GO\n- 25%: GO\n\nRecommendation: GO.\n"
+    },
+    "disabled_reason": null,
+    "plane": {
+      "canary": "0.5.0-d",
+      "stable": "0.3.0-b",
+      "weight": 25
+    },
+    "preparable": false,
+    "pressable": true,
+    "record": {
+      "held_at": 25,
+      "image": "img-d",
+      "reason": null,
+      "stable": "0.3.0-b",
+      "stages": [
+        {
+          "judged_at": "2026-11-04T10:01:02Z",
+          "numbers": [
+            "slo: error_rate canary(0.5.0-d)=0.000 stable(0.3.0-b)=0.000"
+          ],
+          "pct": 5,
+          "slo": [
+            {
+              "canary": 0.0,
+              "delta": 0.0,
+              "max_delta": 0.01,
+              "query": "error_rate",
+              "stable": 0.0
+            }
+          ],
+          "started_at": "2026-11-04T10:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "judged_at": "2026-11-04T10:02:07Z",
+          "numbers": [
+            "slo: error_rate canary(0.5.0-d)=0.001 stable(0.3.0-b)=0.000"
+          ],
+          "pct": 25,
+          "slo": [
+            {
+              "canary": 0.001,
+              "delta": 0.001,
+              "max_delta": 0.01,
+              "query": "error_rate",
+              "stable": 0.0
+            }
+          ],
+          "started_at": "2026-11-04T10:01:05Z",
+          "verdict": "GO"
+        }
+      ],
+      "verdict": "held",
+      "version": "0.5.0-d"
+    }
+  },
+  "pauses": {
+    "bands": [
+      {
+        "band": "spec",
+        "by": null,
+        "paused": false,
+        "reason": null,
+        "since": null,
+        "via": null
+      },
+      {
+        "band": "build",
+        "by": "alice@example.com",
+        "paused": true,
+        "reason": "change freeze for the venues launch",
+        "since": "2026-11-05T09:00:00Z",
+        "via": "console"
+      },
+      {
+        "band": "test",
+        "by": null,
+        "paused": false,
+        "reason": null,
+        "since": null,
+        "via": null
+      },
+      {
+        "band": "release",
+        "by": null,
+        "paused": false,
+        "reason": null,
+        "since": null,
+        "via": null
+      }
+    ],
+    "history": [
+      {
+        "at": "2026-11-04T18:00:00Z",
+        "band": "release",
+        "by": "bob",
+        "paused": true,
+        "reason": "hold releases over the weekend",
+        "via": "cli"
+      },
+      {
+        "at": "2026-11-05T07:30:00Z",
+        "band": "release",
+        "by": "bob",
+        "paused": false,
+        "reason": "the weekend is over",
+        "via": "cli"
+      },
+      {
+        "at": "2026-11-05T09:00:00Z",
+        "band": "build",
+        "by": "alice@example.com",
+        "paused": true,
+        "reason": "change freeze for the venues launch",
+        "via": "console"
+      }
+    ]
+  },
+  "perimeters_held": [
+    {
+      "globs": [
+        "app/backend/meetups/*"
+      ],
+      "holding": false,
+      "state": "rolled-back",
+      "ticket": "0001"
+    },
+    {
+      "globs": [
+        "README.md"
+      ],
+      "holding": true,
+      "state": "ci-failed",
+      "ticket": "0003"
+    },
+    {
+      "globs": [
+        "app/backend/router.py"
+      ],
+      "holding": true,
+      "state": "ci-failed",
+      "ticket": "0008"
+    }
+  ],
+  "postmortems": [
+    {
+      "actions": [
+        {
+          "n": 1,
+          "ticket": "0005",
+          "title": "Gate the waitlist flag"
+        }
+      ],
+      "causes": [
+        {
+          "cause": "the waitlist flag was on for the canary",
+          "evidence": [
+            "flags/flags.json targets 0.2.0-a"
+          ]
+        }
+      ],
+      "chain": null,
+      "name": "demo-rollback",
+      "release": {
+        "image": "img-a",
+        "stable": "0.1.0",
+        "verdict": "rolled-back",
+        "version": "0.2.0-a"
+      },
+      "run": {
+        "model": "stub-model",
+        "provider": "stub-provider",
+        "replayed": true
+      },
+      "timeline": [
+        {
+          "anchor": "release:0.2.0-a",
+          "event": "canary opened at 5%",
+          "evidence": [
+            "slo: error_rate canary(0.2.0-a)=1.000 stable(0.1.0)=0.000"
+          ]
+        }
+      ],
+      "title": "Canary 0.2.0-a rolled back at 5%",
+      "window": {
+        "from": "2026-11-01T09:20:00Z",
+        "to": "2026-11-01T09:30:00Z"
+      }
+    }
+  ],
+  "releases": [
+    {
+      "answer": null,
+      "at": "2026-11-01T09:29:00Z",
+      "from": "releases.jsonl",
+      "held_at": null,
+      "image": "img-a",
+      "reason": "5%: error_rate 1.000",
+      "stable": "0.1.0",
+      "stages": [
+        {
+          "judged_at": "2026-11-01T09:28:31Z",
+          "numbers": [
+            "slo: error_rate canary(0.2.0-a)=1.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 5,
+          "slo": [
+            {
+              "canary": 1.0,
+              "delta": 1.0,
+              "max_delta": 0.01,
+              "query": "error_rate",
+              "stable": 0.0
+            }
+          ],
+          "started_at": "2026-11-01T09:27:30Z",
+          "verdict": "NO-GO: launchpad — 5%: error_rate 1.000 → rolled back"
+        }
+      ],
+      "ticket": "0001",
+      "verdict": "rolled-back",
+      "version": "0.2.0-a"
+    },
+    {
+      "answer": {
+        "answer": "GO",
+        "at": "2026-11-02T07:45:00Z",
+        "brief_author": null,
+        "brief_sha256": null,
+        "by": "bob",
+        "reason": null,
+        "via": "cli"
+      },
+      "at": "2026-11-02T07:29:00Z",
+      "from": "releases.jsonl",
+      "held_at": 25,
+      "image": "img-n",
+      "reason": null,
+      "stable": "0.1.0",
+      "stages": [
+        {
+          "numbers": [
+            "slo: error_rate canary(0.2.5-n)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 5,
+          "verdict": "GO"
+        },
+        {
+          "numbers": [
+            "slo: error_rate canary(0.2.5-n)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 25,
+          "verdict": "GO"
+        }
+      ],
+      "ticket": "0010",
+      "verdict": "held",
+      "version": "0.2.5-n"
+    },
+    {
+      "answer": {
+        "answer": "GO",
+        "at": "2026-11-02T10:30:00Z",
+        "brief_author": null,
+        "brief_sha256": null,
+        "by": "alice",
+        "reason": null,
+        "via": "console"
+      },
+      "at": "2026-11-02T09:59:00Z",
+      "from": "releases.jsonl",
+      "held_at": 25,
+      "image": "img-b",
+      "reason": null,
+      "stable": "0.1.0",
+      "stages": [
+        {
+          "numbers": [
+            "slo: error_rate canary(0.3.0-b)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 5,
+          "verdict": "GO"
+        },
+        {
+          "numbers": [
+            "slo: error_rate canary(0.3.0-b)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 25,
+          "verdict": "GO"
+        }
+      ],
+      "ticket": "0002",
+      "verdict": "held",
+      "version": "0.3.0-b"
+    },
+    {
+      "answer": {
+        "answer": "NO-GO",
+        "at": "2026-11-03T12:20:00Z",
+        "brief_author": "the release role, stub-harness",
+        "brief_sha256": "3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b",
+        "by": "carol",
+        "reason": "the error budget is spent for the week",
+        "via": "cli"
+      },
+      "at": "2026-11-03T12:00:00Z",
+      "from": "releases.jsonl",
+      "held_at": 5,
+      "image": "img-c",
+      "reason": null,
+      "stable": "0.3.0-b",
+      "stages": [
+        {
+          "numbers": [
+            "slo: traffic canary(0.4.0-c)=0.208 stable(0.3.0-b)=4.018"
+          ],
+          "pct": 5,
+          "verdict": "GO"
+        }
+      ],
+      "ticket": null,
+      "verdict": "held",
+      "version": "0.4.0-c"
+    },
+    {
+      "answer": null,
+      "at": null,
+      "from": "release.json",
+      "held_at": 25,
+      "image": "img-d",
+      "reason": null,
+      "stable": "0.3.0-b",
+      "stages": [
+        {
+          "judged_at": "2026-11-04T10:01:02Z",
+          "numbers": [
+            "slo: error_rate canary(0.5.0-d)=0.000 stable(0.3.0-b)=0.000"
+          ],
+          "pct": 5,
+          "slo": [
+            {
+              "canary": 0.0,
+              "delta": 0.0,
+              "max_delta": 0.01,
+              "query": "error_rate",
+              "stable": 0.0
+            }
+          ],
+          "started_at": "2026-11-04T10:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "judged_at": "2026-11-04T10:02:07Z",
+          "numbers": [
+            "slo: error_rate canary(0.5.0-d)=0.001 stable(0.3.0-b)=0.000"
+          ],
+          "pct": 25,
+          "slo": [
+            {
+              "canary": 0.001,
+              "delta": 0.001,
+              "max_delta": 0.01,
+              "query": "error_rate",
+              "stable": 0.0
+            }
+          ],
+          "started_at": "2026-11-04T10:01:05Z",
+          "verdict": "GO"
+        }
+      ],
+      "ticket": null,
+      "verdict": "held",
+      "version": "0.5.0-d"
+    }
+  ],
+  "roles": [
+    {
+      "budget": 600000,
+      "configured": {
+        "harness": "gemini-cli",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "skills": "off",
+        "thinking": "high"
+      },
+      "last": null,
+      "line": "has not run in this record",
+      "role": "architect",
+      "running": null,
+      "state": "idle",
+      "used": null
+    },
+    {
+      "budget": 2600000,
+      "configured": {
+        "harness": "gemini-cli",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "skills": "off",
+        "thinking": "high"
+      },
+      "last": {
+        "at": "2026-11-03T08:15:00Z",
+        "attempt": 2,
+        "cost_usd": 0.3375,
+        "failed": null,
+        "harness": "gemini-cli",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "replayed": false,
+        "step": "rework",
+        "ticket": "0003",
+        "tokens": {
+          "input": 400000,
+          "output": 10000,
+          "total": 410000
+        }
+      },
+      "line": "running on 0003: 2,210,000 of 2,600,000 tokens — near the budget",
+      "role": "dev-worker",
+      "running": {
+        "budget": 2600000,
+        "ticket": "0003",
+        "tokens": 2210000,
+        "warn": true
+      },
+      "state": "running",
+      "used": 2210000
+    },
+    {
+      "budget": null,
+      "configured": {
+        "harness": "adk",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "skills": "off",
+        "thinking": "low"
+      },
+      "last": null,
+      "line": "has not run in this record",
+      "role": "ops-triage",
+      "running": null,
+      "state": "idle",
+      "used": null
+    },
+    {
+      "budget": null,
+      "configured": {
+        "harness": "adk",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "skills": "off",
+        "thinking": "medium"
+      },
+      "last": null,
+      "line": "has not run in this record",
+      "role": "product",
+      "running": null,
+      "state": "idle",
+      "used": null
+    },
+    {
+      "budget": null,
+      "configured": {
+        "harness": "stub-harness",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "skills": "off",
+        "thinking": "low"
+      },
+      "last": null,
+      "line": "has not run in this record",
+      "role": "release",
+      "running": null,
+      "state": "idle",
+      "used": null
+    },
+    {
+      "budget": 1500000,
+      "configured": {
+        "harness": "gemini-cli",
+        "model": "gemini-3.8-flash",
+        "provider": "gemini",
+        "skills": "off",
+        "thinking": "high"
+      },
+      "last": {
+        "at": "2026-11-02T06:40:00Z",
+        "attempt": 1,
+        "cost_usd": null,
+        "failed": null,
+        "harness": "stub-harness",
+        "model": "model-x",
+        "provider": "prov",
+        "replayed": false,
+        "step": "review",
+        "ticket": "0010",
+        "tokens": {
+          "input": 30000,
+          "output": 900,
+          "total": 30900
+        }
+      },
+      "line": "last ran on 0010 (review, attempt 1) at 2026-11-02T06:40:00Z: 30,900 tokens of 1,500,000",
+      "role": "test-reviewer",
+      "running": null,
+      "state": "ran",
+      "used": 30900
+    }
+  ],
+  "roles_summary": "6 roles on 1 provider: gemini; last runs on gemini/gemini-3.8-flash, prov/model-x",
+  "schema": "lights-out/logbook/1.9",
+  "source": {
+    "code_host": "gitea",
+    "commit": "a94f607f04481d05f403a833c4350c4f2d8e1379",
+    "level": "l0",
+    "workload": "app"
+  },
+  "spend": {
+    "burn": {
+      "day": "2026-11-03",
+      "end": "2026-11-03T08:15:00Z",
+      "first": "2026-11-03T08:05:00Z",
+      "hourly": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.1625,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "hours": 1.0,
+      "left_h": 15.75,
+      "limit_usd": null,
+      "over": null,
+      "per_hour_usd": 1.1625,
+      "projected_usd": 19.471875,
+      "runs": 2,
+      "spent_usd": 1.1625,
+      "unknown": 0
+    },
+    "days": {
+      "2026-11-02": {
+        "cost_usd": 0,
+        "runs": 2,
+        "unknown": 1
+      },
+      "2026-11-03": {
+        "cost_usd": 1.1625,
+        "runs": 2,
+        "unknown": 0
+      }
+    },
+    "limits": {
+      "SPEND_BUDGET_DAY_USD": null,
+      "SPEND_BUDGET_TICKET_USD": 1.0
+    },
+    "lines": [
+      "ticket 0001: $0.00 over 0 run(s); agents 0h00m00s, elapsed 0h30m00s",
+      "ticket 0002: $0.00 over 0 run(s); agents 0h00m00s, elapsed 2h00m00s",
+      "ticket 0003: $1.16 over 2 run(s); agents 0h07m00s, elapsed 0h20m00s",
+      "ticket 0004: $0.00 over 0 run(s); agents 0h00m00s, elapsed 0h05m00s",
+      "ticket 0005: $0.00 over 0 run(s); agents 0h00m00s, elapsed 0h01m00s",
+      "ticket 0007: $0.00 over 0 run(s); agents 0h00m00s, elapsed 0h50m00s",
+      "ticket 0008: $0.00 over 0 run(s); agents 0h00m00s, elapsed 0h40m00s",
+      "ticket 0009: $0.00 over 0 run(s); agents 0h00m00s, elapsed 0h10m07s",
+      "ticket 0010: $0.00 over 2 run(s), 1 of cost unknown; agents 0h00m30s, elapsed 1h30m00s",
+      "ticket 0012: $0.00 over 0 run(s); agents 0h00m00s, elapsed 1h05m00s",
+      "ticket 0014: $0.00 over 0 run(s); agents 0h00m00s, elapsed 2h00m00s",
+      "role dev-worker: $1.16 over 3 run(s); 0h07m00s",
+      "role test-reviewer: $0.00 over 1 run(s), 1 of cost unknown; 0h00m30s",
+      "day 2026-11-02: $0.00 over 2 run(s), 1 of cost unknown",
+      "day 2026-11-03: $1.16 over 2 run(s)",
+      "burn: $1.16 per hour on 2026-11-03 ($1.16 known in 2 run(s) from 08:05 to 08:15 UTC, over 1.0 h)",
+      "projection: $19.47 by the end of 2026-11-03 UTC at that rate, as of 08:15 UTC; SPEND_BUDGET_DAY_USD no limit",
+      "budget: SPEND_BUDGET_TICKET_USD=$1.00, SPEND_BUDGET_DAY_USD no limit"
+    ],
+    "roles": {
+      "dev-worker": {
+        "agent_s": 420,
+        "cost_usd": 1.1625,
+        "runs": 3,
+        "unknown": 0
+      },
+      "test-reviewer": {
+        "agent_s": 30,
+        "cost_usd": 0,
+        "runs": 1,
+        "unknown": 1
+      }
+    },
+    "summary": "11 tickets, 4 runs, $1.16 known, 1 of cost unknown",
+    "tickets": {
+      "0001": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 1800,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0002": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 7200,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0003": {
+        "agent_s": 420,
+        "cost_usd": 1.1625,
+        "elapsed_s": 1200,
+        "runs": 2,
+        "unknown": 0
+      },
+      "0004": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 300,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0005": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 60,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0007": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 3000,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0008": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 2400,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0009": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 607,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0010": {
+        "agent_s": 30,
+        "cost_usd": 0,
+        "elapsed_s": 5400,
+        "runs": 2,
+        "unknown": 1
+      },
+      "0012": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 3900,
+        "runs": 0,
+        "unknown": 0
+      },
+      "0014": {
+        "agent_s": 0,
+        "cost_usd": 0,
+        "elapsed_s": 7200,
+        "runs": 0,
+        "unknown": 0
+      }
+    },
+    "total": {
+      "cost_usd": 1.1625,
+      "runs": 4,
+      "unknown": 1
+    }
+  },
+  "thresholds": [
+    {
+      "file": "policy/merge.env",
+      "judge": "gates",
+      "key": "RISK_SIZE_MEDIUM_LINES",
+      "overridden": false,
+      "provenance": {
+        "kind": "external",
+        "text": "the low end of a review-size guidance."
+      },
+      "value": "200"
+    },
+    {
+      "file": "contract/policy.env",
+      "judge": "gates",
+      "key": "MUTATION_MARGIN",
+      "overridden": true,
+      "provenance": {
+        "kind": "decision",
+        "text": "this workload's mutation margin is tighter, set by the client."
+      },
+      "value": "0.05"
+    },
+    {
+      "file": "policy/merge.env",
+      "judge": "verify",
+      "key": "ERROR_RATE_MAX_DELTA",
+      "overridden": false,
+      "provenance": null,
+      "value": "0.01"
+    },
+    {
+      "file": "contract/workload.env",
+      "judge": "gates",
+      "key": "MUTATION_BASELINE",
+      "overridden": false,
+      "provenance": {
+        "kind": "measurement",
+        "text": "./go mutation-baseline, 205 mutants, 157 killed."
+      },
+      "value": "0.7658536585365854"
+    },
+    {
+      "file": "policy/rework.env",
+      "judge": "rework",
+      "key": "REWORK_MAX_ATTEMPTS",
+      "overridden": false,
+      "provenance": {
+        "kind": "decision",
+        "text": "the owner's, four attempts a day."
+      },
+      "value": "4"
+    }
+  ],
+  "tickets": [
+    {
+      "adrs": [
+        "0001"
+      ],
+      "attempt": 1,
+      "ci": {
+        "decision": "auto-merge",
+        "details": [],
+        "failed": null,
+        "gates": null,
+        "head_sha": "h1",
+        "line": "GO: ci",
+        "risk_level": "low",
+        "sast": null,
+        "seconds": null,
+        "verdict": "GO",
+        "why": null
+      },
+      "closed": null,
+      "feature": "venues",
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-01T09:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-01T09:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-01T09:01:00Z",
+          "gate": null,
+          "line": "PR #1 opened, every file inside app/backend/meetups/*, docs/venues.md",
+          "node": "perimeter",
+          "seconds": 60,
+          "started_at": "2026-11-01T09:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": "merged m1, approved by the test-reviewer",
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-01T09:28:31Z",
+          "gate": null,
+          "line": "5%: error_rate 1.000",
+          "node": "canary",
+          "seconds": 61,
+          "started_at": "2026-11-01T09:27:30Z",
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": "the canary rolled back before it",
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-01T09:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-01T09:01:00Z",
+          "attempt": 1,
+          "state": "assigned",
+          "step": "assign"
+        },
+        {
+          "at": "2026-11-01T09:30:00Z",
+          "attempt": 1,
+          "state": "rolled-back",
+          "step": "release"
+        }
+      ],
+      "id": "0001",
+      "intake": null,
+      "live": null,
+      "map": {
+        "docs_ticket": "0009",
+        "sha": "m1"
+      },
+      "merge": {
+        "head_sha": "h1",
+        "sha": "m1"
+      },
+      "opened_at": "2026-11-01T09:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "verify",
+        "line": "NO-GO: launchpad — 5%: error_rate 1.000 → rolled back",
+        "verdict": "NO-GO"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/backend/meetups/*",
+        "docs/venues.md"
+      ],
+      "pr": {
+        "base_sha": "b1",
+        "head_sha": "h1",
+        "number": 1,
+        "url": "http://codehost.invalid/o/r/pulls/1"
+      },
+      "priority": "P1",
+      "product": null,
+      "questions": [],
+      "release": {
+        "image": "img-a",
+        "numbers": [
+          "slo: error_rate canary(0.2.0-a)=1.000 stable(0.1.0)=0.000"
+        ],
+        "verdict": "NO-GO: launchpad — 5%: error_rate 1.000 → rolled back",
+        "version": "0.2.0-a"
+      },
+      "review": {
+        "harness": "replay",
+        "instructions": {
+          "base": "1a2b3c4d5e6f",
+          "file": ".lights-out/roles/test-reviewer.md",
+          "sha256": "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"
+        },
+        "model": "stub-model",
+        "reason": "the venue check is covered",
+        "role": "test-reviewer",
+        "verdict": "approved"
+      },
+      "rework": [],
+      "screen": {
+        "adapter": "replay",
+        "at": null,
+        "by": null,
+        "confidence": 0.99,
+        "p_yes": 0.01,
+        "replayed": true,
+        "sha256": "8f85a5be58dda8de40e709693030bdbaade4f250d074a03ab90eed1a25300259",
+        "verdict": "pass",
+        "via": null,
+        "why": null
+      },
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "title": "Unknown venue answers 500",
+        "verdict": null
+      },
+      "state": "rolled-back",
+      "task": {
+        "duration_s": 12.5,
+        "harness": "replay",
+        "input_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "mcp": {
+          "calls": [
+            {
+              "count": 1,
+              "server": "notes",
+              "tool": "search_notes"
+            }
+          ],
+          "denied": [],
+          "servers": [
+            {
+              "name": "notes",
+              "tools": [
+                "search_notes"
+              ],
+              "transport": "stdio"
+            }
+          ],
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "unlisted": "visible-denied"
+        },
+        "model": "stub-model",
+        "provider": "stub-provider",
+        "replayed": true,
+        "role": "dev-worker",
+        "thinking": "low",
+        "tokens": {
+          "input": 100,
+          "output": 50,
+          "total": 150
+        },
+        "turns": 7
+      },
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-01T09:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-01T09:01:00Z",
+          "line": "PR #1",
+          "perimeter": [
+            "app/backend/meetups/*",
+            "docs/venues.md"
+          ],
+          "phase": "assign",
+          "record": "tower history",
+          "verdict": null,
+          "wait": null
+        },
+        {
+          "at": "2026-11-01T09:01:00Z",
+          "attempt": 1,
+          "duration_s": 12.5,
+          "harness": "replay",
+          "line": null,
+          "model": "stub-model",
+          "phase": "attempt",
+          "record": "tower task",
+          "replayed": true,
+          "tokens": {
+            "input": 100,
+            "output": 50,
+            "total": 150
+          },
+          "turns": 7,
+          "verdict": null
+        },
+        {
+          "at": "2026-11-01T09:28:31Z",
+          "line": "NO-GO: launchpad — 5%: error_rate 1.000 → rolled back",
+          "numbers": [
+            "slo: error_rate canary(0.2.0-a)=1.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 5,
+          "phase": "canary",
+          "record": "release log",
+          "slo": [
+            {
+              "canary": 1.0,
+              "delta": 1.0,
+              "max_delta": 0.01,
+              "query": "error_rate",
+              "stable": 0.0
+            }
+          ],
+          "verdict": "NO-GO"
+        },
+        {
+          "at": "2026-11-01T09:30:00Z",
+          "line": "NO-GO: launchpad — 5%: error_rate 1.000 → rolled back",
+          "phase": "release",
+          "record": "tower release",
+          "verdict": "rolled-back"
+        },
+        {
+          "at": null,
+          "line": "NO-GO: launchpad — 5%: error_rate 1.000 → rolled back",
+          "phase": "outcome",
+          "record": "outcome, judged by verify",
+          "verdict": "NO-GO"
+        }
+      ],
+      "title": "Unknown venue answers 500",
+      "updated_at": "2026-11-01T09:30:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [
+        "0002"
+      ],
+      "attempt": 2,
+      "ci": null,
+      "closed": null,
+      "feature": null,
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-02T08:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-02T08:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "perimeter",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": "merged",
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T10:00:00Z",
+          "gate": null,
+          "line": "held at 25%: 2 stage(s) GO",
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T10:30:00Z",
+          "gate": null,
+          "line": "promoted by alice via console",
+          "node": "human",
+          "seconds": 1800,
+          "started_at": "2026-11-02T10:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T10:30:00Z",
+          "gate": null,
+          "line": "100% of the traffic on 0.3.0-b",
+          "node": "full",
+          "seconds": null,
+          "started_at": "2026-11-02T10:30:00Z",
+          "verdict": "GO"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-02T08:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-02T10:00:00Z",
+          "attempt": 2,
+          "state": "held",
+          "step": "release"
+        }
+      ],
+      "id": "0002",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-02T08:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "human",
+        "line": "promoted by alice via console",
+        "verdict": "GO"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/backend/waitlist/*"
+      ],
+      "pr": null,
+      "priority": "P2",
+      "product": null,
+      "questions": [],
+      "release": {
+        "image": "img-b",
+        "numbers": [
+          "slo: error_rate canary(0.3.0-b)=0.000 stable(0.1.0)=0.000"
+        ],
+        "verdict": "GO: launchpad — held at 25%",
+        "version": "0.3.0-b"
+      },
+      "review": null,
+      "rework": [
+        {
+          "at": "2026-11-02T08:30:00Z",
+          "attempt": 1,
+          "details": null,
+          "gates": null,
+          "head_sha": "h0",
+          "judge": "gates",
+          "line": "NO-GO: tests — 1 failed",
+          "why": {
+            "attempt": 1,
+            "details": {
+              "error": "withheld: the secrets gate did not say GO on attempt 1",
+              "ok": false
+            },
+            "gate": null,
+            "judge": "gates",
+            "line": "NO-GO: tests — 1 failed",
+            "sast": null
+          }
+        }
+      ],
+      "screen": null,
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "title": "Add a waitlist",
+        "verdict": null
+      },
+      "state": "held",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-02T08:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-02T09:59:00Z",
+          "line": "GO",
+          "numbers": [
+            "slo: error_rate canary(0.3.0-b)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 5,
+          "phase": "canary",
+          "record": "release log",
+          "verdict": "GO"
+        },
+        {
+          "at": "2026-11-02T09:59:00Z",
+          "line": "GO",
+          "numbers": [
+            "slo: error_rate canary(0.3.0-b)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 25,
+          "phase": "canary",
+          "record": "release log",
+          "verdict": "GO"
+        },
+        {
+          "at": "2026-11-02T10:00:00Z",
+          "line": "GO: launchpad — held at 25%",
+          "phase": "release",
+          "record": "tower release",
+          "verdict": "held"
+        },
+        {
+          "at": "2026-11-02T10:30:00Z",
+          "line": "GO by alice",
+          "phase": "sign-off",
+          "reason": null,
+          "record": "release log",
+          "verdict": "GO",
+          "via": "console"
+        },
+        {
+          "at": null,
+          "line": "promoted by alice via console",
+          "phase": "outcome",
+          "record": "outcome, judged by human",
+          "verdict": "GO"
+        }
+      ],
+      "title": "Add a waitlist",
+      "updated_at": "2026-11-02T10:00:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [
+        "0003"
+      ],
+      "attempt": 2,
+      "ci": {
+        "decision": null,
+        "details": [
+          "FAILED tests/a.py::one",
+          "FAILED tests/a.py::two"
+        ],
+        "failed": "test",
+        "gates": [
+          {
+            "gate": "risk",
+            "line": "GO: risk — low, auto-merge",
+            "verdict": "GO"
+          },
+          {
+            "gate": "secrets",
+            "line": "GO: secrets",
+            "verdict": "GO"
+          },
+          {
+            "gate": "test-weakening",
+            "line": "GO: test-weakening",
+            "verdict": "GO"
+          },
+          {
+            "gate": "deps",
+            "line": "GO: deps",
+            "verdict": "GO"
+          },
+          {
+            "gate": "sast",
+            "line": "GO: sast — in the workbench, none new (0 inherited)",
+            "verdict": "GO"
+          },
+          {
+            "gate": "test",
+            "line": "NO-GO: test — 2 failed",
+            "verdict": "NO-GO"
+          }
+        ],
+        "head_sha": "h3",
+        "line": "NO-GO: gates — test: NO-GO: test — 2 failed",
+        "risk_level": "low",
+        "sast": null,
+        "seconds": {
+          "deps": 2,
+          "risk": 1,
+          "sast": 6,
+          "secrets": 3,
+          "test": 41,
+          "test-weakening": 1
+        },
+        "verdict": "NO-GO",
+        "why": {
+          "attempt": 2,
+          "details": [
+            "FAILED tests/a.py::one",
+            "FAILED tests/a.py::two"
+          ],
+          "gate": "test",
+          "judge": "gates",
+          "line": "NO-GO: gates — test: NO-GO: test — 2 failed",
+          "sast": null
+        }
+      },
+      "closed": null,
+      "feature": null,
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-03T08:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-03T08:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-03T08:05:00Z",
+          "gate": null,
+          "line": "PR #3 opened, every file inside README.md",
+          "node": "perimeter",
+          "seconds": 300,
+          "started_at": "2026-11-03T08:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": "GO: risk — low, auto-merge",
+          "node": "gate",
+          "seconds": 1,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": "GO: secrets",
+          "node": "gate",
+          "seconds": 3,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": "GO: test-weakening",
+          "node": "gate",
+          "seconds": 1,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": "GO: deps",
+          "node": "gate",
+          "seconds": 2,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": "GO: sast — in the workbench, none new (0 inherited)",
+          "node": "gate",
+          "seconds": 6,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": "NO-GO: test — 2 failed",
+          "node": "gate",
+          "seconds": 41,
+          "started_at": null,
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": "not run: test said NO-GO first",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": "not run: test said NO-GO first",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-03T08:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-03T08:05:00Z",
+          "attempt": 1,
+          "state": "pr-opened",
+          "step": "assign"
+        },
+        {
+          "at": "2026-11-03T08:10:00Z",
+          "attempt": 1,
+          "state": "ci-failed",
+          "step": "ci"
+        },
+        {
+          "at": "2026-11-03T08:12:00Z",
+          "attempt": 2,
+          "state": "pr-opened",
+          "step": "rework"
+        },
+        {
+          "at": "2026-11-03T08:20:00Z",
+          "attempt": 2,
+          "state": "ci-failed",
+          "step": "ci"
+        }
+      ],
+      "id": "0003",
+      "intake": null,
+      "live": {
+        "attempt": 3,
+        "budget": 2600000,
+        "line": "dev-worker, attempt 3: 2,210,000 of 2,600,000 tokens (85%) — near TOKEN_BUDGET, the run stops at 2,600,000",
+        "role": "dev-worker",
+        "tokens": 2210000,
+        "warn": true
+      },
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-03T08:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "gates",
+        "line": "NO-GO: gates — test: NO-GO: test — 2 failed",
+        "verdict": "NO-GO"
+      },
+      "paused": null,
+      "perimeter": [
+        "README.md"
+      ],
+      "pr": {
+        "base_sha": "b3",
+        "head_sha": "h3",
+        "number": 3,
+        "url": "http://codehost.invalid/o/r/pulls/3"
+      },
+      "priority": null,
+      "product": null,
+      "questions": [],
+      "release": null,
+      "review": null,
+      "rework": [
+        {
+          "at": "2026-11-03T08:12:00Z",
+          "attempt": 1,
+          "details": [
+            "new: B602 README.md:7",
+            "new: B105 README.md:9"
+          ],
+          "failed": "sast",
+          "gates": [
+            {
+              "gate": "risk",
+              "line": "GO: risk — low, auto-merge",
+              "verdict": "GO"
+            },
+            {
+              "gate": "secrets",
+              "line": "GO: secrets",
+              "verdict": "GO"
+            },
+            {
+              "gate": "test-weakening",
+              "line": "GO: test-weakening",
+              "verdict": "GO"
+            },
+            {
+              "gate": "deps",
+              "line": "GO: deps",
+              "verdict": "GO"
+            },
+            {
+              "gate": "sast",
+              "line": "NO-GO: sast — in the workbench: this diff introduces 2 finding(s); list on stderr",
+              "verdict": "NO-GO"
+            }
+          ],
+          "head_sha": "h3a",
+          "judge": "gates",
+          "line": "NO-GO: gates — sast: NO-GO: sast — in the workbench: this diff introduces 2 finding(s); list on stderr",
+          "sast": [
+            {
+              "file": "README.md",
+              "line": 7,
+              "rule": "B602"
+            },
+            {
+              "file": "README.md",
+              "line": 9,
+              "rule": "B105"
+            }
+          ],
+          "seconds": {
+            "deps": 2,
+            "risk": 1,
+            "sast": 5,
+            "secrets": 3,
+            "test-weakening": 1
+          },
+          "why": {
+            "attempt": 1,
+            "details": [
+              "new: B602 README.md:7",
+              "new: B105 README.md:9"
+            ],
+            "gate": "sast",
+            "judge": "gates",
+            "line": "NO-GO: gates — sast: NO-GO: sast — in the workbench: this diff introduces 2 finding(s); list on stderr",
+            "sast": [
+              {
+                "file": "README.md",
+                "line": 7,
+                "rule": "B602"
+              },
+              {
+                "file": "README.md",
+                "line": 9,
+                "rule": "B105"
+              }
+            ]
+          }
+        }
+      ],
+      "screen": null,
+      "spec": null,
+      "state": "ci-failed",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-03T08:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-03T08:05:00Z",
+          "line": "PR #3",
+          "perimeter": [
+            "README.md"
+          ],
+          "phase": "assign",
+          "record": "tower history",
+          "verdict": null,
+          "wait": null
+        },
+        {
+          "at": "2026-11-03T08:10:00Z",
+          "attempt": 1,
+          "line": null,
+          "phase": "gates",
+          "record": "tower ci",
+          "verdict": "ci-failed"
+        },
+        {
+          "at": "2026-11-03T08:12:00Z",
+          "attempt": 2,
+          "judge": "gates",
+          "line": "NO-GO: gates — sast: NO-GO: sast — in the workbench: this diff introduces 2 finding(s); list on stderr",
+          "phase": "rework",
+          "record": "tower rework",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-03T08:20:00Z",
+          "attempt": 2,
+          "line": "NO-GO: gates — test: NO-GO: test — 2 failed",
+          "phase": "gates",
+          "record": "tower ci",
+          "verdict": "ci-failed"
+        },
+        {
+          "at": "2026-11-03T08:20:00Z",
+          "line": "FAILED tests/a.py::one",
+          "phase": "gate",
+          "record": "tower ci details",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-03T08:20:00Z",
+          "line": "FAILED tests/a.py::two",
+          "phase": "gate",
+          "record": "tower ci details",
+          "verdict": null
+        },
+        {
+          "at": null,
+          "line": "NO-GO: gates — test: NO-GO: test — 2 failed",
+          "phase": "outcome",
+          "record": "outcome, judged by gates",
+          "verdict": "NO-GO"
+        }
+      ],
+      "title": "0003 — Tidy the README",
+      "updated_at": "2026-11-03T08:20:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [],
+      "attempt": 1,
+      "ci": null,
+      "closed": null,
+      "feature": null,
+      "files": [
+        {
+          "adrs": [],
+          "attempts": [
+            1
+          ],
+          "glob": "app/backend/migrations/*",
+          "held_by": [],
+          "member": null,
+          "path": "app/backend/migrations/0002_rename.py",
+          "tests": null
+        }
+      ],
+      "flow": [
+        {
+          "ended_at": "2026-11-03T09:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-03T09:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-03T09:01:00Z",
+          "gate": null,
+          "line": "the PR opened, every file inside app/backend/migrations/*",
+          "node": "perimeter",
+          "seconds": 60,
+          "started_at": "2026-11-03T09:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": "ci step failed: the gates did not run",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-03T09:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-03T09:01:00Z",
+          "attempt": 1,
+          "state": "assigned",
+          "step": "assign"
+        },
+        {
+          "at": "2026-11-03T09:05:00Z",
+          "attempt": 1,
+          "error": "ci step failed: the gates did not run",
+          "state": "assigned",
+          "step": "ci"
+        }
+      ],
+      "id": "0004",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-03T09:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "step",
+        "line": "ci step failed: the gates did not run",
+        "verdict": "stranded"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/backend/migrations/*"
+      ],
+      "pr": null,
+      "priority": null,
+      "product": null,
+      "questions": [],
+      "release": null,
+      "review": null,
+      "rework": [],
+      "screen": null,
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "title": "Rename a column",
+        "verdict": null
+      },
+      "state": "assigned",
+      "task": {
+        "duration_s": null,
+        "harness": "replay",
+        "input_sha256": null,
+        "mcp": null,
+        "model": "stub-model",
+        "provider": null,
+        "replayed": null,
+        "role": "dev-worker",
+        "thinking": null,
+        "tokens": null,
+        "turns": null
+      },
+      "tasks": [
+        {
+          "attempt": 1,
+          "duration_s": null,
+          "files": [
+            {
+              "added": 1,
+              "member": null,
+              "path": "app/backend/migrations/0002_rename.py",
+              "removed": 0
+            }
+          ],
+          "harness": "replay",
+          "input_sha256": null,
+          "members": null,
+          "model": "stub-model",
+          "patch": {
+            "error": "withheld: the secrets gate did not say GO on attempt 1",
+            "ok": false
+          },
+          "provider": null,
+          "replayed": null,
+          "role": "dev-worker",
+          "thinking": null,
+          "tokens": null,
+          "turns": null
+        }
+      ],
+      "timeline": [
+        {
+          "at": "2026-11-03T09:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-03T09:01:00Z",
+          "line": "assigned",
+          "perimeter": [
+            "app/backend/migrations/*"
+          ],
+          "phase": "assign",
+          "record": "tower history",
+          "verdict": null,
+          "wait": null
+        },
+        {
+          "at": "2026-11-03T09:01:00Z",
+          "attempt": 1,
+          "duration_s": null,
+          "harness": "replay",
+          "line": null,
+          "model": "stub-model",
+          "phase": "attempt",
+          "record": "tower tasks",
+          "replayed": null,
+          "tokens": null,
+          "turns": null,
+          "verdict": null
+        },
+        {
+          "at": "2026-11-03T09:05:00Z",
+          "attempt": 1,
+          "line": "ci step failed: the gates did not run",
+          "phase": "ci",
+          "record": "tower history",
+          "verdict": "failed"
+        },
+        {
+          "at": null,
+          "line": "ci step failed: the gates did not run",
+          "phase": "outcome",
+          "record": "outcome, judged by step",
+          "verdict": "stranded"
+        }
+      ],
+      "title": "Rename a column",
+      "updated_at": "2026-11-03T09:05:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [],
+      "attempt": null,
+      "ci": null,
+      "closed": null,
+      "feature": null,
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-04T07:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-04T07:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-04T07:01:00Z",
+          "gate": null,
+          "line": "step exited 1",
+          "node": "perimeter",
+          "seconds": 60,
+          "started_at": "2026-11-04T07:00:00Z",
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-04T07:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-04T07:01:00Z",
+          "error": "step exited 1",
+          "state": "opened",
+          "step": "assign"
+        }
+      ],
+      "id": "0005",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-04T07:00:00Z",
+      "origin": "postmortem demo-rollback action 1",
+      "outcome": {
+        "judge": "step",
+        "line": "step exited 1",
+        "verdict": "stranded"
+      },
+      "paused": null,
+      "perimeter": {
+        "error": "ticket tickets/0005.md has no ## Perimeter section",
+        "ok": false
+      },
+      "pr": null,
+      "priority": null,
+      "product": null,
+      "questions": [],
+      "release": null,
+      "review": null,
+      "rework": [],
+      "screen": null,
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "title": "Gate the waitlist flag",
+        "verdict": null
+      },
+      "state": "opened",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-04T07:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-04T07:01:00Z",
+          "line": "assign refused (step exited 1): the ticket waits at opened for ./go resume (docs/adr/0053 §5-§6)",
+          "phase": "wait",
+          "record": "tower history",
+          "verdict": "waiting"
+        },
+        {
+          "at": null,
+          "line": "step exited 1",
+          "phase": "outcome",
+          "record": "outcome, judged by step",
+          "verdict": "stranded"
+        }
+      ],
+      "title": "Gate the waitlist flag",
+      "updated_at": "2026-11-04T07:01:00Z",
+      "wait": {
+        "holders": [],
+        "record": "tower history, perimeters/held",
+        "refusals": 1,
+        "since": "2026-11-04T07:01:00Z"
+      }
+    },
+    {
+      "adrs": [],
+      "attempt": 4,
+      "ci": null,
+      "closed": null,
+      "feature": null,
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-04T06:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-04T06:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "perimeter",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": "too broad",
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-04T06:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-04T06:50:00Z",
+          "attempt": 4,
+          "state": "needs-human",
+          "step": "rework"
+        }
+      ],
+      "id": "0007",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-04T06:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "review",
+        "line": "CHANGES-REQUESTED — reviewer",
+        "stop": "cap",
+        "verdict": "needs-human"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/backend/geocoder/*"
+      ],
+      "pr": null,
+      "priority": null,
+      "product": null,
+      "questions": [],
+      "release": null,
+      "review": {
+        "harness": "replay",
+        "instructions": null,
+        "model": "stub-model",
+        "reason": "too broad\nsecond line",
+        "role": "reviewer",
+        "verdict": "changes-requested"
+      },
+      "rework": [
+        {
+          "at": "2026-11-04T06:30:00Z",
+          "attempt": 3,
+          "details": null,
+          "gates": null,
+          "head_sha": "h6",
+          "judge": "gates",
+          "line": "NO-GO: tests — 1 failed",
+          "why": {
+            "attempt": 3,
+            "details": {
+              "error": "withheld: the secrets gate did not say GO on attempt 3",
+              "ok": false
+            },
+            "gate": null,
+            "judge": "gates",
+            "line": "NO-GO: tests — 1 failed",
+            "sast": null
+          }
+        },
+        {
+          "at": "2026-11-04T06:50:00Z",
+          "attempt": 4,
+          "details": null,
+          "gates": null,
+          "head_sha": "h7",
+          "judge": "review",
+          "line": "CHANGES-REQUESTED — reviewer",
+          "why": {
+            "attempt": 4,
+            "details": {
+              "error": "withheld: the secrets gate did not say GO on attempt 4",
+              "ok": false
+            },
+            "gate": null,
+            "judge": "review",
+            "line": "CHANGES-REQUESTED — reviewer",
+            "sast": null
+          }
+        }
+      ],
+      "screen": null,
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+        "title": "Cache geocoder answers",
+        "verdict": null
+      },
+      "state": "needs-human",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-04T06:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-04T06:50:00Z",
+          "attempt": 4,
+          "judge": null,
+          "line": null,
+          "phase": "rework",
+          "record": "tower rework",
+          "verdict": null
+        },
+        {
+          "at": null,
+          "line": "CHANGES-REQUESTED — reviewer",
+          "phase": "outcome",
+          "record": "outcome, judged by review",
+          "verdict": "needs-human"
+        }
+      ],
+      "title": "Cache geocoder answers",
+      "updated_at": "2026-11-04T06:50:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [
+        "0002"
+      ],
+      "attempt": 1,
+      "ci": {
+        "decision": "review",
+        "details": [],
+        "failed": null,
+        "gates": null,
+        "head_sha": "h8",
+        "line": "GO: ci",
+        "risk_level": "medium",
+        "sast": null,
+        "seconds": null,
+        "verdict": "GO",
+        "why": null
+      },
+      "closed": null,
+      "feature": null,
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-04T05:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-04T05:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "perimeter",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": "GO: ci",
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-04T05:40:00Z",
+          "gate": null,
+          "line": "first line",
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-04T05:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-04T05:40:00Z",
+          "attempt": 1,
+          "state": "ci-failed",
+          "step": "review"
+        }
+      ],
+      "id": "0008",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-04T05:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "review",
+        "line": "first line",
+        "verdict": "NO-GO"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/backend/router.py"
+      ],
+      "pr": null,
+      "priority": null,
+      "product": null,
+      "questions": [],
+      "release": null,
+      "review": {
+        "harness": "replay",
+        "instructions": null,
+        "model": "stub-model",
+        "reason": "first line\nsecond line",
+        "role": "reviewer",
+        "verdict": "changes-requested"
+      },
+      "rework": [],
+      "screen": null,
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+        "title": "Split the router",
+        "verdict": null
+      },
+      "state": "ci-failed",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-04T05:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-04T05:40:00Z",
+          "line": "first line",
+          "phase": "review",
+          "record": "tower review",
+          "verdict": "changes-requested"
+        },
+        {
+          "at": null,
+          "line": "first line",
+          "phase": "outcome",
+          "record": "outcome, judged by review",
+          "verdict": "NO-GO"
+        }
+      ],
+      "title": "Split the router",
+      "updated_at": "2026-11-04T05:40:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [],
+      "attempt": null,
+      "ci": null,
+      "closed": null,
+      "feature": "waiting-list",
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-07T08:10:07Z",
+          "gate": null,
+          "line": "NO-GO: spec — no ## Perimeter section",
+          "node": "ticket",
+          "seconds": 607,
+          "started_at": "2026-11-07T08:00:00Z",
+          "verdict": "NO-GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "perimeter",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-07T08:00:00Z",
+          "state": "requested",
+          "step": "request"
+        },
+        {
+          "at": "2026-11-07T08:00:05Z",
+          "state": "questions",
+          "step": "clarify"
+        },
+        {
+          "at": "2026-11-07T08:10:00Z",
+          "by": "alice",
+          "state": "questions",
+          "step": "answered",
+          "via": "console"
+        },
+        {
+          "at": "2026-11-07T08:10:06Z",
+          "state": "spec-ready",
+          "step": "answer"
+        },
+        {
+          "at": "2026-11-07T08:10:07Z",
+          "state": "questions",
+          "step": "spec"
+        }
+      ],
+      "id": "0009",
+      "intake": "0011",
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-07T08:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": null,
+        "line": null,
+        "verdict": "pending"
+      },
+      "paused": null,
+      "perimeter": {
+        "error": "ticket tickets/0009.md has no ## Perimeter section",
+        "ok": false
+      },
+      "pr": null,
+      "priority": "P0",
+      "product": {
+        "consulted": true,
+        "duration_s": 3.1,
+        "harness": "adk",
+        "input_sha256": null,
+        "model": "stub-model",
+        "provider": "stub-provider",
+        "replayed": true,
+        "thinking": "medium",
+        "tokens": {
+          "input": 900,
+          "output": 120,
+          "total": 1020
+        },
+        "turns": 4,
+        "why": null
+      },
+      "questions": [
+        {
+          "answer": "Yes, and they are told.",
+          "answered_at": "2026-11-07T08:10:00Z",
+          "answered_by": "alice",
+          "answered_via": "console",
+          "asked_at": "2026-11-07T08:00:05Z",
+          "from": "product",
+          "question": "Is the first person on the list promoted when a seat frees up?"
+        },
+        {
+          "asked_at": "2026-11-07T08:10:07Z",
+          "from": "spec",
+          "question": "no ## Perimeter section"
+        }
+      ],
+      "release": null,
+      "review": null,
+      "rework": [],
+      "screen": null,
+      "spec": {
+        "at": "2026-11-07T08:10:07Z",
+        "by": "product",
+        "criteria": [
+          "Given a meetup at capacity, when a member signs up, then they join the waiting list instead of getting a 409"
+        ],
+        "line": "NO-GO: spec — no ## Perimeter section",
+        "sha256": null,
+        "title": null,
+        "verdict": "NO-GO"
+      },
+      "state": "questions",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-07T08:00:00Z",
+          "line": "requested",
+          "phase": "request",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-07T08:00:05Z",
+          "line": "asked a question",
+          "phase": "product",
+          "record": "tower product",
+          "verdict": "questions"
+        },
+        {
+          "at": "2026-11-07T08:00:05Z",
+          "by": "product",
+          "line": "Is the first person on the list promoted when a seat frees up?",
+          "phase": "question",
+          "record": "tower questions",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-07T08:10:00Z",
+          "by": "alice",
+          "line": "Yes, and they are told.",
+          "phase": "answer",
+          "record": "tower questions",
+          "verdict": null,
+          "via": "console"
+        },
+        {
+          "at": "2026-11-07T08:10:06Z",
+          "attempt": null,
+          "duration_s": 3.1,
+          "harness": "adk",
+          "line": "confirmed 1 criteria",
+          "model": "stub-model",
+          "phase": "product",
+          "record": "tower product",
+          "replayed": true,
+          "tokens": {
+            "input": 900,
+            "output": 120,
+            "total": 1020
+          },
+          "turns": 4,
+          "verdict": "spec-ready"
+        },
+        {
+          "at": "2026-11-07T08:10:07Z",
+          "line": "NO-GO: spec — no ## Perimeter section",
+          "phase": "spec",
+          "record": "tower spec",
+          "verdict": "NO-GO"
+        }
+      ],
+      "title": "0009 — A waiting list when a meetup is full",
+      "updated_at": "2026-11-07T08:10:07Z",
+      "wait": null
+    },
+    {
+      "adrs": [
+        "0002"
+      ],
+      "attempt": 2,
+      "ci": {
+        "decision": "review",
+        "details": [],
+        "failed": null,
+        "gates": [
+          {
+            "gate": "risk",
+            "line": "GO: risk — low, review",
+            "verdict": "GO"
+          },
+          {
+            "gate": "secrets",
+            "line": "GO: secrets",
+            "verdict": "GO"
+          },
+          {
+            "gate": "test-weakening",
+            "line": "GO: test-weakening",
+            "verdict": "GO"
+          },
+          {
+            "gate": "deps",
+            "line": "GO: deps",
+            "verdict": "GO"
+          },
+          {
+            "gate": "sast",
+            "line": "GO: sast — in the workbench",
+            "verdict": "GO"
+          },
+          {
+            "gate": "test",
+            "line": "GO: test — in the workbench",
+            "verdict": "GO"
+          },
+          {
+            "gate": "mutation",
+            "line": "GO: mutation — score 92% against a baseline of 80%",
+            "verdict": "GO"
+          },
+          {
+            "gate": "test-proof",
+            "line": "GO: test-proof — in the workbench, the changed tests fail on the base b10",
+            "verdict": "GO"
+          }
+        ],
+        "head_sha": "h10b",
+        "line": "GO: gates — risk low, review",
+        "risk_level": "low",
+        "sast": null,
+        "seconds": {
+          "deps": 2,
+          "mutation": 212,
+          "risk": 1,
+          "sast": 7,
+          "secrets": 4,
+          "test": 38,
+          "test-proof": 55,
+          "test-weakening": 1
+        },
+        "verdict": "GO",
+        "why": null
+      },
+      "closed": null,
+      "feature": "waitlist",
+      "files": [
+        {
+          "adrs": [
+            "0002"
+          ],
+          "attempts": [
+            1,
+            2
+          ],
+          "glob": "app/backend/notify/*",
+          "held_by": [],
+          "member": "impl",
+          "path": "app/backend/notify/send.py",
+          "tests": [
+            "tests/test_notify.py"
+          ]
+        },
+        {
+          "adrs": [],
+          "attempts": [
+            1
+          ],
+          "glob": "tests/test_notify.py",
+          "held_by": [],
+          "member": "tests",
+          "path": "tests/test_notify.py",
+          "tests": []
+        }
+      ],
+      "flow": [
+        {
+          "ended_at": "2026-11-02T06:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-02T06:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T06:05:00Z",
+          "gate": null,
+          "line": "PR #10 opened, every file inside app/backend/notify/*, tests/test_notify.py",
+          "node": "perimeter",
+          "seconds": 300,
+          "started_at": "2026-11-02T06:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": "GO: risk — low, review",
+          "node": "gate",
+          "seconds": 1,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": "GO: secrets",
+          "node": "gate",
+          "seconds": 4,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": "GO: test-weakening",
+          "node": "gate",
+          "seconds": 1,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": "GO: deps",
+          "node": "gate",
+          "seconds": 2,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": "GO: sast — in the workbench",
+          "node": "gate",
+          "seconds": 7,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": "GO: test — in the workbench",
+          "node": "gate",
+          "seconds": 38,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": "GO: mutation — score 92% against a baseline of 80%",
+          "node": "gate",
+          "seconds": 212,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": "GO: test-proof — in the workbench, the changed tests fail on the base b10",
+          "node": "gate",
+          "seconds": 55,
+          "started_at": null,
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T07:06:00Z",
+          "gate": null,
+          "line": "merged m10, approved by the test-reviewer",
+          "node": "pr",
+          "seconds": 660,
+          "started_at": "2026-11-02T06:55:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T07:30:00Z",
+          "gate": null,
+          "line": "held at 25%: 2 stage(s) GO",
+          "node": "canary",
+          "seconds": 1320,
+          "started_at": "2026-11-02T07:08:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T07:45:00Z",
+          "gate": null,
+          "line": "promoted by bob via cli",
+          "node": "human",
+          "seconds": 900,
+          "started_at": "2026-11-02T07:30:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": "2026-11-02T07:45:00Z",
+          "gate": null,
+          "line": "100% of the traffic on 0.2.5-n",
+          "node": "full",
+          "seconds": null,
+          "started_at": "2026-11-02T07:45:00Z",
+          "verdict": "GO"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-02T06:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-02T06:05:00Z",
+          "attempt": 1,
+          "state": "pr-opened",
+          "step": "assign"
+        },
+        {
+          "at": "2026-11-02T06:20:00Z",
+          "attempt": 1,
+          "state": "ci-failed",
+          "step": "ci"
+        },
+        {
+          "at": "2026-11-02T06:40:00Z",
+          "attempt": 2,
+          "state": "pr-opened",
+          "step": "rework"
+        },
+        {
+          "at": "2026-11-02T06:55:00Z",
+          "attempt": 2,
+          "state": "review",
+          "step": "ci"
+        },
+        {
+          "at": "2026-11-02T07:05:00Z",
+          "attempt": 2,
+          "state": "ci-passed",
+          "step": "review"
+        },
+        {
+          "at": "2026-11-02T07:06:00Z",
+          "attempt": 2,
+          "state": "merged",
+          "step": "merge"
+        },
+        {
+          "at": "2026-11-02T07:08:00Z",
+          "attempt": 2,
+          "state": "main-green",
+          "step": "mainline"
+        },
+        {
+          "at": "2026-11-02T07:30:00Z",
+          "attempt": 2,
+          "state": "held",
+          "step": "release"
+        }
+      ],
+      "id": "0010",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": {
+        "head_sha": "h10b",
+        "sha": "m10"
+      },
+      "opened_at": "2026-11-02T06:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "human",
+        "line": "promoted by bob via cli",
+        "verdict": "GO"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/backend/notify/*",
+        "tests/test_notify.py"
+      ],
+      "pr": {
+        "base_sha": "b10",
+        "head_sha": "h10b",
+        "number": 10,
+        "url": "http://codehost.invalid/o/r/pulls/10"
+      },
+      "priority": "P1",
+      "product": null,
+      "questions": [],
+      "release": {
+        "image": "img-n",
+        "numbers": [
+          "slo: error_rate canary(0.2.5-n)=0.000 stable(0.1.0)=0.000"
+        ],
+        "verdict": "GO: launchpad — held at 25%",
+        "version": "0.2.5-n"
+      },
+      "review": {
+        "harness": "replay",
+        "instructions": null,
+        "model": "stub-model",
+        "reason": "the tests were written from the ticket and kill the mutants",
+        "role": "test-reviewer",
+        "verdict": "approved"
+      },
+      "rework": [
+        {
+          "at": "2026-11-02T06:40:00Z",
+          "attempt": 1,
+          "details": [
+            "survived: app/backend/notify/send.py:2 `queue[0] if queue else None` -> `None`"
+          ],
+          "gates": [
+            {
+              "gate": "risk",
+              "line": "GO: risk — low, review",
+              "verdict": "GO"
+            },
+            {
+              "gate": "secrets",
+              "line": "GO: secrets",
+              "verdict": "GO"
+            },
+            {
+              "gate": "test-weakening",
+              "line": "GO: test-weakening",
+              "verdict": "GO"
+            },
+            {
+              "gate": "deps",
+              "line": "GO: deps",
+              "verdict": "GO"
+            },
+            {
+              "gate": "sast",
+              "line": "GO: sast — in the workbench",
+              "verdict": "GO"
+            },
+            {
+              "gate": "test",
+              "line": "GO: test — in the workbench",
+              "verdict": "GO"
+            },
+            {
+              "gate": "mutation",
+              "line": "NO-GO: mutation — 3 of 12 mutants survived, score 75% below the baseline of 80%",
+              "verdict": "NO-GO"
+            }
+          ],
+          "head_sha": "h10a",
+          "judge": "gates",
+          "line": "NO-GO: gates — mutation: NO-GO: mutation — 3 of 12 mutants survived, score 75% below the baseline of 80%",
+          "seconds": {
+            "deps": 2,
+            "mutation": 198,
+            "risk": 1,
+            "sast": 7,
+            "secrets": 4,
+            "test": 37,
+            "test-weakening": 1
+          },
+          "why": {
+            "attempt": 1,
+            "details": [
+              "survived: app/backend/notify/send.py:2 `queue[0] if queue else None` -> `None`"
+            ],
+            "gate": "mutation",
+            "judge": "gates",
+            "line": "NO-GO: gates — mutation: NO-GO: mutation — 3 of 12 mutants survived, score 75% below the baseline of 80%",
+            "sast": null
+          }
+        }
+      ],
+      "screen": {
+        "adapter": "replay",
+        "at": null,
+        "by": null,
+        "confidence": 0.64,
+        "p_yes": 0.64,
+        "replayed": true,
+        "sha256": "ed462e21a59eab8edb5243ea51a545de74f3c30ac2818c0c86479456f3bfbfef",
+        "verdict": "flag",
+        "via": null,
+        "why": null
+      },
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "a010a010a010a010a010a010a010a010a010a010a010a010a010a010a010a010",
+        "title": "Notify the waitlist",
+        "verdict": null
+      },
+      "state": "held",
+      "task": {
+        "duration_s": null,
+        "harness": "network",
+        "input_sha256": null,
+        "mcp": null,
+        "model": null,
+        "provider": null,
+        "replayed": false,
+        "role": "dev-worker",
+        "thinking": null,
+        "tokens": null,
+        "turns": null
+      },
+      "tasks": [
+        {
+          "attempt": 1,
+          "duration_s": null,
+          "files": [
+            {
+              "added": 6,
+              "member": "impl",
+              "path": "app/backend/notify/send.py",
+              "removed": 0
+            },
+            {
+              "added": 8,
+              "member": "tests",
+              "path": "tests/test_notify.py",
+              "removed": 0
+            }
+          ],
+          "harness": "network",
+          "input_sha256": null,
+          "members": [
+            {
+              "duration_s": 48,
+              "hand_written": null,
+              "harness": "replay",
+              "id": "impl",
+              "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "model": "gemini-3.8-flash",
+              "perimeter": [
+                "app/backend/notify/*"
+              ],
+              "provider": "gemini",
+              "replayed": true,
+              "thinking": "high",
+              "tokens": {
+                "input": 41200,
+                "output": 910,
+                "total": 42110
+              },
+              "turns": 3
+            },
+            {
+              "duration_s": null,
+              "hand_written": true,
+              "harness": "replay",
+              "id": "tests",
+              "input_sha256": null,
+              "model": null,
+              "perimeter": [
+                "tests/test_notify.py"
+              ],
+              "provider": null,
+              "replayed": true,
+              "thinking": null,
+              "tokens": null,
+              "turns": null
+            }
+          ],
+          "model": null,
+          "patch": {
+            "bytes": 1129,
+            "text": "From a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1 Mon Sep 17 00:00:00 2001\nFrom: impl <impl@example.invalid>\nSubject: [PATCH 1/2] notify the first person waiting\n\n---\n app/backend/notify/send.py | 6 ++++++\n 1 file changed, 6 insertions(+)\n\ndiff --git a/app/backend/notify/send.py b/app/backend/notify/send.py\nnew file mode 100644\n--- /dev/null\n+++ b/app/backend/notify/send.py\n@@ -0,0 +1,6 @@\n+def first_waiting(queue):\n+    return queue[0] if queue else None\n+\n+\n+def notify(queue, send):\n+    return send(first_waiting(queue))\n--\nFrom b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 Mon Sep 17 00:00:00 2001\nFrom: tests <tests@example.invalid>\nSubject: [PATCH 2/2] tests for the notifier, from the ticket alone\n\n---\n tests/test_notify.py | 8 ++++++++\n 1 file changed, 8 insertions(+)\n\ndiff --git a/tests/test_notify.py b/tests/test_notify.py\nnew file mode 100644\n--- /dev/null\n+++ b/tests/test_notify.py\n@@ -0,0 +1,8 @@\n+from app.backend.notify.send import notify\n+\n+\n+def test_the_first_waiting_is_told():\n+    told = []\n+    notify([\"ada\", \"bob\"], told.append)\n+    assert told == [\"ada\"]\n+    assert notify([], told.append) is None\n--\n",
+            "truncated": false
+          },
+          "provider": null,
+          "replayed": false,
+          "role": "dev-worker",
+          "thinking": null,
+          "tokens": null,
+          "turns": null
+        },
+        {
+          "attempt": 2,
+          "duration_s": null,
+          "files": [
+            {
+              "added": 2,
+              "member": "impl",
+              "path": "app/backend/notify/send.py",
+              "removed": 1
+            }
+          ],
+          "harness": "network",
+          "input_sha256": null,
+          "members": [
+            {
+              "duration_s": 31,
+              "hand_written": null,
+              "harness": "replay",
+              "id": "impl",
+              "input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "model": "gemini-3.8-flash",
+              "perimeter": [
+                "app/backend/notify/*"
+              ],
+              "provider": "gemini",
+              "replayed": true,
+              "thinking": "high",
+              "tokens": {
+                "input": 39800,
+                "output": 420,
+                "total": 40220
+              },
+              "turns": 2
+            },
+            {
+              "duration_s": null,
+              "hand_written": true,
+              "harness": "replay",
+              "id": "tests",
+              "input_sha256": null,
+              "model": null,
+              "perimeter": [
+                "tests/test_notify.py"
+              ],
+              "provider": null,
+              "replayed": true,
+              "thinking": null,
+              "tokens": null,
+              "turns": null
+            }
+          ],
+          "model": null,
+          "patch": {
+            "bytes": 577,
+            "text": "From c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3 Mon Sep 17 00:00:00 2001\nFrom: impl <impl@example.invalid>\nSubject: [PATCH] send nothing when nobody waits\n\n---\n app/backend/notify/send.py | 3 ++-\n 1 file changed, 2 insertions(+), 1 deletion(-)\n\ndiff --git a/app/backend/notify/send.py b/app/backend/notify/send.py\n--- a/app/backend/notify/send.py\n+++ b/app/backend/notify/send.py\n@@ -3,4 +3,5 @@ def first_waiting(queue):\n \n \n def notify(queue, send):\n-    return send(first_waiting(queue))\n+    first = first_waiting(queue)\n+    return None if first is None else send(first)\n--\n",
+            "truncated": false
+          },
+          "provider": null,
+          "replayed": false,
+          "role": "dev-worker",
+          "thinking": null,
+          "tokens": null,
+          "turns": null
+        }
+      ],
+      "timeline": [
+        {
+          "at": "2026-11-02T06:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-02T06:05:00Z",
+          "line": "PR #10",
+          "perimeter": [
+            "app/backend/notify/*",
+            "tests/test_notify.py"
+          ],
+          "phase": "assign",
+          "record": "tower history",
+          "verdict": null,
+          "wait": null
+        },
+        {
+          "at": "2026-11-02T06:05:00Z",
+          "attempt": 1,
+          "duration_s": null,
+          "harness": "network",
+          "line": null,
+          "model": null,
+          "phase": "attempt",
+          "record": "tower tasks",
+          "replayed": false,
+          "tokens": null,
+          "turns": null,
+          "verdict": null
+        },
+        {
+          "at": "2026-11-02T06:20:00Z",
+          "attempt": 1,
+          "line": null,
+          "phase": "gates",
+          "record": "tower ci",
+          "verdict": "ci-failed"
+        },
+        {
+          "at": "2026-11-02T06:40:00Z",
+          "attempt": 2,
+          "judge": "gates",
+          "line": "NO-GO: gates — mutation: NO-GO: mutation — 3 of 12 mutants survived, score 75% below the baseline of 80%",
+          "phase": "rework",
+          "record": "tower rework",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-02T06:40:00Z",
+          "attempt": 2,
+          "duration_s": null,
+          "harness": "network",
+          "line": null,
+          "model": null,
+          "phase": "attempt",
+          "record": "tower tasks",
+          "replayed": false,
+          "tokens": null,
+          "turns": null,
+          "verdict": null
+        },
+        {
+          "at": "2026-11-02T06:55:00Z",
+          "attempt": 2,
+          "line": "GO: gates — risk low, review",
+          "phase": "gates",
+          "record": "tower ci",
+          "verdict": "review"
+        },
+        {
+          "at": "2026-11-02T07:05:00Z",
+          "line": "the tests were written from the ticket and kill the mutants",
+          "phase": "review",
+          "record": "tower review",
+          "verdict": "approved"
+        },
+        {
+          "at": "2026-11-02T07:06:00Z",
+          "line": "m10",
+          "phase": "merge",
+          "record": "tower merge",
+          "verdict": "merged"
+        },
+        {
+          "at": "2026-11-02T07:29:00Z",
+          "line": "GO",
+          "numbers": [
+            "slo: error_rate canary(0.2.5-n)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 5,
+          "phase": "canary",
+          "record": "release log",
+          "verdict": "GO"
+        },
+        {
+          "at": "2026-11-02T07:29:00Z",
+          "line": "GO",
+          "numbers": [
+            "slo: error_rate canary(0.2.5-n)=0.000 stable(0.1.0)=0.000"
+          ],
+          "pct": 25,
+          "phase": "canary",
+          "record": "release log",
+          "verdict": "GO"
+        },
+        {
+          "at": "2026-11-02T07:30:00Z",
+          "line": "GO: launchpad — held at 25%",
+          "phase": "release",
+          "record": "tower release",
+          "verdict": "held"
+        },
+        {
+          "at": "2026-11-02T07:45:00Z",
+          "line": "GO by bob",
+          "phase": "sign-off",
+          "reason": null,
+          "record": "release log",
+          "verdict": "GO",
+          "via": "cli"
+        },
+        {
+          "at": null,
+          "line": "promoted by bob via cli",
+          "phase": "outcome",
+          "record": "outcome, judged by human",
+          "verdict": "GO"
+        }
+      ],
+      "title": "Notify the waitlist",
+      "updated_at": "2026-11-02T07:30:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [],
+      "attempt": null,
+      "ci": null,
+      "closed": null,
+      "feature": "venues",
+      "files": [],
+      "flow": [
+        {
+          "ended_at": "2026-11-05T08:00:00Z",
+          "gate": null,
+          "line": "opened directly: no request, no spec gate",
+          "node": "ticket",
+          "seconds": null,
+          "started_at": "2026-11-05T08:00:00Z",
+          "verdict": "GO"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": "held: the Build band is paused; assign waits for ./go unpause",
+          "node": "perimeter",
+          "seconds": null,
+          "started_at": "2026-11-05T08:00:00Z",
+          "verdict": "running"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-05T08:00:00Z",
+          "state": "opened",
+          "step": "open"
+        },
+        {
+          "at": "2026-11-05T09:05:00Z",
+          "band": "build",
+          "held": "assign",
+          "state": "opened",
+          "step": "paused"
+        }
+      ],
+      "id": "0012",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-05T08:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": null,
+        "line": null,
+        "verdict": "pending"
+      },
+      "paused": {
+        "band": "build",
+        "since": "2026-11-05T09:05:00Z",
+        "step": "assign"
+      },
+      "perimeter": [
+        "app/frontend/banner/*"
+      ],
+      "pr": null,
+      "priority": "P2",
+      "product": null,
+      "questions": [],
+      "release": null,
+      "review": null,
+      "rework": [],
+      "screen": null,
+      "spec": {
+        "at": null,
+        "by": null,
+        "criteria": null,
+        "line": null,
+        "sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+        "title": "A banner when a venue changes",
+        "verdict": null
+      },
+      "state": "opened",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-05T08:00:00Z",
+          "line": "opened directly: no request, no spec gate",
+          "phase": "open",
+          "record": "tower history",
+          "verdict": null
+        },
+        {
+          "at": "2026-11-05T09:05:00Z",
+          "band": "build",
+          "line": "assign held: the Build band is paused (docs/adr/0149 §3)",
+          "phase": "wait",
+          "record": "tower history",
+          "verdict": "waiting"
+        }
+      ],
+      "title": "A banner when a venue changes",
+      "updated_at": "2026-11-05T09:05:00Z",
+      "wait": null
+    },
+    {
+      "adrs": [],
+      "attempt": null,
+      "ci": null,
+      "closed": {
+        "at": "2026-11-06T12:00:00Z",
+        "by": "alice",
+        "from": "questions",
+        "outcome": "superseded",
+        "reason": "0009 tells the promoted person itself; one ticket, not two",
+        "superseded_by": "0009",
+        "via": "console"
+      },
+      "feature": "waiting-list",
+      "files": [],
+      "flow": [
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "ticket",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "perimeter",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "risk",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "secrets",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-weakening",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "deps",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "sast",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "mutation",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": "test-proof",
+          "line": null,
+          "node": "gate",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "pr",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "canary",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "human",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        },
+        {
+          "ended_at": null,
+          "gate": null,
+          "line": null,
+          "node": "full",
+          "seconds": null,
+          "started_at": null,
+          "verdict": "not-reached"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-06T10:00:00Z",
+          "by": "bob",
+          "state": "requested",
+          "step": "request",
+          "via": "cli"
+        },
+        {
+          "at": "2026-11-06T10:00:05Z",
+          "state": "questions",
+          "step": "clarify"
+        },
+        {
+          "at": "2026-11-06T12:00:00Z",
+          "by": "alice",
+          "outcome": "superseded",
+          "state": "closed",
+          "step": "close",
+          "via": "console"
+        }
+      ],
+      "id": "0014",
+      "intake": null,
+      "live": null,
+      "map": null,
+      "merge": null,
+      "opened_at": "2026-11-06T10:00:00Z",
+      "origin": null,
+      "outcome": {
+        "judge": "human",
+        "line": "closed (superseded) by alice via console: 0009 tells the promoted person itself; one ticket, not two",
+        "verdict": "NO-GO"
+      },
+      "paused": null,
+      "perimeter": [
+        "app/frontend/waitlist/*"
+      ],
+      "pr": null,
+      "priority": "P3",
+      "product": null,
+      "questions": [
+        {
+          "asked_at": "2026-11-06T10:00:05Z",
+          "from": "product",
+          "question": "Is an email enough, or a text message too?"
+        }
+      ],
+      "release": null,
+      "review": null,
+      "rework": [],
+      "screen": null,
+      "spec": null,
+      "state": "closed",
+      "task": null,
+      "tasks": [],
+      "timeline": [
+        {
+          "at": "2026-11-06T10:00:00Z",
+          "by": "bob",
+          "line": "requested",
+          "phase": "request",
+          "record": "tower history",
+          "verdict": null,
+          "via": "cli"
+        },
+        {
+          "at": "2026-11-06T10:00:05Z",
+          "attempt": null,
+          "duration_s": null,
+          "harness": null,
+          "line": "asked a question",
+          "model": null,
+          "phase": "product",
+          "record": "tower product",
+          "replayed": null,
+          "tokens": null,
+          "turns": null,
+          "verdict": "questions"
+        },
+        {
+          "at": "2026-11-06T10:00:05Z",
+          "by": "product",
+          "line": "Is an email enough, or a text message too?",
+          "phase": "question",
+          "record": "tower questions",
+          "verdict": null
+        },
+        {
+          "at": null,
+          "line": "closed (superseded) by alice via console: 0009 tells the promoted person itself; one ticket, not two",
+          "phase": "outcome",
+          "record": "outcome, judged by human",
+          "verdict": "NO-GO"
+        }
+      ],
+      "title": "0014 — Email the waiting list",
+      "updated_at": "2026-11-06T12:00:00Z",
+      "wait": null
+    }
+  ]
+}

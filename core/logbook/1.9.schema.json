@@ -1,0 +1,3109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lights-out/logbook/1.9",
+  "title": "lights-out logbook 1.9",
+  "description": "The one document the console reads and a consumer collects (docs/adr/0047 §2, §6; field by field in docs/plans/console.md). Assembled by core/logbook.sh, no clock of its own. An added optional field is a minor version; readers ignore fields they do not know. A source the reader could not read is {ok: false, error}, never a default. 1.1 (docs/adr/0055 §6) adds, all optional: each ticket's feature, priority, questions, product, tasks and timeline, the spec's verdict, line, criteria, by and at; each ticket's wait (ADR 0053's refused assign) and map (ADR 0054); and at the top level kanban, perimeters_held (ADR 0053's perimeters/held) and docs_to_realign (ADR 0054's docs tickets). 1.2 (docs/adr/0059 §3) adds, all optional: the project map's ADRs at the top level (adrs: {map_sha, items}, each with its status, text and the files, tickets and ADRs it is linked to), each ticket's adrs (the ADRs that govern its perimeter's files), and the request row's by and via (docs/adr/0059 §4). 1.3 (docs/adr/0071 §1) adds, all optional: each attempt's members (a network's workers), patch (capped, withheld as {ok: false, error} until its secrets gate said GO) and files; the gates of ci and of every rework entry, one {gate, verdict, line} per gate line; and each ticket's files, one row per path an attempt touched, with its perimeter glob, worker, attempts, tests, ADRs and holders. 1.3 also adds (docs/adr/0073 §10), all optional: agents at the top level, {lines}, what the local contract gives the agents in the wording ./go agents prints, unread when the contract is refused; each ticket's task.mcp (run.json's mcp: the declared servers, the calls the guard allowed and those it denied; null when nothing is declared, §9) and review.instructions ({file, sha256, base}, the reviewer's instructions read from the base, or null). 1.4 (docs/adr/0078 §2-§3) adds, all optional: `why` on ci (null unless its verdict is NO-GO) and on every rework entry, {attempt, judge, gate, line, details, sast}: the rejected attempt's gate, its line, its details and, for sast, the new findings ({rule, file, line}), details and sast withheld as {ok: false, error} until the same attempt's secrets gate said GO, where the entry's 1.3 details is null; ci.sast and each rework entry's failed and sast, as the tower records them. 1.4 also adds (docs/adr/0079 §1), all optional: reason, brief_sha256 and brief_author on every answer (releases[].answer, launch.record's promoted and rejected) and reason on the timeline's sign-off row. 1.4 also adds (docs/adr/0080 §1-§4), all optional: each stage's started_at, judged_at and slo ([{query, canary, stable, delta, max_delta}], the slo: lines as numbers); releases[].reason, why a rolled-back release went back; the record's running stage ({pct, started_at, judge_after_s}) while in progress; the timeline's canary rows' slo, and their at the stage's judged_at. 1.8 adds tickets[].screen, intakes[].screen, intakes[].proposal[].uncertain and intakes[].architect.by and .questions (docs/adr/0091 §9).",
+  "type": "object",
+  "required": [
+    "schema",
+    "source",
+    "tickets",
+    "releases",
+    "postmortems",
+    "thresholds",
+    "launch"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "pattern": "^lights-out/logbook/1\\.[0-9]+$"
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "commit",
+        "level",
+        "workload",
+        "code_host"
+      ],
+      "properties": {
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "level": {
+          "type": "string"
+        },
+        "workload": {
+          "type": "string"
+        },
+        "code_host": {
+          "type": "string"
+        }
+      }
+    },
+    "tickets": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ticket"
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "releases": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/release"
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "postmortems": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/postmortem"
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "thresholds": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/threshold"
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "launch": {
+      "$ref": "#/$defs/launch"
+    },
+    "docs_to_realign": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ticket",
+              "merge_sha",
+              "docs_ticket",
+              "docs_ticket_state"
+            ],
+            "properties": {
+              "ticket": {
+                "type": "string"
+              },
+              "merge_sha": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "docs_ticket": {
+                "type": "string"
+              },
+              "docs_ticket_state": {
+                "$ref": "#/$defs/str_or_null"
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "kanban": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "state",
+              "tickets"
+            ],
+            "properties": {
+              "state": {
+                "type": "string"
+              },
+              "tickets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "perimeters_held": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ticket",
+              "globs",
+              "state",
+              "holding"
+            ],
+            "properties": {
+              "ticket": {
+                "type": "string"
+              },
+              "globs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "state": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "holding": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "adrs": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "map_sha",
+            "items"
+          ],
+          "properties": {
+            "map_sha": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/adr"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "agents": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "lines"
+          ],
+          "properties": {
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "dora": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema",
+            "window_days",
+            "from",
+            "to",
+            "measures",
+            "lines"
+          ],
+          "properties": {
+            "schema": {
+              "const": "dora/1"
+            },
+            "window_days": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "measures": {
+              "type": "object",
+              "required": [
+                "deployment_frequency",
+                "lead_time",
+                "change_fail_rate",
+                "recovery_time"
+              ],
+              "properties": {
+                "deployment_frequency": {
+                  "type": "object",
+                  "required": [
+                    "measured"
+                  ],
+                  "properties": {
+                    "measured": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "lead_time": {
+                  "type": "object",
+                  "required": [
+                    "measured"
+                  ],
+                  "properties": {
+                    "measured": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "change_fail_rate": {
+                  "type": "object",
+                  "required": [
+                    "measured"
+                  ],
+                  "properties": {
+                    "measured": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "recovery_time": {
+                  "type": "object",
+                  "required": [
+                    "measured"
+                  ],
+                  "properties": {
+                    "measured": {
+                      "type": "boolean"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "spend": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "tickets",
+            "roles",
+            "days",
+            "total",
+            "limits",
+            "lines",
+            "summary"
+          ],
+          "properties": {
+            "tickets": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/spend_row"
+              }
+            },
+            "roles": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/spend_row"
+              }
+            },
+            "days": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/spend_row"
+              }
+            },
+            "total": {
+              "$ref": "#/$defs/spend_row"
+            },
+            "limits": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "SPEND_BUDGET_TICKET_USD",
+                    "SPEND_BUDGET_DAY_USD"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "SPEND_BUDGET_TICKET_USD": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "SPEND_BUDGET_DAY_USD": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "$ref": "#/$defs/unread"
+                }
+              ]
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "summary": {
+              "type": "string"
+            },
+            "burn": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "day",
+                    "first",
+                    "end",
+                    "runs",
+                    "unknown",
+                    "spent_usd",
+                    "hours",
+                    "per_hour_usd",
+                    "left_h",
+                    "projected_usd",
+                    "limit_usd",
+                    "over",
+                    "hourly"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "day": {
+                      "type": "string"
+                    },
+                    "first": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    },
+                    "runs": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "unknown": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "spent_usd": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "hours": {
+                      "type": "number",
+                      "minimum": 1
+                    },
+                    "per_hour_usd": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "left_h": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "projected_usd": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "limit_usd": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "over": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "hourly": {
+                      "type": "array",
+                      "minItems": 24,
+                      "maxItems": 24,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "roles": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/role_row"
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "roles_summary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "intakes": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/intake"
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "pauses": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "bands",
+            "history"
+          ],
+          "properties": {
+            "bands": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/pause_band"
+              }
+            },
+            "history": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/pause_event"
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "unread": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "str_or_null": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ticket": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "origin",
+        "perimeter",
+        "state",
+        "attempt",
+        "opened_at",
+        "updated_at",
+        "outcome",
+        "spec",
+        "task",
+        "rework",
+        "pr",
+        "ci",
+        "review",
+        "merge",
+        "release",
+        "history"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "perimeter": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "$ref": "#/$defs/unread"
+            }
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "opened_at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "outcome": {
+          "type": "object",
+          "required": [
+            "verdict",
+            "judge",
+            "line"
+          ],
+          "properties": {
+            "verdict": {
+              "enum": [
+                "GO",
+                "NO-GO",
+                "pending",
+                "needs-human",
+                "stranded"
+              ]
+            },
+            "judge": {
+              "enum": [
+                "gates",
+                "review",
+                "verify",
+                "human",
+                "step",
+                null
+              ]
+            },
+            "line": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "stop": {
+              "enum": [
+                "budget",
+                "cap"
+              ]
+            }
+          }
+        },
+        "spec": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "title": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "sha256": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "criteria": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "by": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "verdict": {
+              "enum": [
+                "GO",
+                "NO-GO",
+                null
+              ]
+            },
+            "line": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "at": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "task": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "harness": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "provider": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "model": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "thinking": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "turns": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "tokens": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "duration_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "input_sha256": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "replayed": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "mcp": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "required": [
+                "sha256",
+                "servers",
+                "calls"
+              ],
+              "properties": {
+                "sha256": {
+                  "type": "string"
+                },
+                "servers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "unlisted": {
+                  "enum": [
+                    "hidden",
+                    "visible-denied"
+                  ]
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "server",
+                      "tool",
+                      "count"
+                    ],
+                    "properties": {
+                      "server": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "denied": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rework": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "gates": {
+                "$ref": "#/$defs/gates"
+              },
+              "why": {
+                "$ref": "#/$defs/why"
+              },
+              "sast": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/finding"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "failed": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "details": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "seconds": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "pr": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "number": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "url": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "base_sha": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "head_sha": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "ci": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "verdict": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "failed": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "risk_level": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "decision": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "line": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "details": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "head_sha": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "gates": {
+              "$ref": "#/$defs/gates"
+            },
+            "why": {
+              "$ref": "#/$defs/why"
+            },
+            "sast": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/finding"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seconds": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "review": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "verdict": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "reason": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "harness": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "model": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "instructions": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "required": [
+                "file",
+                "sha256",
+                "base"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "merge": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sha": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "head_sha": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "release": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "version": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "image": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "verdict": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "numbers": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "question"
+            ],
+            "properties": {
+              "question": {
+                "type": "string"
+              },
+              "from": {
+                "enum": [
+                  "product",
+                  "spec"
+                ]
+              },
+              "asked_at": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answer": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answered_by": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answered_via": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answered_at": {
+                "$ref": "#/$defs/str_or_null"
+              }
+            }
+          }
+        },
+        "product": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "harness": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "provider": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "model": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "thinking": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "turns": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "tokens": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "duration_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "input_sha256": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "replayed": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "consulted": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "why": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "harness": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "provider": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "model": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "thinking": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "turns": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "tokens": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "duration_s": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "input_sha256": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "replayed": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "attempt": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "members": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/$defs/member"
+                },
+                "maxItems": 4
+              },
+              "patch": {
+                "$ref": "#/$defs/patch"
+              },
+              "files": {
+                "$ref": "#/$defs/changed"
+              }
+            }
+          }
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/row"
+          }
+        },
+        "feature": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "priority": {
+          "enum": [
+            "P0",
+            "P1",
+            "P2",
+            "P3",
+            null
+          ]
+        },
+        "wait": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "since",
+                "refusals",
+                "holders",
+                "record"
+              ],
+              "properties": {
+                "since": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "refusals": {
+                  "type": "integer"
+                },
+                "holders": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "record": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "map": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sha": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "docs_ticket": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "adrs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "glob",
+              "member",
+              "attempts",
+              "tests",
+              "adrs",
+              "held_by"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "glob": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "member": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "attempts": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "tests": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "adrs": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}$"
+                }
+              },
+              "held_by": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "flow": {
+          "type": "array",
+          "minItems": 14,
+          "maxItems": 14,
+          "items": {
+            "$ref": "#/$defs/flow_node"
+          }
+        },
+        "live": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "role",
+                "attempt",
+                "tokens",
+                "budget",
+                "warn",
+                "line"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "budget": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "warn": {
+                  "type": "boolean"
+                },
+                "line": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "intake": {
+          "$ref": "#/$defs/str_or_null",
+          "description": "the intake this ticket came from (docs/adr/0090 §5, §7), or null"
+        },
+        "screen": {
+          "$ref": "#/$defs/screen"
+        },
+        "paused": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "band",
+                "step",
+                "since"
+              ],
+              "properties": {
+                "band": {
+                  "type": "string"
+                },
+                "step": {
+                  "type": "string"
+                },
+                "since": {
+                  "$ref": "#/$defs/str_or_null"
+                }
+              }
+            }
+          ]
+        },
+        "closed": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "outcome",
+                "reason",
+                "by",
+                "via",
+                "at",
+                "from",
+                "superseded_by"
+              ],
+              "properties": {
+                "outcome": {
+                  "enum": [
+                    "dropped",
+                    "superseded",
+                    "pivoted"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "by": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "via": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "at": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "from": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "superseded_by": {
+                  "$ref": "#/$defs/str_or_null"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "pct",
+        "verdict",
+        "numbers"
+      ],
+      "properties": {
+        "pct": {
+          "type": "integer"
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "started_at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "judged_at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "slo": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/slo"
+          }
+        }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "required": [
+        "answer",
+        "by",
+        "via",
+        "at"
+      ],
+      "properties": {
+        "answer": {
+          "enum": [
+            "GO",
+            "NO-GO"
+          ]
+        },
+        "by": {
+          "type": "string"
+        },
+        "via": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "brief_sha256": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "brief_author": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": [
+        "version",
+        "stable",
+        "image",
+        "stages",
+        "verdict",
+        "held_at",
+        "at",
+        "ticket",
+        "answer",
+        "from"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "stable": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "image": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "verdict": {
+          "enum": [
+            "held",
+            "rolled-back"
+          ]
+        },
+        "held_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "ticket": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "answer": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/answer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from": {
+          "enum": [
+            "releases.jsonl",
+            "release.json"
+          ]
+        },
+        "reason": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "postmortem": {
+      "type": "object",
+      "required": [
+        "name",
+        "title",
+        "window",
+        "release",
+        "chain",
+        "timeline",
+        "causes",
+        "actions",
+        "run"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "window": {
+          "type": "object",
+          "required": [
+            "from",
+            "to"
+          ]
+        },
+        "release": {
+          "type": "object"
+        },
+        "chain": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "event",
+              "anchor",
+              "evidence"
+            ]
+          }
+        },
+        "causes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "cause",
+              "evidence"
+            ]
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "n",
+              "title",
+              "ticket"
+            ]
+          }
+        },
+        "run": {
+          "type": "object",
+          "required": [
+            "provider",
+            "model",
+            "replayed"
+          ],
+          "properties": {
+            "provider": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "model": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "threshold": {
+      "type": "object",
+      "required": [
+        "key",
+        "value",
+        "file",
+        "overridden",
+        "judge",
+        "provenance"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "overridden": {
+          "type": "boolean"
+        },
+        "judge": {
+          "enum": [
+            "gates",
+            "verify",
+            "rework"
+          ]
+        },
+        "provenance": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "text"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "decision",
+                    "external",
+                    "measurement"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "launch": {
+      "type": "object",
+      "required": [
+        "record",
+        "plane",
+        "brief",
+        "pressable",
+        "preparable",
+        "disabled_reason"
+      ],
+      "properties": {
+        "record": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "version",
+                "verdict"
+              ],
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "stable": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "image": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "verdict": {
+                  "type": "string"
+                },
+                "held_at": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "stages": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/stage"
+                  }
+                },
+                "promoted": {
+                  "type": "object"
+                },
+                "rejected": {
+                  "type": "object"
+                },
+                "reason": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "running": {
+                  "type": "object",
+                  "required": [
+                    "pct",
+                    "started_at",
+                    "judge_after_s"
+                  ],
+                  "properties": {
+                    "pct": {
+                      "type": "integer"
+                    },
+                    "started_at": {
+                      "type": "string"
+                    },
+                    "judge_after_s": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/unread"
+            }
+          ]
+        },
+        "plane": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "stable",
+                "canary",
+                "weight"
+              ],
+              "properties": {
+                "stable": {},
+                "canary": {},
+                "weight": {}
+              }
+            },
+            {
+              "$ref": "#/$defs/unread"
+            }
+          ]
+        },
+        "brief": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "text",
+                "sha256",
+                "author"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "author": {
+                  "$ref": "#/$defs/str_or_null"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pressable": {
+          "type": "boolean"
+        },
+        "preparable": {
+          "type": "boolean"
+        },
+        "disabled_reason": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": [
+        "phase",
+        "at",
+        "verdict",
+        "line",
+        "record"
+      ],
+      "properties": {
+        "phase": {
+          "enum": [
+            "request",
+            "open",
+            "product",
+            "question",
+            "answer",
+            "spec",
+            "assign",
+            "attempt",
+            "rework",
+            "gates",
+            "gate",
+            "review",
+            "merge",
+            "canary",
+            "release",
+            "sign-off",
+            "resume",
+            "outcome",
+            "clarify",
+            "ci",
+            "wait"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "verdict": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "line": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "record": {
+          "type": "string"
+        },
+        "perimeter": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "$ref": "#/$defs/unread"
+            }
+          ]
+        },
+        "wait": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "refusals",
+                "since"
+              ],
+              "properties": {
+                "refusals": {
+                  "type": "integer"
+                },
+                "since": {
+                  "$ref": "#/$defs/str_or_null"
+                }
+              }
+            }
+          ]
+        },
+        "by": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "via": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "reason": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "slo": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/slo"
+          }
+        }
+      }
+    },
+    "adr": {
+      "type": "object",
+      "required": [
+        "number",
+        "path",
+        "title",
+        "status",
+        "text",
+        "files",
+        "tickets",
+        "adrs"
+      ],
+      "properties": {
+        "number": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$"
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tickets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "adrs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "gate_row": {
+      "type": "object",
+      "required": [
+        "gate",
+        "verdict",
+        "line"
+      ],
+      "properties": {
+        "gate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "verdict": {
+          "enum": [
+            "GO",
+            "NO-GO",
+            null
+          ]
+        },
+        "line": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "gates": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/gate_row"
+      }
+    },
+    "patch": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "text",
+            "bytes",
+            "truncated"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/unread"
+        }
+      ]
+    },
+    "changed": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "added",
+          "removed",
+          "member"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "added": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "removed": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "member": {
+            "$ref": "#/$defs/str_or_null"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "member": {
+      "type": "object",
+      "required": [
+        "id",
+        "perimeter",
+        "hand_written",
+        "harness",
+        "model"
+      ],
+      "properties": {
+        "harness": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "provider": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "model": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "thinking": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "turns": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tokens": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "duration_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "input_sha256": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "replayed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "perimeter": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hand_written": {
+          "enum": [
+            true,
+            null
+          ]
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "rule",
+        "file",
+        "line"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "why": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "attempt",
+        "judge",
+        "gate",
+        "line",
+        "details",
+        "sast"
+      ],
+      "properties": {
+        "attempt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "judge": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "gate": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "line": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "details": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "$ref": "#/$defs/unread"
+            }
+          ]
+        },
+        "sast": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/finding"
+              }
+            },
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/unread"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "slo": {
+      "type": "object",
+      "required": [
+        "query",
+        "canary",
+        "stable",
+        "delta",
+        "max_delta"
+      ],
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "canary": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stable": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "delta": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_delta": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "spend_row": {
+      "type": "object",
+      "required": [
+        "cost_usd",
+        "runs",
+        "unknown"
+      ],
+      "properties": {
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "agent_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "elapsed_s": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "flow_node": {
+      "type": "object",
+      "required": [
+        "node",
+        "gate",
+        "verdict",
+        "started_at",
+        "ended_at",
+        "seconds",
+        "line"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "enum": [
+            "ticket",
+            "perimeter",
+            "gate",
+            "pr",
+            "canary",
+            "human",
+            "full"
+          ]
+        },
+        "gate": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "verdict": {
+          "enum": [
+            "GO",
+            "NO-GO",
+            "running",
+            "not-reached"
+          ]
+        },
+        "started_at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "ended_at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "line": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "role_run": {
+      "type": "object",
+      "required": [
+        "ticket",
+        "step",
+        "attempt",
+        "at",
+        "harness",
+        "provider",
+        "model",
+        "replayed",
+        "tokens",
+        "cost_usd",
+        "failed"
+      ],
+      "properties": {
+        "ticket": {
+          "type": "string"
+        },
+        "step": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "attempt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "harness": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "provider": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "model": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "tokens": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "failed": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "role_row": {
+      "type": "object",
+      "required": [
+        "role",
+        "configured",
+        "budget",
+        "last",
+        "running",
+        "used",
+        "state",
+        "line"
+      ],
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "configured": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "provider",
+                "model",
+                "harness",
+                "thinking"
+              ],
+              "properties": {
+                "provider": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "model": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "harness": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "thinking": {
+                  "$ref": "#/$defs/str_or_null"
+                },
+                "skills": {
+                  "oneOf": [
+                    {
+                      "const": "off"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "$ref": "#/$defs/unread"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "budget": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "last": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/role_run"
+            }
+          ]
+        },
+        "running": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "ticket",
+                "tokens",
+                "budget",
+                "warn"
+              ],
+              "properties": {
+                "ticket": {
+                  "type": "string"
+                },
+                "tokens": {
+                  "type": "integer"
+                },
+                "budget": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "warn": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "used": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "state": {
+          "enum": [
+            "running",
+            "ran",
+            "idle"
+          ]
+        },
+        "line": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "proposed": {
+      "type": "object",
+      "required": [
+        "n",
+        "title",
+        "problem",
+        "criteria"
+      ],
+      "description": "one ticket an intake proposed (docs/adr/0090 §2, §3, §5)",
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "feature": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "priority": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "perimeter": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "check": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "decision": {
+          "enum": [
+            "confirm",
+            "edit",
+            "drop",
+            null
+          ]
+        },
+        "ticket": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "uncertain": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "paths under PERIMETER_CONFIDENCE, most probable first, for the person (docs/adr/0091 §6); null when the perimeter was searched"
+        }
+      }
+    },
+    "intake": {
+      "type": "object",
+      "required": [
+        "id",
+        "state",
+        "text",
+        "questions",
+        "proposal",
+        "tickets",
+        "history"
+      ],
+      "description": "an intake: the client words, the interview, the proposal and the confirmation (docs/adr/0090 §7)",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "via": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "question"
+            ],
+            "properties": {
+              "question": {
+                "type": "string"
+              },
+              "from": {
+                "enum": [
+                  "product",
+                  "spec"
+                ]
+              },
+              "asked_at": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answer": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answered_by": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answered_via": {
+                "$ref": "#/$defs/str_or_null"
+              },
+              "answered_at": {
+                "$ref": "#/$defs/str_or_null"
+              }
+            }
+          }
+        },
+        "product": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "harness": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "provider": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "model": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "thinking": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "turns": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "tokens": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "duration_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "input_sha256": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "replayed": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "consulted": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "why": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "architect": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "harness": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "provider": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "model": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "thinking": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "turns": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "tokens": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "duration_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "input_sha256": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "replayed": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "consulted": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "why": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "by": {
+              "$ref": "#/$defs/str_or_null",
+              "description": "`decide` when the perimeter was asked file by file (docs/adr/0091 §6), else null"
+            },
+            "questions": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        },
+        "proposal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/proposed"
+          }
+        },
+        "confirmation": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "by": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "via": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "at": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "tickets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "stranded": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "step": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "error": {
+              "$ref": "#/$defs/str_or_null"
+            },
+            "at": {
+              "$ref": "#/$defs/str_or_null"
+            }
+          }
+        },
+        "screen": {
+          "$ref": "#/$defs/screen"
+        }
+      }
+    },
+    "screen": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "the screen before a role read this text (docs/adr/0091 §7): its verdict, the probability and confidence the Decide port gave, the sha256 of the text screened, who answered, or who cleared it; null when never screened",
+      "properties": {
+        "verdict": {
+          "enum": [
+            "pass",
+            "flag",
+            "stop",
+            "cleared",
+            "not-screened"
+          ]
+        },
+        "p_yes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "sha256": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "adapter": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "replayed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "why": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "by": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "via": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "at": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "pause_band": {
+      "type": "object",
+      "required": [
+        "band",
+        "paused",
+        "since",
+        "by",
+        "via",
+        "reason"
+      ],
+      "properties": {
+        "band": {
+          "enum": [
+            "spec",
+            "build",
+            "test",
+            "release"
+          ]
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "since": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "by": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "via": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "reason": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    },
+    "pause_event": {
+      "type": "object",
+      "required": [
+        "band",
+        "paused",
+        "at",
+        "by",
+        "via",
+        "reason"
+      ],
+      "properties": {
+        "band": {
+          "type": "string"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "at": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "by": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "via": {
+          "$ref": "#/$defs/str_or_null"
+        },
+        "reason": {
+          "$ref": "#/$defs/str_or_null"
+        }
+      }
+    }
+  }
+}

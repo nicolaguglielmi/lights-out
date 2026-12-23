@@ -593,7 +593,7 @@ class Reader(unittest.TestCase):
 
     def test_the_schema_is_1_7(self):
         # 1.6 adds the flow, the roles, the burn and the run in flight (docs/adr/0085-0087); additions only.
-        self.assertEqual(self.base()["schema"], "lights-out/logbook/1.8")
+        self.assertEqual(self.base()["schema"], "lights-out/logbook/1.9")
 
     def test_ci_and_rework_carry_gates_and_not_the_raw_lines(self):
         t = self.ticket(self.base())
@@ -741,7 +741,7 @@ class WhyOfAnEntry(unittest.TestCase):
         return base
 
     def test_the_schema_is_1_7(self):
-        self.assertEqual(logbook.SCHEMA, "lights-out/logbook/1.8")
+        self.assertEqual(logbook.SCHEMA, "lights-out/logbook/1.9")
 
     def test_a_ci_that_failed_a_gate_after_secrets_said_go(self):
         self.assertEqual(logbook.why(self.entry(), 2, "gates"),
@@ -872,7 +872,7 @@ class WhyInTheLogbook(unittest.TestCase):
 
     def test_the_schema_is_1_7(self):
         # 1.6 adds the flow, the roles, the burn and the run in flight (docs/adr/0085-0087); additions only.
-        self.assertEqual(self.base()["schema"], "lights-out/logbook/1.8")
+        self.assertEqual(self.base()["schema"], "lights-out/logbook/1.9")
 
     def test_0003s_current_ci_why(self):
         t = self.ticket(self.base(), "0003")
@@ -1058,7 +1058,8 @@ class SpendInTheLogbook(unittest.TestCase):
         t = self.base()["spend"]["tickets"]
         self.row(t["0003"], 1.1625, 2, 0, agent_s=420, elapsed_s=1200)
         self.row(t["0010"], 0, 2, 1, agent_s=30, elapsed_s=5400)
-        elapsed = {"0001": 1800, "0002": 7200, "0004": 300, "0005": 60, "0007": 3000, "0008": 2400, "0009": 607}
+        elapsed = {"0001": 1800, "0002": 7200, "0004": 300, "0005": 60, "0007": 3000, "0008": 2400, "0009": 607,
+                   "0012": 3900, "0014": 7200}  # 0012 held at opened, 0014 closed (docs/adr/0149)
         for tid, secs in elapsed.items():
             self.row(t[tid], 0, 0, 0, agent_s=0, elapsed_s=secs)
         self.assertEqual(sorted(t), sorted(list(elapsed) + ["0003", "0010"]))
@@ -1075,14 +1076,14 @@ class SpendInTheLogbook(unittest.TestCase):
 
     def test_the_commands_words_and_the_limits(self):
         s = self.base()["spend"]
-        self.assertEqual(s["summary"], "9 tickets, 4 runs, $1.16 known, 1 of cost unknown")
+        self.assertEqual(s["summary"], "11 tickets, 4 runs, $1.16 known, 1 of cost unknown")
         self.assertEqual(s["limits"], {"SPEND_BUDGET_TICKET_USD": 1.0, "SPEND_BUDGET_DAY_USD": None})
         self.assertEqual(s["lines"][-1], "budget: SPEND_BUDGET_TICKET_USD=$1.00, SPEND_BUDGET_DAY_USD no limit")
         self.assertIn("ticket 0003: $1.16 over 2 run(s); agents 0h07m00s, elapsed 0h20m00s", s["lines"])
         self.assertIn("role test-reviewer: $0.00 over 1 run(s), 1 of cost unknown; 0h00m30s", s["lines"])
         self.assertIn("day 2026-11-03: $1.16 over 2 run(s)", s["lines"])
         kinds = [line.split(" ")[0] for line in s["lines"]]
-        self.assertEqual(kinds, ["ticket"] * 9 + ["role"] * 2 + ["day"] * 2 + ["burn:", "projection:", "budget:"])
+        self.assertEqual(kinds, ["ticket"] * 11 + ["role"] * 2 + ["day"] * 2 + ["burn:", "projection:", "budget:"])
 
     def test_the_cap_is_the_stop_of_0007_with_its_1_4_line(self):
         t = self.ticket(self.base(), "0007")
@@ -1226,8 +1227,8 @@ class FlowInTheLogbook(unittest.TestCase):
                          (verdict, line, started, ended, seconds), n)
 
     def test_the_schema_is_1_7(self):
-        self.assertEqual(self.base()["schema"], "lights-out/logbook/1.8")
-        self.assertEqual(logbook.SCHEMA, "lights-out/logbook/1.8")
+        self.assertEqual(self.base()["schema"], "lights-out/logbook/1.9")
+        self.assertEqual(logbook.SCHEMA, "lights-out/logbook/1.9")
 
     def test_every_ticket_has_fourteen_nodes_in_order_with_seven_keys(self):
         for t in self.base()["tickets"]:
@@ -1397,9 +1398,10 @@ class RolesInTheLogbook(unittest.TestCase):
     def test_configured_from_the_profile_and_role_env(self):
         b = self.base()
         self.assertEqual(self.row(b, "dev-worker")["configured"],
-                         {"provider": "prov", "model": "model-a", "harness": "fake-cli", "thinking": "high"})
+                         {"provider": "prov", "model": "model-a", "harness": "fake-cli", "thinking": "high",
+                          "skills": "off"})
         self.assertEqual(self.row(b, "product")["configured"],
-                         {"provider": "prov", "model": "model-a", "harness": "adk", "thinking": "medium"})
+                         {"provider": "prov", "model": "model-a", "harness": "adk", "thinking": "medium", "skills": "off"})
         self.assertEqual({r["role"]: r["configured"]["thinking"] for r in b["roles"]},
                          {"architect": "high", "dev-worker": "high", "ops-triage": "low", "product": "medium", "release": "low",
                           "test-reviewer": "high"})
@@ -1446,7 +1448,8 @@ class RolesInTheLogbook(unittest.TestCase):
     def test_at_l0_no_provider_and_no_model(self):
         b = self.read(extra={"MODEL_PROVIDER": "", "MODEL": "", "AGENT_HARNESS": "replay"})
         r = self.row(b, "dev-worker")
-        self.assertEqual(r["configured"], {"provider": None, "model": None, "harness": "replay", "thinking": "high"})
+        self.assertEqual(r["configured"], {"provider": None, "model": None, "harness": "replay", "thinking": "high",
+                                           "skills": "off"})
         e = Reader.source(self, "0003")["spend"][1]
         self.assertEqual(b["roles_summary"],
                          f"6 roles on no provider: the profile replays recorded runs; last runs on {e['provider']}/{e['model']}, prov/model-x")

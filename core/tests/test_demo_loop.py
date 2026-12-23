@@ -157,7 +157,7 @@ class DemoLoopFullIntegrationTests(unittest.TestCase):
             self.assertTrue(any(a["path"] == "docs/adr/0001-service-contract.md" for a in stmt["predicate"]["adrs"]))
 
             book = json.loads((out_dir / "logbook.json").read_text(encoding="utf-8"))
-            self.assertEqual(book["schema"], "lights-out/logbook/1.8")
+            self.assertEqual(book["schema"], "lights-out/logbook/1.9")
             states = {t["id"]: t["state"] for t in book["tickets"]}
             self.assertEqual(states, {"0001": "rolled-back", "0002": "held"})
 
