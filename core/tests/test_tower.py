@@ -68,11 +68,23 @@ class TowerCase(unittest.TestCase):
     def step_script(self, step, body):
         (self.root / "steps" / f"{step}.sh").write_text(body)
 
-    def fail(self, verb):
+    def break_verb(self, verb):
         (self.root / f"fail-{verb}").touch()
 
-    def heal(self, verb):
+    def mend_verb(self, verb):
         (self.root / f"fail-{verb}").unlink()
+
+
+class TheCaseCanFail(TowerCase):
+    """A helper named like a unittest method replaces it: `fail` here once did, and
+    every assertion that reports through it passed whatever it was given."""
+
+    def test_a_false_assertion_fails(self):
+        for assertion, args in ((self.assertEqual, ({"a": 1}, {"a": 2})), (self.assertEqual, ([1], [2])),
+                                (self.assertEqual, ("a", "b")), (self.assertIn, ("a", "")),
+                                (self.assertNotIn, ("a", "a")), (self.assertIsNone, (0,))):
+            with self.subTest(assertion.__name__, args=args), self.assertRaises(AssertionError):
+                assertion(*args)
 
 
 class Open(TowerCase):
@@ -94,14 +106,14 @@ class Open(TowerCase):
         self.assertEqual((self.root / "bus.log").read_text(), '{"ticket":"0001","step":"assign"}\n')
 
     def test_an_unwritable_document_requests_nothing(self):
-        self.fail("put")
+        self.break_verb("put")
         code, err = self.run_tower("open", "0001")
         self.assertEqual(code, 1)
         self.assertEqual(self.published(), [])
         self.assertIn("could not write the document", err)
 
     def test_an_unpublished_assign_is_a_failure(self):
-        self.fail("publish")
+        self.break_verb("publish")
         code, err = self.run_tower("open", "0001")
         self.assertEqual(code, 1)
         self.assertIn("could not publish assign", err)
@@ -324,7 +336,7 @@ class Step(TowerCase):
     def test_an_unpublished_next_step_is_recorded_on_the_new_state(self):
         self.put_doc({"id": "0001", "state": "pr-opened", "history": []})
         self.step_script("ci", "echo '{\"state\": \"ci-passed\"}'\n")
-        self.fail("publish")
+        self.break_verb("publish")
         code, err = self.run_tower("step", "0001", "ci")
         self.assertEqual(code, 1)
         doc = self.doc()
@@ -337,7 +349,7 @@ class Step(TowerCase):
     def test_an_unwritable_result_is_a_failure(self):
         self.put_doc({"id": "0001", "state": "pr-opened", "history": []})
         self.step_script("ci", "echo '{\"state\": \"ci-passed\"}'\n")
-        self.fail("put")
+        self.break_verb("put")
         code, err = self.run_tower("step", "0001", "ci")
         self.assertEqual(code, 1)
         self.assertEqual(self.doc()["state"], "pr-opened")
@@ -347,7 +359,7 @@ class Step(TowerCase):
     def test_an_unrecordable_failure_says_so(self):
         self.opened()
         self.step_script("assign", "exit 1\n")
-        self.fail("put")
+        self.break_verb("put")
         code, err = self.run_tower("step", "0001", "assign")
         self.assertEqual(code, 1)
         self.assertIn("could not record the failed assign either", err)
@@ -539,7 +551,7 @@ class Resume(TowerCase):
 
     def test_an_unwritable_resume_requests_nothing(self):
         self.stranded()
-        self.fail("put")
+        self.break_verb("put")
         code, err = self.run_tower("resume", "0001")
         self.assertEqual(code, 1)
         self.assertEqual(self.published(), [])
@@ -547,13 +559,13 @@ class Resume(TowerCase):
 
     def test_an_unpublished_resume_stays_resumable(self):
         self.stranded()
-        self.fail("publish")
+        self.break_verb("publish")
         code, _ = self.run_tower("resume", "0001")
         self.assertEqual(code, 1)
         history = self.doc()["history"]
         self.assertEqual([h["step"] for h in history[-2:]], ["resume", "ci"])
         self.assertEqual(history[-1]["error"], "could not publish ci")
-        self.heal("publish")
+        self.mend_verb("publish")
         self.assertEqual(self.run_tower("resume", "0001")[0], 0)
         self.assertEqual(self.published(), [{"ticket": "0001", "step": "ci"}])
 
@@ -636,7 +648,7 @@ class Request(TowerCase):
         self.assertEqual(self.doc()["state"], "requested")
 
     def test_an_unpublished_clarify_is_a_failure(self):
-        self.fail("publish")
+        self.break_verb("publish")
         code, err = self.run_tower("request", "0001")
         self.assertEqual(code, 1)
         self.assertIn("could not publish clarify", err)
@@ -1270,7 +1282,7 @@ class ScreenClear(TowerCase):
 
     def test_an_unwritable_clearance_requests_nothing(self):
         self.stopped()
-        self.fail("put")
+        self.break_verb("put")
         code, _ = self.clear()
         self.assertEqual(code, 1)
         self.assertEqual(self.published(), [])
@@ -1278,14 +1290,14 @@ class ScreenClear(TowerCase):
 
     def test_an_unpublished_request_stays_recorded_and_resumable(self):
         self.stopped()
-        self.fail("publish")
+        self.break_verb("publish")
         code, _ = self.clear()
         self.assertEqual(code, 1)
         doc = self.doc()
         self.assertEqual(doc["screen"]["verdict"], "cleared")
         self.assertEqual([h["step"] for h in doc["history"][-2:]], ["screen-clear", "clarify"])
         self.assertEqual(doc["history"][-1]["error"], "could not publish clarify")
-        self.heal("publish")
+        self.mend_verb("publish")
         self.assertEqual(self.run_tower("resume", "0001")[0], 0)
         self.assertEqual(self.published(), [{"ticket": "0001", "step": "clarify"}])
 

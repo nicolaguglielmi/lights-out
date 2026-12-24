@@ -79,12 +79,12 @@ A step that is already running when the pause lands runs to the end and writes i
 Repair: `unpause` on a band that is not paused writes no band record but still runs step 2. This finishes an unpause that was cut short.
 
 Refusals:
-- `pause`: an unknown band; a band that is already paused (the line names who paused it and since when); an empty reason.
+- `pause`: an unknown band; a band that is already paused (the line names who paused it and since when); an empty reason; a `pauses/bands` that cannot be read (so is `unpause`).
 - `unpause`: a band that is not paused and has no ticket waiting on it.
 
 ### 4. Release, the canary and the human gate
 - **A Release pause holds `merge` and `release` only.** A canary in flight runs inside one `release` step (core/step_release.py runs `make release`), and goes on to `held` or `rolled-back`.
-- **GO waits for the pause to lift.** core/promote_cmd.py refuses GO while Release is paused, with one line naming who paused it, since when and why. GO is also refused when `pauses/bands` cannot be read (`get.sh` exits other than 0 or 1, or answers no JSON object), as a held step is in §3; NO-GO never reads it.
+- **GO waits for the pause to lift.** core/promote_cmd.py refuses GO while Release is paused, with one line naming who paused it, since when and why. GO is also refused when `pauses/bands` cannot be read (`get.sh` exits other than 0 or 1, or answers no JSON object with a `bands` object), as a held step is in §3; NO-GO never reads it.
 - **Rollback is never refused.** PREPARE, NO-GO, `./go rollback` and `POST /v1/rollback` stay open. ADR 0079's gate is still the only way to 100%; GO gains one precondition.
 - **`release-freeze` and a pause are separate.** `release-freeze` is the plane's switch: it stops launchpad deploys and shifts, a running canary included, inside or outside the tower. A pause is the tower's switch. Neither sets the other.
 - **No "stop" beyond pause.** A run in flight ends on its own `TOKEN_BUDGET` or `TIMEOUT_S`. The plane's stop already exists: release-freeze and rollback.
@@ -94,7 +94,7 @@ Refusals:
 
 Outcomes are a closed list. Provenance: decision, the owner's request for M106.
 - `dropped`: nobody wants it any more.
-- `superseded`: another ticket does this work. `SUPERSEDED_BY` must name a TICKETS_DIR ticket that is not this one and is not closed.
+- `superseded`: another ticket does this work. `SUPERSEDED_BY` must name a TICKETS_DIR ticket that is not this one and is not closed; it is refused with any other outcome.
 - `pivoted`: the need still stands in another form; the reason says which.
 
 Close is allowed only when the ticket is at rest, so that no step can be running:

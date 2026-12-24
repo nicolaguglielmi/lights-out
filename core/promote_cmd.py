@@ -265,9 +265,11 @@ def _release_paused(env: dict[str, str]) -> str:
         doc = json.loads(got.stdout) if got.returncode == 0 else None
     except ValueError:
         doc = None
-    if not isinstance(doc, dict):
+    # The tower's own reading (core/tower.py pauses_doc): a `bands` that is
+    # there and not an object is unreadable, so GO is refused as a held step is.
+    if not isinstance(doc, dict) or not isinstance(doc.get("bands", {}), dict):
         return "cannot read pauses/bands to know whether Release is paused; nothing moved"
-    rec = (doc.get("bands") or {}).get("release") if isinstance(doc.get("bands"), dict) else None
+    rec = doc.get("bands", {}).get("release")
     if not isinstance(rec, dict):
         return ""
     return (f"the Release band is paused by {rec.get('by')} via {rec.get('via')} since {rec.get('since')}: "
