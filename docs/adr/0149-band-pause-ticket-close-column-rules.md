@@ -1,6 +1,6 @@
 # ADR 0149 — A band paused, a ticket closed, a column's rules shown: two writes through the tower, and the kanban still moves no card
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 - Milestone: M106
 - Amends:
