@@ -162,7 +162,6 @@ class ConsoleOpsUnitTest(unittest.TestCase):
         self.assertEqual(data["series"][0]["name"], "err")
 
 
-@unittest.skipUnless(shutil.which("make"), "make is not on PATH")
 class FreezeTargetsTest(unittest.TestCase):
     """`./go freeze` and `./go unfreeze` set release-freeze through the Flags
     set.sh and leave one audit record each, with who and why, like the
@@ -207,7 +206,7 @@ class FreezeTargetsTest(unittest.TestCase):
         self.assertEqual((rec["state"], rec["by"], rec["reason"]), ("off", "unauthenticated", "none given"))
 
     def test_a_flags_failure_is_a_no_go_and_is_recorded(self) -> None:
-        _make_exec(self.adapter / "set.sh", "#!/bin/sh\necho flagd down >&2\nexit 3\n")
+        _make_exec(self.adapter / "set.sh", "#!/bin/sh\necho the flag store is down >&2\nexit 3\n")
         p = self.make("freeze", REASON="venue launch")
         self.assertNotEqual(p.returncode, 0)
         self.assertTrue(p.stdout.startswith("NO-GO: freeze"), p.stdout)

@@ -12,7 +12,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -267,7 +266,7 @@ class HookOnlyFailure(unittest.TestCase):
 # against the line (docs/adr/0076), whatever core coverage.py would pick:
 # sys.monitoring, its default from Python 3.14, records a line once and so
 # keeps only the first test. COVERAGE_CORE=sysmon asks for that core on
-# any Python that has it, so this fails on 3.12 and 3.13 too.
+# any Python that has it (3.12 on), so this fails on 3.12 and 3.13 too.
 SHARED = """\
 def inc(x):
     return x + 1
@@ -288,7 +287,6 @@ class T(unittest.TestCase):
 """
 
 
-@unittest.skipIf(sys.version_info < (3, 12), "sys.monitoring needs Python 3.12")
 class TwoTestsOneLine(unittest.TestCase):
     """A mutant on a line two tests execute runs both, so selection keeps
     the whole suite's survivors when coverage.py defaults to sysmon."""
