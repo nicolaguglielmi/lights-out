@@ -88,3 +88,19 @@ Prior milestones turned the web console into a modular SSE-backed logbook viewer
 
 [ADR 0149](0149-band-pause-ticket-close-column-rules.md) adds two operator routes, `POST /v1/pause` and `POST /v1/close`,
 at the `operator` tier.
+
+## Amendment 2026-12-25
+
+- **`/v1/freeze` needs `operator`, not `may_launch`.** §47 above says the
+  route checks `may_launch(who)`. [ADR 0127](0127-cryptographic-oidc-jwt-and-console-rbac.md),
+  accepted later, put `POST /v1/freeze` at the `operator` tier on purpose,
+  so that the people who run the queue day to day can freeze a release.
+  The code follows ADR 0127; `/v1/rollback` stays at `launcher`. Nothing
+  changes in the console.
+- **`./go freeze` and `./go unfreeze` are audited too.** They called the
+  Flags `set.sh` directly and left no record outside L0's `git diff` of the
+  flag file. They now run `core/console_ops.sh freeze`, §1's command, so
+  every freeze leaves one record in `CONSOLE_OPS_LOG` with who and why
+  (`FREEZE_BY`, `REASON`). A freeze is an emergency stop, so a missing
+  `REASON` does not refuse it: the record says `none given`. Their stdout
+  line is now `console_ops`' own `GO: freeze — state=on|off; …`.

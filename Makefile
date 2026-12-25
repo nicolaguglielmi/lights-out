@@ -1096,17 +1096,17 @@ kill-switch: ## Turn the workload's kill switch off for every version, live with
 	printf 'lights-out: %s is off for every version (%s edited; git checkout it to undo)\n' "$(WORKLOAD_KILL_SWITCH)" "$(FLAGS_FILE)" >&2; \
 	printf 'GO: kill-switch\n'
 
+# freeze and unfreeze go through core/console_ops.sh, the console's own
+# path (docs/adr/0125 §1): the same Flags set.sh, and one audit record
+# with who and why in CONSOLE_OPS_LOG (default .crew/console-ops.jsonl).
+# A freeze is never refused for want of a reason: the record then says so.
 .PHONY: freeze
-freeze: ## Turn release-freeze on: launchpad refuses to deploy or shift (docs/adr/0013 §6)
-	@sh "adapters/$(FLAGS)/set.sh" release-freeze on; \
-	printf 'lights-out: release-freeze is on (%s edited; git checkout it to undo)\n' "$(FLAGS_FILE)" >&2; \
-	printf 'GO: freeze\n'
+freeze: ## Turn release-freeze on, audited: launchpad refuses to deploy or shift [REASON=<text>] [FREEZE_BY=<who>] (docs/adr/0013 §6)
+	@sh core/console_ops.sh freeze --state on --reason "$${REASON:-none given}" --by "$${FREEZE_BY:-unauthenticated}"
 
 .PHONY: unfreeze
-unfreeze: ## Turn release-freeze off (docs/adr/0013 §6)
-	@sh "adapters/$(FLAGS)/set.sh" release-freeze off; \
-	printf 'lights-out: release-freeze is off\n' >&2; \
-	printf 'GO: unfreeze\n'
+unfreeze: ## Turn release-freeze off, audited [REASON=<text>] [FREEZE_BY=<who>] (docs/adr/0013 §6)
+	@sh core/console_ops.sh freeze --state off --reason "$${REASON:-none given}" --by "$${FREEZE_BY:-unauthenticated}"
 
 # The M6 acceptance command (docs/adr/0019 §7). A replay on a per-`up`
 # plane: the ticket's document is deleted first so the machine starts at

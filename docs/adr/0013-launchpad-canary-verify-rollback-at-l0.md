@@ -320,3 +320,11 @@ launch, that is the first line many people would see.
 - After `podman system prune` with the workbench image kept, the plane's
   pulls are cold but the run is judged. The README row covers it.
 - `DEMO_BUDGET_SECONDS=0` still disables the verdict everywhere.
+
+## Amendment 2026-12-25 (ADR 0125)
+
+§6's audit trail for `release-freeze` is no longer only `git diff` of the
+flag file. `./go freeze` and `./go unfreeze` run `core/console_ops.sh`
+and append one record with who and why to `CONSOLE_OPS_LOG`, as the
+console's freeze does. That works with any Flags adapter, not only the
+file at L0. See ADR 0125, amendment 2026-12-25.

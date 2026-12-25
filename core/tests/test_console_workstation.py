@@ -162,6 +162,59 @@ class ConsoleOpsUnitTest(unittest.TestCase):
         self.assertEqual(data["series"][0]["name"], "err")
 
 
+@unittest.skipUnless(shutil.which("make"), "make is not on PATH")
+class FreezeTargetsTest(unittest.TestCase):
+    """`./go freeze` and `./go unfreeze` set release-freeze through the Flags
+    set.sh and leave one audit record each, with who and why, like the
+    console's freeze (docs/adr/0125 §1, amendment 2026-12-25); a missing
+    reason does not block a freeze, and the record says none was given."""
+
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        tmp = Path(self._td.name)
+        self.effects, self.log = tmp / "effects.log", tmp / "ops.jsonl"
+        _make_exec(tmp / "flags" / "set.sh",
+                   f"#!/bin/sh\nset -eu\nprintf '%s %s\\n' \"$1\" \"$2\" >> {json.dumps(str(self.effects))}\n")
+        self.adapter = tmp / "flags"
+
+    def tearDown(self) -> None:
+        self._td.cleanup()
+
+    def make(self, target: str, **extra: str) -> subprocess.CompletedProcess:
+        env = {k: v for k, v in os.environ.items() if k not in ("REASON", "FREEZE_BY", "MAKEFLAGS")}
+        env.update(FLAGS_ADAPTER=str(self.adapter), CONSOLE_OPS_LOG=str(self.log), NO_COLOR="1", **extra)
+        return subprocess.run(["make", "--no-print-directory", target], cwd=ROOT, env=env,
+                              capture_output=True, text=True, timeout=120, check=False)
+
+    def records(self) -> list[dict]:
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_freeze_sets_the_flag_and_records_who_and_why(self) -> None:
+        p = self.make("freeze", REASON="venue launch", FREEZE_BY="ada")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertEqual(len(p.stdout.splitlines()), 1, p.stdout)
+        self.assertTrue(p.stdout.startswith("GO: freeze"), p.stdout)
+        self.assertEqual(self.effects.read_text(encoding="utf-8").splitlines(), ["release-freeze on"])
+        [rec] = self.records()
+        self.assertEqual((rec["action"], rec["state"], rec["by"], rec["reason"], rec["verdict"]),
+                         ("freeze", "on", "ada", "venue launch", "applied"))
+
+    def test_unfreeze_without_a_reason_still_lifts_it_and_says_so(self) -> None:
+        p = self.make("unfreeze")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertEqual(self.effects.read_text(encoding="utf-8").splitlines(), ["release-freeze off"])
+        [rec] = self.records()
+        self.assertEqual((rec["state"], rec["by"], rec["reason"]), ("off", "unauthenticated", "none given"))
+
+    def test_a_flags_failure_is_a_no_go_and_is_recorded(self) -> None:
+        _make_exec(self.adapter / "set.sh", "#!/bin/sh\necho flagd down >&2\nexit 3\n")
+        p = self.make("freeze", REASON="venue launch")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertTrue(p.stdout.startswith("NO-GO: freeze"), p.stdout)
+        [rec] = self.records()
+        self.assertEqual((rec["verdict"], rec["rc"]), ("failed", 3))
+
+
 class ConsoleWorkstationNodeTest(unittest.TestCase):
     def _run_node(self, body_js: str) -> str:
         if shutil.which("node") is None:
