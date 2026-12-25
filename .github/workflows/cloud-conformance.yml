@@ -108,7 +108,7 @@ jobs:
 
       - name: Authenticate to AWS via keyless OIDC
         if: matrix.target == 'aws' && (inputs.target == 'all' || inputs.target == '' || inputs.target == 'aws') && vars.AWS_DEPLOY_ROLE_ARN != ''
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
