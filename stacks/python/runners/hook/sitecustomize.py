@@ -71,6 +71,12 @@ def _measure(data_dir):
                             config_file=False)
     # Never a word on the suite's stderr: tests read their children's.
     cov.set_option("run:disable_warnings", WARNINGS)
+    # Never sys.monitoring, coverage.py's default from Python 3.14: it records
+    # a line once, so switch_context below would keep only the first test
+    # through it. ctrace, or pytrace when this interpreter cannot load the C
+    # tracer; set here, not through COVERAGE_CORE=ctrace, which exits when
+    # it cannot (docs/adr/0076, amendment 2026-12-25).
+    cov.set_option("run:core", "ctrace")
     cov.start()
     cov.switch_context(os.environ.get(CONTEXT) or OUTSIDE)
 

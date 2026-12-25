@@ -201,3 +201,16 @@ stderr did not stop hours of work that nobody had asked for.
 
 No threshold is added: the rule is a case, not a number.
 
+## Amendment 2026-12-25
+
+From Python 3.14, coverage.py defaults to its `sys.monitoring` core. That
+core records a line once, so the hook's `switch_context` kept only the
+first test through each line. A mutant on a line two tests execute then
+ran only the first, and the score read low. The hook now sets coverage.py's
+`run:core` to `ctrace`, which falls back to `pytrace` when the interpreter
+running the suite cannot load the C tracer. `COVERAGE_CORE=ctrace` is not
+used: when the runner's tools are built for another Python, the suite's
+interpreter cannot load the C tracer and that variable makes coverage.py
+exit. `stacks/python/tests/test_mutation_select.py` proves it on any Python
+from 3.12 by asking for `sysmon`. Repositories that ran `./go init` before
+this change keep the old hook until they run `./go init` again.

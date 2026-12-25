@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -89,8 +90,8 @@ SUITE = "python3 -m unittest discover -s tests -t ."
 COUNTS = re.compile(r"mutation\.sh: (\d+) mutants ran no test, (\d+) a selection, (\d+) the whole suite")
 
 
-def run(cwd, select=None, shards="1", suite=SUITE, runs=None):
-    env = dict(os.environ, MUTATION_SHARDS=shards)
+def run(cwd, select=None, shards="1", suite=SUITE, runs=None, extra=None):
+    env = dict(os.environ, MUTATION_SHARDS=shards, **(extra or {}))
     for key in ("MUTATION_LINES", "MUTATION_SELECT", "CALC_RUNS"):
         env.pop(key, None)
     if select is not None:
@@ -259,6 +260,65 @@ class HookOnlyFailure(unittest.TestCase):
         self.assertEqual(self.whole.returncode, 0, self.whole.stderr[-2000:])
         self.assertIn("every mutant runs the whole suite", self.whole.stderr)
         json.loads(score(self.whole))
+
+
+# One line, two tests: the first calls inc and asserts nothing, so it kills
+# no mutant there; only the second does. The clean run must record both
+# against the line (docs/adr/0076), whatever core coverage.py would pick:
+# sys.monitoring, its default from Python 3.14, records a line once and so
+# keeps only the first test. COVERAGE_CORE=sysmon asks for that core on
+# any Python that has it, so this fails on 3.12 and 3.13 too.
+SHARED = """\
+def inc(x):
+    return x + 1
+"""
+
+SHARED_TESTS = """\
+import unittest
+
+from pkg import calc
+
+
+class T(unittest.TestCase):
+    def test_a_calls_without_asserting(self):
+        calc.inc(1)
+
+    def test_b_asserts(self):
+        self.assertEqual(calc.inc(2), 3)
+"""
+
+
+@unittest.skipIf(sys.version_info < (3, 12), "sys.monitoring needs Python 3.12")
+class TwoTestsOneLine(unittest.TestCase):
+    """A mutant on a line two tests execute runs both, so selection keeps
+    the whole suite's survivors when coverage.py defaults to sysmon."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="mutation-shared-")
+        root = Path(cls.tmp.name) / "repo"
+        (root / "pkg").mkdir(parents=True)
+        (root / "pkg" / "__init__.py").write_text("")
+        (root / "pkg" / "calc.py").write_text(SHARED)
+        (root / "tests").mkdir()
+        (root / "tests" / "__init__.py").write_text("")
+        (root / "tests" / "test_calc.py").write_text(SHARED_TESTS)
+        sysmon = {"COVERAGE_CORE": "sysmon"}
+        cls.whole = run(root, select="off", extra=sysmon)
+        cls.selected = run(root, extra=sysmon)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_whole_suite_kills_a_mutant_on_the_line(self):
+        self.assertEqual(self.whole.returncode, 0, self.whole.stderr[-3000:])
+        self.assertGreater(json.loads(score(self.whole))["killed"], 0)
+
+    def test_selection_gives_the_whole_suites_score_and_survivors(self):
+        self.assertEqual(self.selected.returncode, 0, self.selected.stderr[-3000:])
+        self.assertEqual(score(self.selected), score(self.whole))
+        self.assertEqual(survivors(self.selected), survivors(self.whole))
 
 
 if __name__ == "__main__":
