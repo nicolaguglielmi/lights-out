@@ -1,11 +1,11 @@
 {
   "schema": "lights-out/real-repos/1",
   "scope": "How far lights-out gets on repositories its authors did not write, with no edit to its draft or to them. It measures lights-out's coverage, not the quality of these projects.",
-  "measured_at": "2026-12-22",
-  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/51052536869",
+  "measured_at": "2026-12-26",
+  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/51981652606",
   "lights_out": {
     "version": "1.1.0",
-    "commit": "8ad02f7f09e2a4ece28c17b0c1462a1f9ea11b68",
+    "commit": "4611ffda2654172fd1ac0805b88840d06b036a7a",
     "source": "build"
   },
   "control": {
@@ -22,10 +22,10 @@
     "line": "",
     "port": 8000,
     "seconds": {
-      "init": 30,
-      "up": 44,
+      "init": 28,
+      "up": 68,
       "smoke": 2,
-      "bad-commit": 70,
+      "bad-commit": 71,
       "rollback": 2
     }
   },
@@ -44,11 +44,11 @@
       "line": "",
       "port": 80,
       "seconds": {
-        "init": 55,
-        "up": 77,
+        "init": 58,
+        "up": 75,
         "smoke": 2,
-        "bad-commit": 84,
-        "rollback": 1
+        "bad-commit": 85,
+        "rollback": 2
       }
     },
     {
@@ -65,10 +65,10 @@
       "line": "",
       "port": 9898,
       "seconds": {
-        "init": 530,
-        "up": 141,
+        "init": 505,
+        "up": 129,
         "smoke": 2,
-        "bad-commit": 156,
+        "bad-commit": 150,
         "rollback": 2
       }
     },
@@ -86,11 +86,11 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 115,
-        "up": 74,
+        "init": 108,
+        "up": 55,
         "smoke": 2,
-        "bad-commit": 70,
-        "rollback": 2
+        "bad-commit": 69,
+        "rollback": 1
       }
     },
     {
@@ -100,7 +100,7 @@
       "stack": "python",
       "init": {
         "result": "no-baseline",
-        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+        "line": "the suite runs no test: the test command exited 5, no test ran"
       },
       "outcome": "rolled-back",
       "stage": null,
@@ -108,9 +108,9 @@
       "port": 8000,
       "seconds": {
         "init": 23,
-        "up": 46,
+        "up": 78,
         "smoke": 2,
-        "bad-commit": 80,
+        "bad-commit": 73,
         "rollback": 2
       }
     },
@@ -128,11 +128,11 @@
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 155,
-        "up": 146,
+        "init": 183,
+        "up": 211,
         "smoke": 2,
-        "bad-commit": 69,
-        "rollback": 1
+        "bad-commit": 75,
+        "rollback": 2
       }
     },
     {
@@ -149,7 +149,7 @@
       "line": "NO-GO: init — pyproject.toml found but no uv.lock beside it: the deps gate scans a lockfile (docs/adr/0015 §5); run `uv lock` and commit it",
       "port": null,
       "seconds": {
-        "init": 1
+        "init": 2
       }
     },
     {
@@ -159,18 +159,18 @@
       "stack": "javascript",
       "init": {
         "result": "no-baseline",
-        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+        "line": "the suite runs no test: package.json's scripts.test is npm's placeholder"
       },
       "outcome": "rolled-back",
       "stage": null,
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 9,
-        "up": 47,
-        "smoke": 2,
-        "bad-commit": 73,
-        "rollback": 2
+        "init": 5,
+        "up": 46,
+        "smoke": 1,
+        "bad-commit": 85,
+        "rollback": 1
       }
     },
     {
@@ -180,17 +180,17 @@
       "stack": "java",
       "init": {
         "result": "no-baseline",
-        "line": "a score of 0.0 (0/78 mutants killed) is not above MUTATION_MARGIN 0.1, so a gate on it could refuse nothing"
+        "line": "the suite runs no test: the clean run passed and its JUnit reports count 0 tests"
       },
       "outcome": "rolled-back",
       "stage": null,
       "line": "",
       "port": 8080,
       "seconds": {
-        "init": 383,
-        "up": 114,
+        "init": 36,
+        "up": 106,
         "smoke": 2,
-        "bad-commit": 118,
+        "bad-commit": 109,
         "rollback": 2
       }
     }

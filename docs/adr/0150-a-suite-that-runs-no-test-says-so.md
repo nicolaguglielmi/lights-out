@@ -51,7 +51,7 @@ On the fifth board (run 51052536869), three `init`s end `no-baseline` for one re
 
 ## Acceptance
 
-On the landing branch, the board prints `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back, 4 inits passed`, and the committed board is that run's artifact. Tests are written from this ADR. `./go ci`, `./go demo` and `wrapper-canary` are green. The table is a **prediction**:
+On the landing branch, the board prints `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back, 4 inits passed`, and the committed board is that run's artifact. Tests are written from this ADR. `./go ci`, `./go demo` and `wrapper-canary` are green. The table was a prediction; the sixth board (run 51981652606, 2026-12-26) measured it as written, and petstore's row took 4.2 minutes instead of 10.3:
 
 | Repository | Reason before | Reason after | `init` | After `init` |
 |---|---|---|---|---|
@@ -59,4 +59,4 @@ On the landing branch, the board prints `GO: real-repos — 8/8 measured, contro
 | docker-http-https-echo | the mutation run failed: … (see stderr) | the suite runs no test: package.json's scripts.test is npm's placeholder | no-baseline | rolled back |
 | swagger-petstore | a score of 0.0 (0/78 mutants killed) … | the suite runs no test: the clean run passed and its JUnit reports count 0 tests | no-baseline | rolled back |
 
-Not yet verified: that surefire writes a `TEST-*.xml` with `tests="0"` for petstore's empty class. If it writes none, the row keeps today's 0.0 reason, and this table reports the miss rather than widening the rule.
+Verified on that run: surefire writes a `TEST-*.xml` with `tests="0"` for petstore's empty class.

@@ -4,6 +4,7 @@
 - Amended by [ADR 0148](0148-a-go-mutant-runs-the-test-packages-that-link-it.md) (2026-12-22): the fifth board, run 51052536869, prints `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back, 4 inits passed`; the target of 4 is met
 - Amended by ADR 0143 (2026-12-11): `init` gets a fourth board result, `no-baseline` (exit 0, empty `MUTATION_BASELINE`), shown with its reason and not counted as an `init` that passed.
 - Amended by [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) (2026-12-21): the `board` line ends with `<c> inits passed`
+- Amended by [ADR 0150](0150-a-suite-that-runs-no-test-says-so.md) (2026-12-26): the sixth board, run 51981652606, prints `GO: real-repos — 8/8 measured, control rolled back, 7 rolled back, 4 inits passed`; the three `no-baseline` rows say `the suite runs no test: <evidence>`
 - Date: 2026-12-10
 - Milestone: M99
 - Builds on: [ADR 0140](0140-wrapper-canary-from-the-users-repo.md) (the wrapper's canary and its live job), [ADR 0100](0100-init-drafts-the-plane-half.md) (the drafted plane half), [ADR 0098](0098-verify-from-the-proxy.md) (the SLO read at the proxy), [ADR 0108](0108-start-plan-wiring-wrapper-engine-gates-and-promote-clarity.md) (`--engine`), [ADR 0106](0106-unknown-repository-corpus.md) (the synthetic corpus, unchanged), [ADR 0088](0088-the-provider-scoreboard.md) (a board's conventions, another subject)
