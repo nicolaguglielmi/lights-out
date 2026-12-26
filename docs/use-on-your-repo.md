@@ -324,7 +324,9 @@ NO-GO that names the socket. It never falls back to the workbench.
   Java runner's clean run passed and the JUnit reports it wrote count 0
   tests; or package.json's `scripts.test` is npm's placeholder. The other
   stacks still give the generic reason, and their score of 0.0 does not
-  prove that tests ran. With scope `.`,
+  prove that tests ran. With "runs no test" the line ends with the next
+  step: add a first test that `TEST_CMD` runs, then run init again; lights-out
+  writes no test for you. With scope `.`,
   even a change to the README is refused. The gate's own line says
   `MUTATION_BASELINE is empty: no baseline was measured; run init again once
   the suite runs`. To get one: run init again once the suite runs; use

@@ -1068,6 +1068,7 @@ def run_driver(argv, env):
         parsed = None
     scope = cfg.get("WORKLOAD_MUTATION_SCOPE") or "."
     no_baseline = None
+    next_step = ""
     population = None
     if mb.returncode != 0:
         kind = parsed.get("error") if isinstance(parsed, dict) else None
@@ -1093,6 +1094,11 @@ def run_driver(argv, env):
             evidence = parsed.get("reason") if kind == "no-tests" else no_tests_evidence
             evidence = " ".join(str(evidence or "").split()) or "the runner found none"
             no_baseline = f"the suite runs no test: {evidence}"
+            # The way on is a test of the repository's own: lights-out writes
+            # none (docs/adr/0150 §3).
+            next_step = (
+                ": add a first test that TEST_CMD runs, then run init again"
+            )
         else:
             no_baseline = (
                 "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
@@ -1143,6 +1149,8 @@ def run_driver(argv, env):
         except OSError as exc:
             raise Undraftable(f"could not write the provenance of MUTATION_BASELINE into {draft}: {exc}") from None
         print(f"init: no mutation baseline: {no_baseline}", file=sys.stderr)
+        if next_step:
+            print(f"init: next step{next_step}", file=sys.stderr)
     else:
         try:
             set_baseline(
@@ -1201,7 +1209,7 @@ def run_driver(argv, env):
     if no_baseline is not None:
         return (
             f"{where_line}, no mutation baseline: {no_baseline}; the mutation gate refuses every change "
-            f"under {scope} until one is measured{tail}"
+            f"under {scope} until one is measured{next_step}{tail}"
         )
     return (
         f"{where_line}, baseline {score} ({killed}/{total} mutants killed"
