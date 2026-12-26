@@ -107,9 +107,21 @@ if [ "$selection" = on ]; then
     hook_failed=true
   fi
 fi
-if [ "$measured" = false ] && ! sh -c "$test_cmd" >&2; then
-  printf 'mutation.sh: the unmutated test suite does not pass (%s); not a mutation score\n' "$test_cmd" >&2
-  exit 1
+if [ "$measured" = false ]; then
+  clean=0
+  sh -c "$test_cmd" >&2 || clean=$?
+  # Exit 5 is unittest's "no tests were run" and pytest's "no tests were
+  # collected": a fact the tool states, said on the last stdout line
+  # (docs/adr/0150 §2). The hook run's status alone decides nothing.
+  if [ "$clean" -eq 5 ]; then
+    printf 'mutation.sh: the unmutated test suite runs no test (%s exited 5); not a mutation score\n' "$test_cmd" >&2
+    printf '{"error": "no-tests", "reason": "the test command exited 5, no test ran"}\n'
+    exit 1
+  fi
+  if [ "$clean" -ne 0 ]; then
+    printf 'mutation.sh: the unmutated test suite does not pass (%s); not a mutation score\n' "$test_cmd" >&2
+    exit 1
+  fi
 fi
 if [ "$hook_failed" = true ]; then
   printf 'mutation.sh: the suite passes without the coverage hook and fails with it; fix the test that depends on its environment, or set MUTATION_SELECT=off to run the whole suite for every mutant\n' >&2

@@ -642,11 +642,11 @@ def _write_draft_with_info(repo, out, stacks, today, commit, service=None, basel
     # inferred, so neither roles/ nor mcp.json is drafted (docs/adr/0073 §11).
     print("init: agents: no role instructions, no MCP servers; see docs/use-on-your-repo.md#agents",
           file=sys.stderr)
-    return d["stack"], incremental_baseline
+    return d["stack"], incremental_baseline, d.get("no_tests_evidence")
 
 
 def write_draft(repo, out, stacks, today, commit, service=None, baseline_mode="full", baseline_max_files=10):
-    stack, _ = _write_draft_with_info(
+    stack, _, _ = _write_draft_with_info(
         repo,
         out,
         stacks,
@@ -934,7 +934,7 @@ def run_driver(argv, env):
     active_branch = None
     if apply_mode:
         with tempfile.TemporaryDirectory() as tmp_draft:
-            stack, inc_scope = _write_draft_with_info(
+            stack, inc_scope, no_tests_evidence = _write_draft_with_info(
                 target_workload,
                 tmp_draft,
                 "stacks",
@@ -956,7 +956,7 @@ def run_driver(argv, env):
             active_branch = summary["branch"]
         target_contract = os.path.join(target_workload, ".lights-out")
     else:
-        stack, inc_scope = _write_draft_with_info(
+        stack, inc_scope, no_tests_evidence = _write_draft_with_info(
             target_workload,
             target_contract,
             "stacks",
@@ -1087,6 +1087,12 @@ def run_driver(argv, env):
             )
         elif kind == "no-mutants":
             no_baseline = f"0 mutants in {scope}"
+        elif kind == "no-tests" or (kind == "failed" and no_tests_evidence):
+            # The runner's evidence, or what the draft found; one line either
+            # way (docs/adr/0150 §1, §2).
+            evidence = parsed.get("reason") if kind == "no-tests" else no_tests_evidence
+            evidence = " ".join(str(evidence or "").split()) or "the runner found none"
+            no_baseline = f"the suite runs no test: {evidence}"
         else:
             no_baseline = (
                 "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"

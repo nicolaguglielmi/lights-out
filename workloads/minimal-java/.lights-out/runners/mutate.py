@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -38,6 +39,43 @@ def parse_mutation_lines(raw: str) -> tuple[bool, dict[str, list[tuple[int, int]
                 n = int(item)
                 ranges.setdefault(rel, []).append((n, n))
     return True, ranges
+
+
+REPORT_DIRS = (os.path.join("target", "surefire-reports"), os.path.join("build", "test-results"))
+_TESTS_ATTR = re.compile(r"<testsuites?\b[^>]*?\btests=\"(\d+)\"")
+
+
+def junit_tests_run(cwd: str, since: float) -> int | None:
+    """Tests counted by the JUnit XML reports the clean run wrote, or None.
+
+    Only `TEST-*.xml` under target/surefire-reports/ or build/test-results/
+    modified since the run started (docs/adr/0150 §2). None when there is no
+    such report or one cannot be read: then nothing is claimed."""
+    reports = []
+    for rel in REPORT_DIRS:
+        base = os.path.join(cwd, rel)
+        for root, _dirs, files in os.walk(base):
+            for name in files:
+                if name.startswith("TEST-") and name.endswith(".xml"):
+                    path = os.path.join(root, name)
+                    try:
+                        if os.path.getmtime(path) >= since:
+                            reports.append(path)
+                    except OSError:
+                        return None
+    if not reports:
+        return None
+    total = 0
+    for path in reports:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                m = _TESTS_ATTR.search(fh.read())
+        except OSError:
+            return None
+        if m is None:
+            return None
+        total += int(m.group(1))
+    return total
 
 
 def in_ranges(line: int, ranges: list[tuple[int, int]]) -> bool:
@@ -284,6 +322,7 @@ def main(argv: list[str]) -> int:
     scoped, ranges_by_file = parse_mutation_lines(os.environ.get("MUTATION_LINES", ""))
 
     t0 = time.monotonic()
+    started = float(int(time.time()))  # whole seconds: a coarse mtime still counts
     rc, clean_out, _ = run_suite(cwd, test_cmd)
     if clean_out:
         sys.stderr.write(clean_out)
@@ -292,6 +331,16 @@ def main(argv: list[str]) -> int:
             f"mutation.sh: the unmutated test suite does not pass ({test_cmd}); not a mutation score",
             file=sys.stderr,
         )
+        return 1
+    if junit_tests_run(cwd, started) == 0:
+        # A suite that passed by running nothing is not a suite: no mutant
+        # can be killed (docs/adr/0150 §2).
+        print(
+            f"mutation.sh: the unmutated test suite runs no test ({test_cmd}: its JUnit reports count 0); "
+            "not a mutation score",
+            file=sys.stderr,
+        )
+        print(json.dumps({"error": "no-tests", "reason": "the clean run passed and its JUnit reports count 0 tests"}))
         return 1
     elapsed = max(1.0, time.monotonic() - t0)
     timeout = 10.0 * elapsed

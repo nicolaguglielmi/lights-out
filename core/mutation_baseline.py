@@ -29,6 +29,31 @@ def _fail(msg: str) -> None:
     cmd_util.fail_msg(_GATE, msg)
 
 
+def _no_tests(stdout: str) -> str | None:
+    """The evidence of a runner's last-line `{"error": "no-tests", "reason": ...}`, or None."""
+    lines = [ln for ln in (stdout or "").splitlines() if ln.strip()]
+    if not lines:
+        return None
+    try:
+        data = json.loads(lines[-1])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("error") != "no-tests":
+        return None
+    reason = data.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return None
+    return " ".join(reason.split())
+
+
+def _fail_with(msg: str, reason: str) -> None:
+    # As _fail, with the runner's evidence as the JSON line's reason.
+    if os.environ.get("LIGHTS_OUT_INIT_BASELINE") == "1":
+        sys.stdout.write(json.dumps({"error": _KIND["kind"], "reason": reason}) + "\n")
+        sys.stdout.flush()
+    cmd_util.fail_msg(_GATE, msg)
+
+
 def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -> int:
     """Validate env, execute MUTATION_CMD over the full scope, and emit summary + JSON."""
     _ = argv
@@ -67,6 +92,12 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
         sys.stderr.flush()
         raise SystemExit(proc.returncode)
     if proc.returncode != 0:
+        # A runner that found no test says so on its last line
+        # (docs/adr/0150 §1); anything else is a run that failed.
+        said = _no_tests(proc.stdout)
+        if said is not None:
+            _KIND["kind"] = "no-tests"
+            _fail_with(f"in {where}: the suite runs no test: {said}; nothing measured", said)
         _fail(f"in {where}: MUTATION_CMD failed (exit {proc.returncode}); nothing measured")
 
     non_empty = [ln for ln in proc.stdout.splitlines() if ln.strip()]

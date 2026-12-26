@@ -409,6 +409,10 @@ def _yarn_install_cmd(lockfile_path):
     return "corepack yarn install --frozen-lockfile"
 
 
+# The test script `npm init` writes (docs/adr/0143 §5, 0150 §2).
+NPM_PLACEHOLDER_TEST = 'echo "Error: no test specified" && exit 1'
+
+
 def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=None):
     repo = os.fspath(repo)
     pkg_path = os.path.join(repo, "package.json")
@@ -442,6 +446,14 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
 
     scripts = package_json.get("scripts", {}) or {}
     has_test_script = "test" in scripts
+    # npm's placeholder fails by design: the project declares no tests. It is
+    # not replaced (docs/adr/0143 §5); init names it if the baseline fails
+    # (docs/adr/0150 §2).
+    no_tests_evidence = (
+        "package.json's scripts.test is npm's placeholder"
+        if scripts.get("test") == NPM_PLACEHOLDER_TEST
+        else None
+    )
 
     if lockfile == "package-lock.json":
         if lock_at_root and workspace_root:
@@ -512,6 +524,7 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
         "mutation_cmd_evidence": mut_evidence,
         "scope_paths": [src_dir] + ([tests_dir + "/"] if tests_dir and src_dir != "." else []),
         "tests_sentence": f"From the repository root, `{test_cmd}`. Use exactly this command.",
+        "no_tests_evidence": no_tests_evidence,
     }
 
 
