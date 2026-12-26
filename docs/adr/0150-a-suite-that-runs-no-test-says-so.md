@@ -1,6 +1,6 @@
 # ADR 0150 — A suite that runs no test says so
 
-- Status: proposed
+- Status: accepted (the owner approved the plan and the board target, c = 4, on 2026-12-26)
 - Date: 2026-12-26
 - Milestone: M107
 - Amends: [ADR 0143](0143-real-repository-fixes.md) §1 (a fifth reason) and §5 (npm's placeholder has a reason of its own, and is still not fixed); [ADR 0042](0042-gates-anywhere-init-and-the-toolchain-contract.md) §1 (a runner that exits non-zero may end with one error line)

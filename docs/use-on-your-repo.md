@@ -316,9 +316,15 @@ NO-GO that names the socket. It never falls back to the workbench.
   over the draft and exits 0 with the key empty. The reason goes in the
   provenance comment and on the line: `GO: init — <stack>, draft in <path>,
   no mutation baseline: <reason>; the mutation gate refuses every change
-  under <scope> until one is measured`. The reasons are: the suite does not
-  pass or runs no test, the run failed, no mutants, out of time, or a score
-  not above `MUTATION_MARGIN`, which could refuse nothing. With scope `.`,
+  under <scope> until one is measured`. The reasons are: the suite runs no
+  test, the suite does not pass, the run failed, no mutants, out of time, or
+  a score not above `MUTATION_MARGIN`, which could refuse nothing. "Runs no
+  test" is said only where a tool states it (ADR 0150): Python's test
+  command exited 5, the code unittest and pytest use for no test run; the
+  Java runner's clean run passed and the JUnit reports it wrote count 0
+  tests; or package.json's `scripts.test` is npm's placeholder. The other
+  stacks still give the generic reason, and their score of 0.0 does not
+  prove that tests ran. With scope `.`,
   even a change to the README is refused. The gate's own line says
   `MUTATION_BASELINE is empty: no baseline was measured; run init again once
   the suite runs`. To get one: run init again once the suite runs; use
