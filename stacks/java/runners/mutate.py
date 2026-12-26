@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -42,7 +41,6 @@ def parse_mutation_lines(raw: str) -> tuple[bool, dict[str, list[tuple[int, int]
 
 
 REPORT_DIRS = (os.path.join("target", "surefire-reports"), os.path.join("build", "test-results"))
-_TESTS_ATTR = re.compile(r"<testsuites?\b[^>]*?\btests=\"(\d+)\"")
 
 
 def junit_tests_run(cwd: str, since: float) -> int | None:
@@ -67,14 +65,32 @@ def junit_tests_run(cwd: str, since: float) -> int | None:
         return None
     total = 0
     for path in reports:
-        try:
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                m = _TESTS_ATTR.search(fh.read())
-        except OSError:
+        count = _report_tests(path)
+        if count is None:
             return None
-        if m is None:
+        total += count
+    return total
+
+
+def _report_tests(path: str) -> int | None:
+    """The `tests` count of one JUnit XML report, or None if it does not parse."""
+    import xml.etree.ElementTree as ET  # nosec B405 - the suite's own reports, in the throwaway toolchain
+
+    try:
+        root = ET.parse(path).getroot()  # nosec B314 - as above; expat refuses entity expansion bombs
+    except (OSError, ET.ParseError):
+        return None
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite")) if root.tag == "testsuites" else []
+    if root.tag == "testsuites" and root.get("tests") is not None:
+        suites = [root]
+    if not suites:
+        return None
+    total = 0
+    for suite in suites:
+        raw = suite.get("tests")
+        if raw is None or not raw.strip().isdigit():
             return None
-        total += int(m.group(1))
+        total += int(raw)
     return total
 
 
