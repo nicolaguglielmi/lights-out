@@ -13,6 +13,7 @@ import os
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -668,6 +669,143 @@ class RustAndJavaRunnersTest(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(red.returncode, 0)
+
+
+_CALC = "class Calc {\n  static int add(int a, int b) { return a + b; }\n}\n"
+_SUREFIRE = "target/surefire-reports"
+_GRADLE = "build/test-results"
+_NO_TESTS = {"error": "no-tests", "reason": "the clean run passed and its JUnit reports count 0 tests"}
+
+# The test command of the runs below: it notes that it ran, fails on a changed
+# source (a mutant), then writes the JUnit reports a build tool would write.
+_FAKE_BUILD = """\
+import pathlib, sys, time
+
+with open({log!r}, "a") as log:
+    log.write("run\\n")
+if pathlib.Path("src/main/java/Calc.java").read_text() != {calc!r}:
+    sys.exit(1)
+time.sleep(0.2)  # a build takes time: its reports are newer than the run's start
+for name, text in {reports!r}.items():
+    path = pathlib.Path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+sys.exit({status})
+"""
+
+
+def _junit(tests: int) -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<testsuite name="com.example.CalcTest" tests="{tests}" errors="0" skipped="0" failures="0"/>\n'
+    )
+
+
+class JavaRunnerFindsNoTestTest(unittest.TestCase):
+    """docs/adr/0150 §2: after a clean run that exits 0, when at least one
+    TEST-*.xml under target/surefire-reports/ or build/test-results/ at the
+    run's root was modified after the run started, every one of them parses
+    and their `tests` attributes add up to 0, the Java runner finds no test:
+    exit 1, the no-tests line, no mutant. Otherwise nothing changes."""
+
+    def mutate(self, reports: dict[str, str], stale: dict[str, str] | None = None, status: int = 0):
+        """The runner over one mutable class. REPORTS are written by the test
+        command during the run; STALE are there, an hour old, before it."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # Outside the tree, so a mutant run in a copy of it is counted too.
+        log = Path(tmp.name) / "runs.log"
+        repo = self.repo = _write(
+            Path(tmp.name) / "repo",
+            {
+                "src/main/java/Calc.java": _CALC,
+                "build.py": _FAKE_BUILD.format(calc=_CALC, log=str(log), reports=reports, status=status),
+                **(stale or {}),
+            },
+        )
+        hour_ago = time.time() - 3600
+        for rel in stale or {}:
+            os.utime(repo / rel, (hour_ago, hour_ago))
+        env = {**os.environ, "MUTATION_LINES": "all"}
+        env.pop("MUTATION_SAMPLE", None)
+        env.pop("MUTATION_SEED", None)
+        proc = subprocess.run(
+            ["sh", str(ROOT / "stacks/java/runners/mutation.sh"), "src/main", "python3 build.py"],
+            cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=300,
+        )
+        self.assertEqual((repo / "src/main/java/Calc.java").read_text(encoding="utf-8"), _CALC)
+        runs = log.read_text(encoding="utf-8").splitlines()
+        return proc, len(runs)
+
+    def assert_no_tests(self, proc, runs: int) -> None:
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertTrue(proc.stdout.strip(), proc.stderr)
+        self.assertEqual(json.loads(proc.stdout.splitlines()[-1]), _NO_TESTS)
+        self.assertEqual(runs, 1, "the clean run and no mutant")
+        self.assertNotIn("SURVIVOR ", proc.stderr)
+
+    def assert_mutants_ran(self, proc, runs: int) -> None:
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        score = json.loads(proc.stdout.splitlines()[-1])
+        self.assertNotIn("error", score)
+        self.assertGreater(score["total"], 0)
+        self.assertEqual(score["killed"], score["total"], proc.stderr)
+        self.assertGreater(runs, 1)
+
+    def test_fresh_surefire_reports_that_count_no_test_stop_before_any_mutant(self) -> None:
+        for count in (1, 2):
+            reports = {f"{_SUREFIRE}/TEST-com.example.T{i}.xml": _junit(0) for i in range(count)}
+            with self.subTest(reports=count):
+                self.assert_no_tests(*self.mutate(reports))
+
+    def test_fresh_gradle_reports_at_any_depth_count_too(self) -> None:
+        for directory in (_GRADLE, f"{_GRADLE}/test", f"{_GRADLE}/integration/jvm"):
+            with self.subTest(directory):
+                self.assert_no_tests(*self.mutate({f"{directory}/TEST-com.example.CalcTest.xml": _junit(0)}))
+
+    def test_the_counts_of_every_fresh_report_are_added_up(self) -> None:
+        for label, second in (
+            ("the same directory", f"{_SUREFIRE}/TEST-com.example.B.xml"),
+            ("the other directory", f"{_GRADLE}/test/TEST-com.example.B.xml"),
+        ):
+            with self.subTest(label):
+                reports = {f"{_SUREFIRE}/TEST-com.example.A.xml": _junit(0), second: _junit(2)}
+                self.assert_mutants_ran(*self.mutate(reports))
+
+    def test_a_stale_report_is_left_out_of_the_count_and_left_where_it_is(self) -> None:
+        old = f"{_SUREFIRE}/TEST-com.example.Old.xml"
+        self.assert_no_tests(*self.mutate(
+            {f"{_SUREFIRE}/TEST-com.example.New.xml": _junit(0)}, stale={old: _junit(3)}
+        ))
+        self.assertEqual((self.repo / old).read_text(encoding="utf-8"), _junit(3))
+
+    def test_without_a_fresh_readable_report_the_mutants_run_as_before(self) -> None:
+        zero = f"{_SUREFIRE}/TEST-com.example.CalcTest.xml"
+        cases: dict[str, tuple[dict[str, str], dict[str, str]]] = {
+            "no report directory": ({}, {}),
+            "a stale report only, surefire": ({}, {zero: _junit(0)}),
+            "a stale report only, gradle": ({}, {f"{_GRADLE}/test/TEST-com.example.CalcTest.xml": _junit(0)}),
+            "an unparseable report": ({zero: "<testsuite tests="}, {}),
+            "an unparseable report beside one that counts 0": (
+                {zero: _junit(0), f"{_SUREFIRE}/TEST-com.example.Cut.xml": "<testsuite "}, {}
+            ),
+            "a report not named TEST-*.xml": ({f"{_SUREFIRE}/summary.xml": _junit(0)}, {}),
+            "a module's own target, a multi-module tree": ({f"core/{zero}": _junit(0)}, {}),
+        }
+        for label, (reports, stale) in cases.items():
+            with self.subTest(label):
+                self.assert_mutants_ran(*self.mutate(reports, stale=stale))
+
+    def test_a_cut_report_that_already_shows_a_count_of_0_does_not_parse(self) -> None:
+        cut = '<testsuite name="com.example.CalcTest" tests="0">\n  <testcase name="adds"'
+        self.assert_mutants_ran(*self.mutate({f"{_SUREFIRE}/TEST-com.example.CalcTest.xml": cut}))
+
+    def test_a_failing_clean_run_is_still_a_suite_that_does_not_pass(self) -> None:
+        proc, runs = self.mutate({f"{_SUREFIRE}/TEST-com.example.CalcTest.xml": _junit(0)}, status=1)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("does not pass", proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "")
+        self.assertEqual(runs, 1)
 
 
 if __name__ == "__main__":

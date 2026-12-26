@@ -356,6 +356,61 @@ class JavaScriptScopeTest(unittest.TestCase):
         self.assertIn('"npm test"', d["mutation_cmd"])
 
 
+NPM_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
+
+
+class NpmPlaceholderIsRecordedTest(unittest.TestCase):
+    """docs/adr/0150 §2: the node inference records, as `no_tests_evidence`,
+    that `scripts.test` is exactly npm's placeholder, for JavaScript and for
+    TypeScript. The drafted commands are what they were (docs/adr/0143 §5)."""
+
+    EVIDENCE = "package.json's scripts.test is npm's placeholder"
+
+    def drafts(self, **package):
+        """The (language, draft) pairs of one package.json."""
+        for language, infer, tsconfig, source in (
+            ("javascript", stacks.infer_javascript, False, "src/index.js"),
+            ("typescript", stacks.infer_typescript, True, "src/index.ts"),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                repo = _node_repo(Path(tmp), {"name": "demo", **package}, {source: "x\n"}, tsconfig=tsconfig)
+                yield language, infer(repo)
+
+    def test_the_placeholder_is_recorded(self) -> None:
+        for language, d in self.drafts(scripts={"test": NPM_PLACEHOLDER}):
+            with self.subTest(language):
+                self.assertEqual(d.get("no_tests_evidence"), self.EVIDENCE)
+
+    def test_the_commands_are_what_another_test_script_gets(self) -> None:
+        other = dict(self.drafts(scripts={"test": "vitest run"}))
+        for language, d in self.drafts(scripts={"test": NPM_PLACEHOLDER}):
+            with self.subTest(language):
+                self.assertEqual(d["test_cmd"], "npm ci && npm test")
+                self.assertIn('"npm test"', d["mutation_cmd"])
+                self.assertEqual(d["test_cmd"], other[language]["test_cmd"])
+                self.assertEqual(d["mutation_cmd"], other[language]["mutation_cmd"])
+
+    def test_any_other_script_records_nothing(self) -> None:
+        for script in (
+            "node --test",
+            "exit 1",
+            'echo "Error: no test specified"',
+            'echo "Error: no test specified" && exit 0',
+            "echo 'Error: no test specified' && exit 1",
+            NPM_PLACEHOLDER + " && node --test",
+            "node --test || " + NPM_PLACEHOLDER,
+        ):
+            for language, d in self.drafts(scripts={"test": script}):
+                with self.subTest(language=language, script=script):
+                    self.assertIsNone(d.get("no_tests_evidence"))
+
+    def test_no_test_script_records_nothing(self) -> None:
+        for package in ({}, {"scripts": {}}, {"scripts": {"lint": NPM_PLACEHOLDER}}):
+            for language, d in self.drafts(**package):
+                with self.subTest(language=language, package=package):
+                    self.assertIsNone(d.get("no_tests_evidence"))
+
+
 class TypeScriptScopeUnchangedTest(unittest.TestCase):
     """docs/adr/0143 §5: TypeScript is unchanged, its `main` is normally build
     output: without src/ or lib/ the refusal stays, main or index.js or not."""

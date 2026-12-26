@@ -1658,3 +1658,139 @@ class PortScanScriptTest(unittest.TestCase):
         source = (REPO_ROOT / "core" / "portscan.py").read_text(encoding="utf-8")
         imports = set(re.findall(r"^\s*(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", source, re.M))
         self.assertTrue(imports <= set(sys.stdlib_module_names), imports - set(sys.stdlib_module_names))
+
+
+# --- docs/adr/0150: a suite that runs no test says so -----------------------
+
+NPM_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
+PLACEHOLDER_REASON = "the suite runs no test: package.json's scripts.test is npm's placeholder"
+NEXT_STEP = "until one is measured: add a first test that TEST_CMD runs, then run init again"
+NO_TEST_EVIDENCE = "the test command exited 5, no test ran"
+
+
+def _node_repo(test, script="", typescript=False):
+    """A JavaScript or TypeScript repository; SCRIPT is its scripts.test."""
+    repo = Repo(test)
+    package = {"name": "demo", "version": "1.0.0"}
+    if script:
+        package["scripts"] = {"test": script}
+    files = {
+        "package.json": json.dumps(package) + "\n",
+        "package-lock.json": json.dumps({"name": "demo", "lockfileVersion": 3, "packages": {}}) + "\n",
+    }
+    if typescript:
+        files.update({"tsconfig.json": "{}\n", "src/index.ts": "export const one = 1;\n"})
+    else:
+        files["src/index.js"] = "module.exports = 1;\n"
+    repo.commit(files, "initial")
+    return repo
+
+
+def _said(kind, reason, rc=1):
+    """core/mutation-baseline.sh under init, ending with its error line."""
+    return _done(rc, json.dumps({"error": kind, "reason": reason}) + "\n")
+
+
+def _failed():
+    return _said("failed", "in workbench: MUTATION_CMD failed (exit 1); nothing measured")
+
+
+class ASuiteThatRunsNoTestTest(InitWithoutABaselineBase):
+    """docs/adr/0150 §1-§3. With kind no-tests, or a failed run of a
+    repository whose scripts.test is npm's placeholder, init's line says
+    `no mutation baseline: the suite runs no test: <evidence>` and ends the
+    gate's sentence with the next step. Every other reason is unchanged."""
+
+    def reason(self, r):
+        """The reason as the board extracts it from init's line."""
+        self.assertEqual(r.rc, 0, r.out + r.err)
+        self.assertEqual(len(r.out.splitlines()), 1, r.out)
+        found = re.search(r"no mutation baseline: (.*?); the mutation gate refuses", r.out)
+        self.assertIsNotNone(found, r.out)
+        return found.group(1)
+
+    def assert_no_test(self, r, reason):
+        self.assertEqual(self.reason(r), reason)
+        self.assertIn(NEXT_STEP, r.out)
+        self.assertLess(r.out.index(NEXT_STEP), r.out.index("; copy "), r.out)
+        values, _ = parse(r.workload_env)
+        self.assertEqual(values["MUTATION_BASELINE"], "")
+        self.assertIn(reason, r.provenance())
+
+    def assert_no_next_step(self, r):
+        self.assertNotIn("add a first test", r.out)
+        self.assertIn("until one is measured;", r.out)
+
+    def test_the_runners_evidence_is_the_reason_and_the_next_step_follows(self):
+        r = self.drive(baseline=_said("no-tests", NO_TEST_EVIDENCE))
+        self.assert_no_test(r, f"the suite runs no test: {NO_TEST_EVIDENCE}")
+        self.assertIn("the mutation gate refuses every change under demo/", r.out)
+
+    def test_the_evidence_is_cut_to_one_line(self):
+        r = self.drive(baseline=_said("no-tests", "Ran 0 tests\nNO TESTS RAN"))
+        self.assertEqual(self.reason(r), "the suite runs no test: Ran 0 tests NO TESTS RAN")
+
+    def test_the_next_step_is_on_an_applied_and_committed_contract_too(self):
+        r = self.drive(["--apply", "--branch", "lo/init", "--commit"],
+                       baseline=_said("no-tests", NO_TEST_EVIDENCE), apply=True)
+        self.assertEqual(self.reason(r), f"the suite runs no test: {NO_TEST_EVIDENCE}")
+        self.assertIn(NEXT_STEP, r.out)
+
+    def test_a_failed_run_over_npms_placeholder_names_the_placeholder(self):
+        for typescript in (False, True):
+            for argv in ((), ("--baseline-mode", "full"),
+                         ("--baseline-mode", "incremental", "--baseline-max-files", "1")):
+                with self.subTest(typescript=typescript, argv=argv):
+                    repo = _node_repo(self, NPM_PLACEHOLDER, typescript=typescript)
+                    r = self.drive(argv, baseline=_failed(), repo=repo)
+                    self.assert_no_test(r, PLACEHOLDER_REASON)
+                    self.assertEqual(len(r.host.baseline_envs), 1, "init still runs the baseline")
+                    self.assertIn('"npm test"', parse(r.workload_env)[0]["MUTATION_CMD"])
+
+    def test_on_a_placeholder_repository_the_runners_no_tests_evidence_is_still_the_reason(self):
+        r = self.drive(baseline=_said("no-tests", NO_TEST_EVIDENCE), repo=_node_repo(self, NPM_PLACEHOLDER))
+        self.assert_no_test(r, f"the suite runs no test: {NO_TEST_EVIDENCE}")
+
+    def test_a_failed_run_without_the_placeholder_keeps_the_generic_reason(self):
+        repos = {
+            "python": lambda: _python_repo(self),
+            "a javascript test script": lambda: _node_repo(self, "node --test"),
+            "the placeholder that exits 0": lambda: _node_repo(self, 'echo "Error: no test specified" && exit 0'),
+            "a javascript with no test script": lambda: _node_repo(self),
+            "a typescript with no test script": lambda: _node_repo(self, typescript=True),
+        }
+        for label, repo in repos.items():
+            with self.subTest(label):
+                r = self.drive(baseline=_failed(), repo=repo())
+                reason = self.reason(r)
+                self.assertTrue(reason.startswith("the mutation run failed: "), reason)
+                self.assertTrue(reason.endswith("(see stderr)"), reason)
+                self.assertNotIn("placeholder", r.out)
+                self.assert_no_next_step(r)
+
+    def test_the_other_kinds_are_unchanged_on_a_placeholder_repository_too(self):
+        margin = _margin()
+        cases = {
+            "out of time": (_said("timeout", "exit 124", rc=124), "out of time after 900 s"),
+            "no mutants": (_said("no-mutants", "0 mutants in src/"), "0 mutants in src/"),
+            "a score under the margin": (_scored(round(margin / 2, 3)), "MUTATION_MARGIN"),
+        }
+        repos = {
+            "npm's placeholder": lambda: _node_repo(self, NPM_PLACEHOLDER),
+            "a test script": lambda: _node_repo(self, "node --test"),
+        }
+        for repo_label, repo in repos.items():
+            for label, (baseline, marker) in cases.items():
+                with self.subTest(repo=repo_label, kind=label):
+                    r = self.drive(baseline=baseline, repo=repo())
+                    reason = self.reason(r)
+                    self.assertIn(marker, reason)
+                    self.assertNotIn("runs no test", r.out)
+                    self.assert_no_next_step(r)
+
+    def test_a_toolchain_that_does_not_build_is_still_refused_on_a_placeholder_repository(self):
+        r = self.drive(baseline=_said("toolchain", "exit 125", rc=125), repo=_node_repo(self, NPM_PLACEHOLDER))
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertEqual(len(r.out.splitlines()), 1, r.out)
+        self.assertNotIn("no mutation baseline", r.out)
+        self.assertNotIn("add a first test", r.out)

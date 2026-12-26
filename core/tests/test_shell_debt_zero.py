@@ -261,6 +261,123 @@ class EgressAndMutationBaselineTests(unittest.TestCase):
         self.assertEqual(ran, ["run-mutants"])
 
 
+class NoTestsBaselineKindTests(unittest.TestCase):
+    """docs/adr/0150 §1: a runner that finds no test ends with the line
+    {"error": "no-tests", "reason": "<evidence>"} and exits non-zero. For an
+    exit other than 124 and 125, core/mutation_baseline.py reads the last
+    stdout line: a string reason with error set to no-tests is kind no-tests,
+    anything else is failed."""
+
+    EVIDENCE = "the test command exited 5, no test ran"
+    LINE = json.dumps({"error": "no-tests", "reason": EVIDENCE}) + "\n"
+
+    def measure(self, rc: int, stdout: str, init: bool = True) -> tuple[int, str, str]:
+        """mutation_baseline with core/toolchain-run.sh answering RC and STDOUT."""
+
+        def fake_sh(_script: str, *args: str, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            if "--preflight" in args:
+                return _cp(0, stdout="container")
+            return _cp(rc, stdout=stdout)
+
+        out, err = io.StringIO(), io.StringIO()
+        env = {"WORKLOAD": ".", "MUTATION_CMD": "run-mutants", "WORKLOAD_MUTATION_SCOPE": "src/"}
+        if init:
+            env["LIGHTS_OUT_INIT_BASELINE"] = "1"
+        # One measurement is one process: nothing from an earlier one stays.
+        importlib.reload(mutation_baseline)
+        with mock.patch.dict(os.environ, env):
+            if not init:
+                os.environ.pop("LIGHTS_OUT_INIT_BASELINE", None)
+            with mock.patch.object(cmd_util, "run_sh", side_effect=fake_sh):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    try:
+                        code = mutation_baseline.main([])
+                    except SystemExit as exc:
+                        code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def last(self, stdout: str) -> dict:
+        self.assertTrue(stdout.strip(), "no line on stdout for init")
+        return json.loads(stdout.splitlines()[-1])
+
+    def assert_failed(self, rc: int, stdout: str) -> None:
+        code, out, err = self.measure(rc, stdout)
+        self.assertEqual(code, 1, err)
+        self.assertEqual(self.last(out)["error"], "failed", out)
+        self.assertNotIn("the suite runs no test", out + err)
+
+    def test_a_runners_no_tests_line_is_kind_no_tests_with_its_evidence(self) -> None:
+        for rc in (1, 2, 5, 123, 126, 137):
+            with self.subTest(rc=rc):
+                code, out, err = self.measure(rc, "noise from the run\n" + self.LINE)
+                self.assertEqual(code, 1, err)
+                self.assertEqual(self.last(out), {"error": "no-tests", "reason": self.EVIDENCE})
+
+    def test_the_line_of_mutation_baseline_uses_inits_words(self) -> None:
+        for init in (True, False):
+            with self.subTest(init=init):
+                code, _, err = self.measure(1, self.LINE, init=init)
+                self.assertEqual(code, 1, err)
+                self.assertIn(f"the suite runs no test: {self.EVIDENCE}", err)
+
+    def test_the_words_stay_on_one_line_whatever_the_evidence_holds(self) -> None:
+        line = json.dumps({"error": "no-tests", "reason": "Ran 0 tests\nNO TESTS RAN"}) + "\n"
+        code, _, err = self.measure(1, line, init=False)
+        self.assertEqual(code, 1, err)
+        said = [ln for ln in err.splitlines() if "the suite runs no test:" in ln]
+        self.assertEqual(len(said), 1, err)
+        self.assertIn("the suite runs no test: Ran 0 tests NO TESTS RAN", said[0])
+
+    def test_no_line_or_garbage_is_a_run_that_failed(self) -> None:
+        for label, stdout in (
+            ("nothing on stdout", ""),
+            ("blank lines only", "\n\n"),
+            ("garbage", "Traceback (most recent call last):\n"),
+            ("cut JSON", '{"error": "no-tests", "reason": "x"\n'),
+            ("a list", '["no-tests", "x"]\n'),
+            ("a string", '"no-tests"\n'),
+            ("a number", "5\n"),
+            ("an empty object", "{}\n"),
+        ):
+            with self.subTest(label):
+                self.assert_failed(1, stdout)
+
+    def test_only_the_last_line_is_read(self) -> None:
+        self.assert_failed(1, self.LINE + "one more line after it\n")
+
+    def test_a_reason_that_is_missing_empty_or_not_a_string_is_a_run_that_failed(self) -> None:
+        for label, data in (
+            ("missing", {"error": "no-tests"}),
+            ("empty", {"error": "no-tests", "reason": ""}),
+            ("null", {"error": "no-tests", "reason": None}),
+            ("a number", {"error": "no-tests", "reason": 5}),
+            ("a boolean", {"error": "no-tests", "reason": True}),
+            ("a list", {"error": "no-tests", "reason": ["no test ran"]}),
+            ("an object", {"error": "no-tests", "reason": {"text": "no test ran"}}),
+        ):
+            with self.subTest(label):
+                self.assert_failed(1, json.dumps(data) + "\n")
+
+    def test_another_error_value_is_a_run_that_failed(self) -> None:
+        for error in ("failed", "no-mutants", "timeout", "toolchain", "no tests", "NO-TESTS", "", None, 5):
+            with self.subTest(error=error):
+                self.assert_failed(1, json.dumps({"error": error, "reason": "x"}) + "\n")
+
+    def test_124_and_125_are_still_the_timeout_and_the_toolchain(self) -> None:
+        for rc, kind in ((124, "timeout"), (125, "toolchain")):
+            with self.subTest(rc=rc):
+                code, out, err = self.measure(rc, self.LINE)
+                self.assertEqual(code, rc, err)
+                self.assertEqual(self.last(out)["error"], kind, out)
+                self.assertNotIn("the suite runs no test", out + err)
+
+    def test_a_zero_exit_is_read_as_a_score_as_before(self) -> None:
+        self.assert_failed(0, self.LINE)
+        code, out, err = self.measure(0, self.LINE + '{"total": 5, "killed": 4, "score": 0.8}\n')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, '{"total": 5, "killed": 4, "score": 0.8}\n')
+
+
 class LaunchpadPromotePostmortemTests(unittest.TestCase):
     """Behavior of launchpad_cmd, promote_cmd, and postmortem_cmd."""
 
