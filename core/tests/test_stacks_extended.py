@@ -683,7 +683,7 @@ import pathlib, sys, time
 
 with open({log!r}, "a") as log:
     log.write("run\\n")
-if pathlib.Path("src/main/java/Calc.java").read_text() != {calc!r}:
+if pathlib.Path({source!r}).read_text() != {calc!r}:
     sys.exit(1)
 time.sleep(0.2)  # a build takes time: its reports are newer than the run's start
 for name, text in {reports!r}.items():
@@ -708,6 +708,10 @@ class JavaRunnerFindsNoTestTest(unittest.TestCase):
     and their `tests` attributes add up to 0, the Java runner finds no test:
     exit 1, the no-tests line, no mutant. Otherwise nothing changes."""
 
+    RUNNER = "stacks/java/runners/mutation.sh"
+    SOURCE = "src/main/java/Calc.java"
+    CODE = _CALC
+
     def mutate(self, reports: dict[str, str], stale: dict[str, str] | None = None, status: int = 0):
         """The runner over one mutable class. REPORTS are written by the test
         command during the run; STALE are there, an hour old, before it."""
@@ -718,8 +722,10 @@ class JavaRunnerFindsNoTestTest(unittest.TestCase):
         repo = self.repo = _write(
             Path(tmp.name) / "repo",
             {
-                "src/main/java/Calc.java": _CALC,
-                "build.py": _FAKE_BUILD.format(calc=_CALC, log=str(log), reports=reports, status=status),
+                self.SOURCE: self.CODE,
+                "build.py": _FAKE_BUILD.format(
+                    source=self.SOURCE, calc=self.CODE, log=str(log), reports=reports, status=status
+                ),
                 **(stale or {}),
             },
         )
@@ -730,10 +736,10 @@ class JavaRunnerFindsNoTestTest(unittest.TestCase):
         env.pop("MUTATION_SAMPLE", None)
         env.pop("MUTATION_SEED", None)
         proc = subprocess.run(
-            ["sh", str(ROOT / "stacks/java/runners/mutation.sh"), "src/main", "python3 build.py"],
+            ["sh", str(ROOT / self.RUNNER), "src/main", "python3 build.py"],
             cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=300,
         )
-        self.assertEqual((repo / "src/main/java/Calc.java").read_text(encoding="utf-8"), _CALC)
+        self.assertEqual((repo / self.SOURCE).read_text(encoding="utf-8"), self.CODE)
         runs = log.read_text(encoding="utf-8").splitlines()
         return proc, len(runs)
 
@@ -806,6 +812,16 @@ class JavaRunnerFindsNoTestTest(unittest.TestCase):
         self.assertIn("does not pass", proc.stderr)
         self.assertEqual(proc.stdout.strip(), "")
         self.assertEqual(runs, 1)
+
+
+class KotlinRunnerFindsNoTestTest(JavaRunnerFindsNoTestTest):
+    """docs/adr/0150, amendment of 2026-12-26 §1: Kotlin takes the Java rule
+    word for word, with the same reason. Every case above, on the Kotlin
+    runner and a Kotlin source."""
+
+    RUNNER = "stacks/kotlin/runners/mutation.sh"
+    SOURCE = "src/main/kotlin/Calc.kt"
+    CODE = "class Calc {\n  fun add(a: Int, b: Int): Int { return a + b }\n}\n"
 
 
 if __name__ == "__main__":
