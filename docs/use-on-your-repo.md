@@ -321,10 +321,12 @@ NO-GO that names the socket. It never falls back to the workbench.
   a score not above `MUTATION_MARGIN`, which could refuse nothing. "Runs no
   test" is said only where a tool states it (ADR 0150): Python's test
   command exited 5, the code unittest and pytest use for no test run; the
-  Java runner's clean run passed and the JUnit reports it wrote count 0
-  tests; or package.json's `scripts.test` is npm's placeholder. The other
-  stacks still give the generic reason, and their score of 0.0 does not
-  prove that tests ran. With "runs no test" the line ends with the next
+  Java or Kotlin runner's clean run passed and the JUnit reports it wrote
+  count 0 tests; or package.json's `scripts.test` is npm's placeholder.
+  Go, .NET, PHP, Ruby, Rust and Swift still give the generic reason. Their
+  tools exit 0 and write no report when no test runs, and so does Gradle 8
+  for Java and Kotlin. On those stacks a score of 0.0 does not prove that
+  tests ran. With "runs no test" the line ends with the next
   step: add a first test that `TEST_CMD` runs, then run init again; lights-out
   writes no test for you. With scope `.`,
   even a change to the README is refused. The gate's own line says

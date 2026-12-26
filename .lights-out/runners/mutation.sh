@@ -39,7 +39,7 @@
 # that executed its statement in the clean run, recorded per test by
 # coverage.py through hook/sitecustomize.py; no test when none did, the
 # whole suite when the statement ran outside any test or the clean run
-# recorded no test (docs/adr/0076, select.py).
+# recorded no test (docs/adr/0076, reach.py).
 #
 # MUTATION_SAMPLE=<n> with MUTATION_SEED=<seed> (docs/adr/0147 §2): when
 # more than n mutants are pending, n of them are drawn, the n whose SHA-256
@@ -135,7 +135,7 @@ cr_cmd=$test_cmd
 if [ "$selection" = on ]; then
   mkdir "$work/select"
   rc=0
-  "$bin/python" "$here/select.py" map "$module" "$work/cov" "$work/select" >&2 || rc=$?
+  "$bin/python" "$here/reach.py" map "$module" "$work/cov" "$work/select" >&2 || rc=$?
   rm -rf "$work/cov"
   case $rc in
     0)
@@ -143,12 +143,12 @@ if [ "$selection" = on ]; then
       : > "$work/select/runs"
       LIGHTS_OUT_SELECT_DIR=$work/select
       export LIGHTS_OUT_SELECT_DIR
-      cr_cmd=$(python3 -c 'import shlex, sys; print(shlex.join(["python3", sys.argv[1], "run"]))' "$here/select.py") ;;
+      cr_cmd=$(python3 -c 'import shlex, sys; print(shlex.join(["python3", sys.argv[1], "run"]))' "$here/reach.py") ;;
     3)
       printf 'mutation.sh: no per-test coverage from the clean run (no unittest.TestCase ran under the hook); every mutant runs the whole suite\n' >&2
       selection=off ;;
     *)
-      printf 'mutation.sh: select.py map failed (exit %s)\n' "$rc" >&2
+      printf 'mutation.sh: reach.py map failed (exit %s)\n' "$rc" >&2
       exit 1 ;;
   esac
 elif [ "${MUTATION_SELECT:-on}" = off ]; then

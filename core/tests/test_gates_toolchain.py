@@ -352,7 +352,7 @@ class Python3InTheThrowawayImage(Tmp):
         return status, calls
 
     def test_a_python_runner_gets_python3_installed_before_copy(self):
-        for runner in ("score.py", "select.py"):
+        for runner in ("score.py", "reach.py"):
             with self.subTest(runner=runner):
                 text = self.containerfile({"mutation.sh": "echo\n", runner: "print()\n"})
                 kinds = [w for w, _ in self.instructions(text)]

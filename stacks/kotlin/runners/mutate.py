@@ -40,6 +40,60 @@ def parse_mutation_lines(raw: str) -> tuple[bool, dict[str, list[tuple[int, int]
     return True, ranges
 
 
+REPORT_DIRS = (os.path.join("target", "surefire-reports"), os.path.join("build", "test-results"))
+
+
+def junit_tests_run(cwd: str, since: float) -> int | None:
+    """Tests counted by the JUnit XML reports the clean run wrote, or None.
+
+    Only `TEST-*.xml` under target/surefire-reports/ or build/test-results/
+    modified since the run started (docs/adr/0150 §2). None when there is no
+    such report or one cannot be read: then nothing is claimed."""
+    reports = []
+    for rel in REPORT_DIRS:
+        base = os.path.join(cwd, rel)
+        for root, _dirs, files in os.walk(base):
+            for name in files:
+                if name.startswith("TEST-") and name.endswith(".xml"):
+                    path = os.path.join(root, name)
+                    try:
+                        if os.path.getmtime(path) >= since:
+                            reports.append(path)
+                    except OSError:
+                        return None
+    if not reports:
+        return None
+    total = 0
+    for path in reports:
+        count = _report_tests(path)
+        if count is None:
+            return None
+        total += count
+    return total
+
+
+def _report_tests(path: str) -> int | None:
+    """The `tests` count of one JUnit XML report, or None if it does not parse."""
+    import xml.etree.ElementTree as ET  # nosec B405 - the suite's own reports, in the throwaway toolchain
+
+    try:
+        root = ET.parse(path).getroot()  # nosec B314 - as above; expat refuses entity expansion bombs
+    except (OSError, ET.ParseError):
+        return None
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite")) if root.tag == "testsuites" else []
+    if root.tag == "testsuites" and root.get("tests") is not None:
+        suites = [root]
+    if not suites:
+        return None
+    total = 0
+    for suite in suites:
+        raw = suite.get("tests")
+        if raw is None or not raw.strip().isdigit():
+            return None
+        total += int(raw)
+    return total
+
+
 def in_ranges(line: int, ranges: list[tuple[int, int]]) -> bool:
     return any(a <= line <= b for a, b in ranges)
 
@@ -291,6 +345,7 @@ def main(argv: list[str]) -> int:
     scoped, ranges_by_file = parse_mutation_lines(os.environ.get("MUTATION_LINES", ""))
 
     t0 = time.monotonic()
+    started = float(int(time.time()))  # whole seconds: a coarse mtime still counts
     rc, clean_out, _ = run_suite(cwd, test_cmd)
     if clean_out:
         sys.stderr.write(clean_out)
@@ -299,6 +354,16 @@ def main(argv: list[str]) -> int:
             f"mutation.sh: the unmutated test suite does not pass ({test_cmd}); not a mutation score",
             file=sys.stderr,
         )
+        return 1
+    if junit_tests_run(cwd, started) == 0:
+        # A suite that passed by running nothing is not a suite: no mutant
+        # can be killed (docs/adr/0150 §2).
+        print(
+            f"mutation.sh: the unmutated test suite runs no test ({test_cmd}: its JUnit reports count 0); "
+            "not a mutation score",
+            file=sys.stderr,
+        )
+        print(json.dumps({"error": "no-tests", "reason": "the clean run passed and its JUnit reports count 0 tests"}))
         return 1
     elapsed = max(1.0, time.monotonic() - t0)
     timeout = 10.0 * elapsed

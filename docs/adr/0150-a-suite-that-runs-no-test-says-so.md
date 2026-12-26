@@ -1,6 +1,7 @@
 # ADR 0150 — A suite that runs no test says so
 
 - Status: accepted (the owner approved the plan and the board target, c = 4, on 2026-12-26)
+- Amended 2026-12-26 (the follow-up §2 names): the seven runners it left unchanged were measured. Kotlin takes the Java rule; Go, .NET, PHP, Ruby, Rust and Swift stay unchanged; the Python runners' `select.py` is renamed `reach.py`. See "Amendment 2026-12-26" at the end.
 - Date: 2026-12-26
 - Milestone: M107
 - Amends: [ADR 0143](0143-real-repository-fixes.md) §1 (a fifth reason) and §5 (npm's placeholder has a reason of its own, and is still not fixed); [ADR 0042](0042-gates-anywhere-init-and-the-toolchain-contract.md) §1 (a runner that exits non-zero may end with one error line)
@@ -60,3 +61,50 @@ On the landing branch, the board prints `GO: real-repos — 8/8 measured, contro
 | swagger-petstore | a score of 0.0 (0/78 mutants killed) … | the suite runs no test: the clean run passed and its JUnit reports count 0 tests | no-baseline | rolled back |
 
 Verified on that run: surefire writes a `TEST-*.xml` with `tests="0"` for petstore's empty class.
+
+## Amendment 2026-12-26
+
+**Context.** §2 left Go, Kotlin, .NET, PHP, Ruby, Rust and Swift unchanged because nobody had measured them, and §Consequences warned that a 0.0 from them proves nothing. They were measured on GitHub runners, in the toolchain images `core/stacks.py` drafts, with the test command it drafts. Each stack got a planted repository with no test, one with an empty test file or class, and a control with one passing test (runs 51995290308 and 51996029338):
+
+| Tool | No test | Empty test file or class | Control |
+|---|---|---|---|
+| `go test ./...`, Go 1.24 | 0 | 0 | 0 |
+| `gradle test`, Kotlin, Gradle 8 | 0, no report | 0, no report | 0, `TEST-*.xml` with `tests="1"` |
+| `gradle test`, Kotlin, Gradle 9 | 0, no report | 1 | 0, `tests="1"` |
+| `mvn test`, Kotlin, surefire 3.5.2 | 0, no report | JUnit 5 declared: 0, no report; no JUnit: 0, `TEST-CalcTest.xml` with `tests="0"` | 0, `tests="1"` |
+| `dotnet test`, SDK 8.0 and 9.0, VSTest | 0 | 0 | 0 |
+| `vendor/bin/phpunit`, PHPUnit 10, 11, 12 | empty `tests/`: 0; no `tests/`: 2 | 1 | 0 |
+| `bundle exec rspec`, Ruby 3.3 | 0 | 0 | 0 |
+| `bundle exec rake test`, minitest | 0 | 0 | 0 |
+| `cargo test`, Rust 1.85 | 0 | 0 | 0 |
+| `swift test`, Swift 6.0 | 1 | 0 | 0 |
+
+None of these commands writes a report by default, except Gradle and surefire. A non-zero exit is already "the suite does not pass": the generic reason, never a number. An exit 0 is followed only by the tool's wording (`[no test files]`, `No tests executed!`, `0 examples`, `running 0 tests`, `Executed 0 tests`, `No test is available`), which §2 does not read.
+
+Python's own runner was checked on the same runs. `stacks/python/runners/select.py` shadows the standard library's `select` module wherever that module is not built into the interpreter: Python puts a script's own directory first on `sys.path`, and `socket` imports `selectors`, which imports `select`. In the official `python:3.11-slim`, `3.12-slim` and `3.13-slim` images, a `select.py` beside a script that imports `socket` is the one imported. It is not in `3.14-slim`, nor in Ubuntu 24.04's own Python 3.12, where `select` is built in. End to end (run 51996280498), the runner at 3bb55df fails every run whose suite has a test, at `select.py map failed (exit 1)`, on 3.12 and 3.13, and scores 9 of 11 on 3.14. Renamed, it scores 9 of 11 on all three.
+
+**Decision.**
+
+1. **Kotlin takes the Java rule, word for word.** `stacks/kotlin/runners/mutate.py` gets §2's check from `stacks/java/runners/mutate.py`, with the same reason. The fact is surefire's: a test class with no test, and no JUnit declared (petstore's case), gives a fresh `TEST-*.xml` with `tests="0"` and exit 0. End to end on `maven:3.9-eclipse-temurin-21` (run 51996280498), that repository ends `no-tests` before any mutant, and the control kills 3 of 3. Gradle writes no report for a class with no test. On Gradle 8 the clean run exits 0, so nothing is claimed, and Kotlin and Java on Gradle 8 can still give a 0.0 that proves nothing. Gradle 9 exits 1 (`failOnNoDiscoveredTests`), the generic reason. The same is true when surefire runs JUnit 5 on an empty class: no report, nothing claimed.
+2. **Go, .NET, PHP, Ruby, Rust and Swift: unchanged.** Their tools state nothing beyond the exit code, and that code is 0 for at least one layout with no test. Their 0.0 still proves nothing, and the board's reason for them stays the generic one.
+3. **`select.py` becomes `reach.py`**, in `stacks/python/runners/` and its copy in `.lights-out/runners/`. No standard library module has that name. It is ADR 0076's file under a new name, and nothing else changes. A repository that copied the runners before keeps `select.py` until `./go init` copies them again (ADR 0033). If its runners' Python is 3.11 to 3.13 from the official images, its mutation runs with a test fail until then.
+
+**Alternatives rejected.**
+
+- **Asking the tool for a report through the environment.** `GOFLAGS=-json` would give test2json's documented `skip` action for a package with no test. But `GOFLAGS` reaches every `go` command in `TEST_CMD`, and `go vet -json` exits 0 with findings, so `go vet ./... && go test ./...` would stop failing. `SPEC_OPTS=--fail-if-no-examples` turns RSpec's "no example" into exit 1, the code of every failure. The VSTest TRX logger, PHPUnit's `--log-junit` and `swift test --xunit-output` need a flag in the repository's command, and lights-out does not rewrite that command (ADR 0143).
+- **Reading the wording.** §2 already rejects it: the text belongs to the tool and changes between versions.
+- **The Microsoft.Testing.Platform exit code 8 ("zero tests ran").** Only the test executable returns it. On SDK 9, `dotnet test` turns it into 1, and VSTest, which the templates still use, returns 0.
+- **`python3 -P` instead of the rename.** The flag has to go into every place that starts the file, and cosmic-ray starts it with whatever `python3` comes first on `PATH`. The rename works on any interpreter.
+
+**Consequences.**
+
+- **The one that will hurt:** §Consequences still holds for six stacks, and for Java and Kotlin on Gradle 8. On the board, a 0.0 from them needs someone to read the log before it is called a weak suite.
+- The Kotlin runner is as strict as the Java one: with a suite that runs zero tests and a baseline set by hand, the gate turns from GO to NO-GO.
+- No runner copy changes for Kotlin: no workload ships one. The Python copy in `.lights-out/runners/` changes with the original, and `ci/init.sh` checks that they match.
+- Golden rule: `./go demo` does not run `init`'s baseline. The Python runner it copies only changes a file name. No key, no account.
+
+| Number | Value | Provenance |
+|---|---|---|
+| Exit codes in the table | as listed | Measured: runs 51995290308, 51996029338 |
+| Python versions where `select.py` shadows | 3.11, 3.12, 3.13 (official images) | Measured: run 51995290308; end to end on 3.12 and 3.13, run 51996280498 |
+| Kotlin end to end | `no-tests`; control 3/3 killed | Measured: run 51996280498 |

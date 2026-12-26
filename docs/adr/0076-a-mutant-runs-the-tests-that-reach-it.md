@@ -2,6 +2,7 @@
 
 - Status: accepted (amends ADR 0015 §3 [the test command runs whole for every mutant]; keeps ADR 0074's amendment [the shards])
 - Amended by [ADR 0148](0148-a-go-mutant-runs-the-test-packages-that-link-it.md) (2026-12-22): its Go counterpart selects by test binary, not by test
+- Amended by [ADR 0150](0150-a-suite-that-runs-no-test-says-so.md) (amendment of 2026-12-26): `runners/select.py` is now `runners/reach.py`, because the old name shadows the standard library's `select` module on Python 3.11 to 3.13 from the official images
 - Date: 2026-11-11
 
 ## Context

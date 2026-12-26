@@ -1,6 +1,6 @@
 """Which tests a mutant runs (docs/adr/0076), for mutation.sh.
 
-    python select.py map <package> <coverage dir> <out dir>
+    python reach.py map <package> <coverage dir> <out dir>
         After the clean run, with the runners' interpreter (coverage.py):
         combines the per-process data in <coverage dir> into <out dir>/map.json,
         each statement of the package's files with the tests that executed
@@ -8,7 +8,7 @@
         files to <out dir>/pristine. Exit 3, nothing written, when no test
         context was recorded: coverage cannot say.
 
-    python3 select.py run
+    python3 reach.py run
         cosmic-ray's test command. LIGHTS_OUT_SELECT_DIR is <out dir>,
         <out dir>/command the repository's test command. Finds the mutated
         file and lines against the pristine copy, from the current
@@ -16,6 +16,12 @@
         command: whole, with the selected tests only, or not at all (exit 0,
         the mutant survives) when no test executed its statement. Appends
         "none", "some" or "all" to <out dir>/runs for the runner's tally.
+
+Not select.py: Python puts a script's own directory first on sys.path,
+so a file named select.py shadows the standard library's select module
+wherever that module is not built in (socket imports selectors, which
+imports select). Measured on Linux in the official python 3.11 to 3.13
+images (docs/adr/0150, amendment of 2026-12-26).
 """
 
 import ast
@@ -169,7 +175,7 @@ def main(argv):
         return build(*argv[2:5])
     if argv[1:] == ["run"]:
         return run()
-    print("usage: select.py map <package> <coverage dir> <out dir> | select.py run", file=sys.stderr)
+    print("usage: reach.py map <package> <coverage dir> <out dir> | reach.py run", file=sys.stderr)
     return 2
 
 
