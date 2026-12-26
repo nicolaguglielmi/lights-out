@@ -3,7 +3,11 @@
 Python puts a script's own directory first on sys.path, so a file beside the
 runners that is named like a standard library module can be imported in its
 place: select.py shadowed `select`, which `socket` imports. The coverage
-selector is reach.py, in both copies of the runners.
+selector is reach.py.
+
+Only stacks/python/runners is read here. Its copy, .lights-out/runners, is
+the one self swaps for the base's before it runs these tests (docs/adr/0049
+§1), and ci/init.sh already holds it byte-identical to this one at HEAD.
 """
 
 import subprocess
@@ -12,7 +16,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-COPIES = ("stacks/python/runners", ".lights-out/runners")
+COPIES = ("stacks/python/runners",)
 
 # What a script in the directory argv[1] sees: that directory first on
 # sys.path, then `socket`, which imports `selectors` and so `select`.
