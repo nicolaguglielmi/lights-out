@@ -411,6 +411,25 @@ skill, off (ADR 0144), and the first-day fixes on your own repository
   signed images, `lights-out-gates` `1.1.0` on PyPI, synced Actions, wiki,
   and Marketplace drafts.
 
+### Release 1.2.0 (prepared 2026-12-27)
+
+1.1.0 plus `M103`–`M107`: the observed port and `image-inputs.sh`
+(ADR 0146), the sampled baseline over the repository's own code
+(ADR 0147), Go mutants that run the packages linking them (ADR 0148),
+band pause and ticket close (ADR 0149), the no-test reason on every
+runner that states it (ADR 0150), the audited freeze, and the Python
+mutation runner on 3.11 to 3.14.
+
+- [x] **The release commit**: wrapper `lights-out` (`version=1.2.0`),
+  `pyproject.toml`, the three plugin manifests, Actions, CI surfaces,
+  `site/index.html`, active docs at `1.2.0`, and prose in
+  `docs/releases/v1.2.0.md`.
+- [ ] **On `main` through green workflows** (package, self, stranger,
+  podman, ci, site), then **a dry run** of `package.yml`
+  (`workflow_dispatch`, `dry_run`), then **tag `v1.2.0`** to publish both
+  signed images, `lights-out-gates` `1.2.0` on PyPI, synced Actions, wiki,
+  and Marketplace drafts.
+
 ### The Python package on PyPI (M35)
 
 The light tier, `lights-out-gates --light`, is a Python package built from
