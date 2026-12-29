@@ -1,6 +1,6 @@
 # ADR 0151 — Two disjoint tickets that break main together: measured first, declared symbols only on the numbers
 
-- Status: proposed (phase A measured; phase B waits for the owner's decision on these numbers)
+- Status: proposed (phase A measured; the owner chose §3's fix first, built in the amendment of 2026-12-30; phase B not built)
 - Date: 2026-12-29
 - Milestone: M109
 - Builds on: [ADR 0053](0053-tests-that-prove-and-tickets-that-wait.md) §5 (two open tickets never hold the same file), [ADR 0056](0056-main-always-green-without-a-queue.md) (main checked after merge, bisect, revert, rework), [ADR 0120](0120-auto-spec-split-parallel-fleet-and-m24-harness.md) (`core/runner.py --workers N`)
@@ -56,6 +56,31 @@ On the development machine, 2026-12-29, branch `land/m109-declared-scopes`:
 
 ## Consequences
 
-- `./go ci` gains one gate, `collision`, which takes about 13 s on the development machine. It needs git, make and python3, which the toolchain already has.
+- `./go ci` gains one gate, `collision`: about 13 s on the development machine with two runs, 25–45 s with the amendment's third. It needs git, make and python3, which the toolchain already has.
 - With phase B, the gate's line will change to say that 0002 waited and main stayed green.
-- §3 matters even if phase B is never built: with the fleet at two or more workers, today's file-level hold misses overlapping tickets that are assigned together.
+- §3 mattered even without phase B: with the fleet at two or more workers, the file-level hold missed overlapping tickets that were assigned together. The amendment of 2026-12-30 closes it on one host.
+- The logbook (`core/logbook.py`, `perimeters_held`) still marks a holder as holding by its state alone, so a ticket whose assign is running shows as not holding until `pr-opened`. Its schema does not change; showing the claim there is a follow-up.
+
+## Amendment 2026-12-30: the hold holds from the moment `assign` starts
+
+The owner chose §3's fix first, as its own change, and phase B is not built (2026-12-30: "prima il fix della tenuta dei perimetri"). This amends [ADR 0053](0053-tests-that-prove-and-tickets-that-wait.md) §5 for the fleet of [ADR 0120](0120-auto-spec-split-parallel-fleet-and-m24-harness.md).
+
+1. **A claim is recorded with the ticket's history.** When `core/assign.py` admits a ticket, it writes the ticket's globs under `tickets`, as before. Beside them, under `claims`, it writes the number of entries in the ticket's own `history` at that moment: `{"tickets": {<id>: [<glob>, ...]}, "claims": {<id>: <n>}}`. `tickets` keeps its shape, so the logbook and every other reader are unchanged.
+2. **A holder at `opened` holds while its assign runs.** A listed ticket holds its perimeter when its document is in a HOLDING state, as before, or when its document is `opened` and its history still has exactly the `claims` count. The tower writes nothing to a ticket's document while a step runs. It appends one entry when the step ends: `pr-opened` on success, which is HOLDING, or the failed attempt, which ends the claim. So a ticket holds from the moment its assign admits it, for the worker's whole run, and stops holding when that assign fails. A ticket listed with no claim (a document written before this amendment) is judged by its state alone, as before. A tower killed during an assign leaves the claim standing: the ticket keeps holding until `./go resume` (whose own history entry ends the claim) or until its document moves. That fails closed, never open.
+3. **One assign at a time reads and writes `perimeters/held`.** Reading the document, reading each holder's state, judging the overlap and writing the document happen under an exclusive `flock` on `.crew/perimeters.lock` (`PERIMETERS_LOCK` names another file). Only that check is serialized; the worker's run is not. The lock is local to one host, like ADR 0120's fleet. Assigns on two hosts sharing one StateStore are not covered; that needs a compare-and-set write in the StateStore port, which is not built.
+4. **The waiting line** names the holder's state, and for a claim at `opened` it says that the holder's assign is running.
+5. **The proof.**
+   - `core/tests/test_assign.py`, from this amendment: a claim count is written beside the globs; a holder at `opened` whose history still has its claim count holds, and one whose history grew does not; an entry with no claim at `opened` releases, as before; two assigns run at once on overlapping perimeters, so that exactly one is admitted; two run at once on disjoint perimeters, so that both entries are kept.
+   - `ci/collision.sh` gains a third run, **overlap**. Ticket 0002's perimeter also claims `app/metrics.py`, and both tickets are opened together at `--workers 2`. One is admitted and lands; the other waits at `opened` with its assign refused; `./go resume` then sends it through to `held`. In the collision run, `perimeters/held` lists both tickets after the two concurrent assigns: a lost entry is now NO-GO, not a line on stderr. The line ends `; overlapping perimeters: <ticket> waited`.
+
+### Measured after the fix
+
+On the development machine, 2026-12-30, `sh ci/collision.sh` and the same overlapping world:
+
+- **overlap:** with 0002's perimeter widened to claim `app/metrics.py`, exactly one ticket waited at `opened` at `--workers 2` in 9 of 9 runs (0001 in 4, 0002 in 5); before the fix both proceeded, in 5 of 5. The ticket that waited was sent through by `resume` and both ended `held` on a green main, in 9 of 9.
+- **held:** `perimeters/held` listed both tickets after their concurrent assigns in 9 of 9 collision runs; before the fix it lost one in 9 of 9.
+- **collision:** unchanged by the fix: +4 steps, +1 attempt and +1 revert in 10 of 10 runs, +2 gate runs in 9 and +3 in 1. The judge runs depend on how the two tickets' `mainline` steps interleave with their merges, which the runner does not fix. The culprit was the rename in 7 and the caller in 3.
+
+### Provenance of the amendment
+
+- 9 of 9, 4, 5, 10 of 10, 9 and 1, 7 and 3: measured, `sh ci/collision.sh` on the development machine, 2026-12-30, the first run after the fix and nine more. 5 of 5: §3's measurement before the fix.

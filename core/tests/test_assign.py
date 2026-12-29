@@ -7,12 +7,19 @@ StateStore document, `perimeters/held`. A ticket holds its perimeter while
 its own document is in pr-opened, ci-failed, ci-passed, review or
 needs-human; an overlap refuses the ticket (exit 1, nothing written), which
 then waits at `opened`. The stub ports are file-backed, as in test_tower.py.
+
+The Claims and Concurrent cases are written from docs/adr/0151's amendment of
+2026-12-30: a ticket holds from the moment its assign admits it (a claim
+count beside its globs), and one assign at a time reads and writes the
+document.
 """
 
 import contextlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,7 +30,10 @@ ENV = {"TRACKER": "stub-tracker", "STATE_STORE": "stub-state"}
 
 STUBS = {
     "adapters/stub-tracker/get.sh": 'f="tickets/$1.md"\n[ -f "$f" ] || exit 1\ncat "$f"\n',
-    "adapters/stub-state/get.sh": '[ ! -f fail-get ] || exit 2\nf="state/$1.$2.json"\n[ -f "$f" ] || exit 1\ncat "$f"\n',
+    # slow-held widens the window between reading perimeters/held and writing it.
+    "adapters/stub-state/get.sh": '[ ! -f fail-get ] || exit 2\n'
+                                  '[ ! -f slow-held ] || [ "$1" != perimeters ] || sleep 0.5\n'
+                                  'f="state/$1.$2.json"\n[ -f "$f" ] || exit 1\ncat "$f"\n',
     "adapters/stub-state/put.sh": '[ ! -f fail-put ] || exit 1\ncat > "state/$1.$2.json"\n',
 }
 
@@ -111,12 +121,26 @@ class AssignCase(unittest.TestCase):
         (self.root / "state" / f"tickets.{ticket_id}.json").write_text(
             json.dumps({"id": ticket_id, "state": state}))
 
+    def set_doc(self, ticket_id, state, entries):
+        """A document at STATE whose history has ENTRIES entries."""
+        history = [{"step": "open", "state": "opened"}] + [{"step": "assign", "state": "opened",
+                                                            "error": "step exited 1"}] * (entries - 1)
+        (self.root / "state" / f"tickets.{ticket_id}.json").write_text(
+            json.dumps({"id": ticket_id, "state": state, "history": history}))
+
+    def held_doc(self):
+        path = self.root / "state" / "perimeters.held.json"
+        return json.loads(path.read_text()) if path.exists() else None
+
     def held(self):
         path = self.root / "state" / "perimeters.held.json"
         return json.loads(path.read_text())["tickets"] if path.exists() else None
 
-    def put_held(self, tickets):
-        (self.root / "state" / "perimeters.held.json").write_text(json.dumps({"tickets": tickets}))
+    def put_held(self, tickets, claims=None):
+        doc = {"tickets": tickets}
+        if claims is not None:
+            doc["claims"] = claims
+        (self.root / "state" / "perimeters.held.json").write_text(json.dumps(doc))
 
     def run_assign(self, ticket_id, env=ENV):
         out, err = io.StringIO(), io.StringIO()
@@ -214,6 +238,96 @@ class Claim(AssignCase):
         with contextlib.redirect_stderr(out):
             self.assertEqual(assign.main([], dict(ENV)), 2)
             self.assertEqual(assign.main(["0001"], {}), 2)
+
+
+class Claims(AssignCase):
+    """docs/adr/0151, amendment 2026-12-30, §1, §2, §4."""
+
+    def test_an_admitted_ticket_records_its_history_count_beside_its_globs(self):
+        self.write_ticket("0001", "svc/a.py")
+        self.set_doc("0001", "opened", 2)
+        self.assertEqual(self.run_assign("0001")[0], 0)
+        self.assertEqual(self.held_doc(), {"tickets": {"0001": ["svc/a.py"]}, "claims": {"0001": 2}})
+
+    def test_a_holder_at_opened_whose_assign_still_runs_holds(self):
+        self.write_ticket("0002", "svc/a.py")
+        self.put_held({"0001": ["svc/a.py"]}, {"0001": 1})
+        self.set_doc("0001", "opened", 1)
+        code, err = self.run_assign("0002")
+        self.assertEqual(code, 1)
+        self.assertIn("0002 waits", err)
+        self.assertIn("0001", err)
+        self.assertIn("assign", err.split("held while", 1)[1])
+        self.assertEqual(self.held_doc(), {"tickets": {"0001": ["svc/a.py"]}, "claims": {"0001": 1}},
+                         "a refused ticket writes nothing")
+
+    def test_a_holder_at_opened_whose_assign_ended_releases_and_is_dropped(self):
+        self.write_ticket("0002", "svc/a.py")
+        self.put_held({"0001": ["svc/a.py"]}, {"0001": 1})
+        self.set_doc("0001", "opened", 2)
+        self.set_doc("0002", "opened", 1)
+        self.assertEqual(self.run_assign("0002")[0], 0)
+        self.assertEqual(self.held_doc(), {"tickets": {"0002": ["svc/a.py"]}, "claims": {"0002": 1}})
+
+    def test_a_claim_held_past_opened_is_judged_by_the_state(self):
+        self.write_ticket("0002", "svc/a.py")
+        self.put_held({"0001": ["svc/a.py"]}, {"0001": 1})
+        self.set_doc("0001", "pr-opened", 2)
+        self.assertEqual(self.run_assign("0002")[0], 1)
+        self.set_doc("0001", "main-green", 5)
+        self.assertEqual(self.run_assign("0002")[0], 0)
+
+    def test_a_kept_holder_keeps_its_claim(self):
+        self.write_ticket("0002", "docs/*")
+        self.put_held({"0001": ["svc/a.py"]}, {"0001": 1})
+        self.set_doc("0001", "opened", 1)
+        self.set_doc("0002", "opened", 1)
+        self.assertEqual(self.run_assign("0002")[0], 0)
+        self.assertEqual(self.held_doc(), {"tickets": {"0001": ["svc/a.py"], "0002": ["docs/*"]},
+                                           "claims": {"0001": 1, "0002": 1}})
+
+    def test_a_claim_that_is_not_a_count_does_not_hold(self):
+        self.write_ticket("0002", "svc/a.py")
+        for claim in (True, "1", None):
+            self.put_held({"0001": ["svc/a.py"]}, {"0001": claim})
+            self.set_doc("0001", "opened", 1)
+            self.assertEqual(self.run_assign("0002")[0], 0, claim)
+
+    def test_the_lock_file_is_perimeters_lock_or_the_default(self):
+        self.write_ticket("0001", "svc/a.py")
+        self.assertEqual(self.run_assign("0001")[0], 0)
+        self.assertTrue((self.root / ".crew" / "perimeters.lock").is_file())
+        self.assertEqual(self.run_assign("0001", dict(ENV, PERIMETERS_LOCK="locks/held.lock"))[0], 0)
+        self.assertTrue((self.root / "locks" / "held.lock").is_file())
+
+
+class Concurrent(AssignCase):
+    """docs/adr/0151, amendment 2026-12-30, §3: two assigns at once, each in its own process."""
+
+    def assign_together(self, *tickets):
+        (self.root / "slow-held").touch()
+        env = dict(os.environ, **ENV, PYTHONPATH=str(Path(__file__).resolve().parents[2]))
+        procs = [subprocess.Popen([sys.executable, "-c", "import sys; from core import assign; "
+                                   f"sys.exit(assign.main([{t!r}]))"], cwd=self.root, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                 for t in tickets]
+        return [p.wait(timeout=60) for p in procs]
+
+    def test_two_overlapping_tickets_at_once_admit_exactly_one(self):
+        for t in ("0001", "0002"):
+            self.write_ticket(t, "svc/a.py")
+            self.set_doc(t, "opened", 1)
+        codes = self.assign_together("0001", "0002")
+        self.assertEqual(sorted(codes), [0, 1], codes)
+        self.assertEqual(len(self.held()), 1)
+
+    def test_two_disjoint_tickets_at_once_both_keep_their_entry(self):
+        self.write_ticket("0001", "svc/a.py")
+        self.write_ticket("0002", "docs/*")
+        for t in ("0001", "0002"):
+            self.set_doc(t, "opened", 1)
+        self.assertEqual(self.assign_together("0001", "0002"), [0, 0])
+        self.assertEqual(self.held(), {"0001": ["svc/a.py"], "0002": ["docs/*"]})
 
 
 if __name__ == "__main__":

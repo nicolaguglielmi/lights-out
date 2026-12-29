@@ -20,11 +20,17 @@ its own; each passes its suite alone, together they do not.
   collision: 0001 and 0002 opened together, the runner drains the bus.
   waiting:   0001 alone, drained; then 0002, whose worker starts from the
              main 0001 left and writes the call to the new name.
+  overlap:   0002's perimeter also claims app/metrics.py; both opened
+             together at --workers 2. Exactly one must wait at `opened`
+             (docs/adr/0151, amendment 2026-12-30), the other lands; then
+             `resume` sends the one that waited through to `held`.
 
 The line names the ticket whose merge was reverted and the difference
 between the two runs: tower steps (every history entry after `open`, failed
 ones included), judge runs (CI's and the main check's), dev-worker attempts
-and reverts. Which ticket is reverted depends on which merge lands first,
+and reverts, then which ticket waited in the overlap run. In the collision
+run `perimeters/held` must list both tickets after their concurrent
+assigns: a lost entry is NO-GO. Which ticket is reverted depends on which merge lands first,
 and the runner does not fix that order: when 0002's caller lands first, the
 rename is the culprit, and its second attempt can only keep the old name as
 an alias, since the caller is outside its perimeter. Seconds go to stderr
@@ -168,12 +174,27 @@ def waiting_run(root):
     return summary(root, env, began)
 
 
+def overlap_run(root):
+    env = world(root)
+    began = time.time()
+    for ticket in (RENAME, CALLER):
+        open_ticket(root, env, ticket)
+    wide = root / "tickets" / f"{CALLER}.md"
+    wide.write_text(wide.read_text() + "- `app/metrics.py`\n")
+    drain(root, env)
+    waited = sorted(t for t in (RENAME, CALLER) if get(root, env, "tickets", t).get("state") == "opened")
+    for ticket in waited:
+        run(root, env, "sh", "core/tower.sh", "resume", ticket)
+    drain(root, env)
+    return dict(summary(root, env, began), waited=waited)
+
+
 def landed(s):
     return s["main"] == "green" and all(v == "held" for v in s["states"].values())
 
 
-def evaluate(collision, waiting):
-    """(line, ok) from the two runs' summaries."""
+def evaluate(collision, waiting, overlap):
+    """(line, ok) from the three runs' summaries."""
     if not landed(waiting) or waiting["reverts"]:
         return (f"the waiting run did not land both tickets on a green main with no revert: "
                 f"main {waiting['main']}, {waiting['states']}, {waiting['reverts']} revert(s)"), False
@@ -185,10 +206,20 @@ def evaluate(collision, waiting):
                 "(docs/adr/0056 §4)"), False
     if len(collision["sent_back"]) != 1:
         return f"want one ticket sent back from main, got {collision['sent_back'] or 'none'}", False
+    if collision["held"] != sorted((RENAME, CALLER)):
+        return (f"perimeters/held lists {collision['held'] or 'nobody'} after two concurrent assigns: "
+                "an entry was lost (docs/adr/0151, amendment §3)"), False
+    if len(overlap["waited"]) != 1:
+        return (f"overlapping perimeters at --workers {WORKERS}: want exactly one ticket waiting at opened, "
+                f"got {overlap['waited'] or 'none'} (docs/adr/0151, amendment §2)"), False
+    if not landed(overlap):
+        return (f"the overlap run did not land both tickets after the resume: main {overlap['main']}, "
+                f"{overlap['states']}"), False
     culprit = collision["sent_back"][0]
     delta = {k: collision[k] - waiting[k] for k in ("steps", "gate_runs", "attempts", "reverts")}
     return (f"main red, {culprit} ({ROLE[culprit]}) reverted; against waiting +{delta['steps']} steps, "
-            f"+{delta['gate_runs']} gate runs, +{delta['attempts']} attempt(s), +{delta['reverts']} revert(s)"), True
+            f"+{delta['gate_runs']} gate runs, +{delta['attempts']} attempt(s), +{delta['reverts']} revert(s); "
+            f"overlapping perimeters: {overlap['waited'][0]} waited"), True
 
 
 def planted():
@@ -196,19 +227,25 @@ def planted():
     good = {"steps": 10, "gate_runs": 2, "attempts": 2, "reverts": 0, "main": "green",
             "states": {RENAME: "held", CALLER: "held"}, "sent_back": [], "held": [RENAME, CALLER], "seconds": 0}
     hit = dict(good, steps=17, gate_runs=6, attempts=3, reverts=1, sent_back=[CALLER])
+    waited = dict(good, waited=[CALLER])
     cases = {
-        "waiting run reverted": (hit, dict(good, reverts=1)),
-        "waiting run stuck": (hit, dict(good, states={RENAME: "held", CALLER: "opened"})),
-        "no collision": (good, good),
-        "main left red": (dict(hit, main="red"), good),
-        "a ticket not landed": (dict(hit, states={RENAME: "held", CALLER: "ci-failed"}), good),
-        "two culprits": (dict(hit, sent_back=[RENAME, CALLER]), good),
+        "waiting run reverted": (hit, dict(good, reverts=1), waited),
+        "waiting run stuck": (hit, dict(good, states={RENAME: "held", CALLER: "opened"}), waited),
+        "no collision": (good, good, waited),
+        "main left red": (dict(hit, main="red"), good, waited),
+        "a ticket not landed": (dict(hit, states={RENAME: "held", CALLER: "ci-failed"}), good, waited),
+        "two culprits": (dict(hit, sent_back=[RENAME, CALLER]), good, waited),
+        "an entry lost": (dict(hit, held=[RENAME]), good, waited),
+        "no ticket waited": (hit, good, dict(good, waited=[])),
+        "both waited": (hit, good, dict(good, waited=[RENAME, CALLER])),
+        "the waiter never landed": (hit, good, dict(waited, states={RENAME: "held", CALLER: "opened"})),
     }
-    for name, (c, w) in cases.items():
-        if evaluate(c, w)[1]:
+    for name, (c, w, o) in cases.items():
+        if evaluate(c, w, o)[1]:
             return f"the planted case '{name}' was judged GO"
-    line, ok = evaluate(hit, good)
-    if not ok or "+7 steps, +4 gate runs, +1 attempt(s), +1 revert(s)" not in line:
+    line, ok = evaluate(hit, good, waited)
+    if not ok or not line.endswith("+7 steps, +4 gate runs, +1 attempt(s), +1 revert(s); "
+                                   f"overlapping perimeters: {CALLER} waited"):
         return f"the planted collision gave '{line}'"
     return ""
 
@@ -223,7 +260,7 @@ def main() -> int:
             print(f"{tool} is not installed")
             return 1
     results = {}
-    for name, how in (("collision", collision_run), ("waiting", waiting_run)):
+    for name, how in (("collision", collision_run), ("waiting", waiting_run), ("overlap", overlap_run)):
         with tempfile.TemporaryDirectory(prefix=f"lights-out-collision-{name}-") as tmp:
             try:
                 results[name] = how(Path(tmp))
@@ -231,12 +268,7 @@ def main() -> int:
                 print(f"the {name} run could not be built: {exc}")
                 return 1
         say(f"{name}: {json.dumps(results[name], sort_keys=True)}")
-    s = results["collision"]
-    if s["held"] != sorted((RENAME, CALLER)):
-        say(f"perimeters/held lists {s['held'] or 'nobody'} after two concurrent assigns: an entry was lost. "
-            "core/assign.py counts a holder only once its document is in a HOLDING state, and a ticket stays "
-            "`opened` for its whole assign step, so a concurrent assign drops it (docs/adr/0151, Measured)")
-    line, ok = evaluate(s, results["waiting"])
+    line, ok = evaluate(results["collision"], results["waiting"], results["overlap"])
     print(line)
     return 0 if ok else 1
 
