@@ -1,0 +1,25 @@
+diff --git a/app/metrics.py b/app/metrics.py
+index 9a4b76b..8ff0814 100644
+--- a/app/metrics.py
++++ b/app/metrics.py
+@@ -3,6 +3,6 @@
+ REQUESTS = {"GET /": 3, "GET /metrics": 1}
+ 
+ 
+-def metrics_text():
++def render_metrics():
+     """The page, one line per counter."""
+     return "".join(f'requests_total{{route="{r}"}} {n}\n' for r, n in sorted(REQUESTS.items()))
+diff --git a/tests/test_metrics.py b/tests/test_metrics.py
+index b933c06..662b0e0 100644
+--- a/tests/test_metrics.py
++++ b/tests/test_metrics.py
+@@ -5,4 +5,7 @@ from app import metrics
+ 
+ class MetricsTest(unittest.TestCase):
+     def test_one_line_per_counter(self):
+-        self.assertEqual(len(metrics.metrics_text().splitlines()), 2)
++        self.assertEqual(len(metrics.render_metrics().splitlines()), 2)
++
++    def test_the_old_name_is_gone(self):
++        self.assertFalse(hasattr(metrics, "metrics_text"))

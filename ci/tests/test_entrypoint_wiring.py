@@ -941,7 +941,7 @@ exit 0
         mk_text = (self.ws / "Makefile").read_text(encoding="utf-8")
         self.assertRegex(mk_text, r"CI_CHECKS\s*:?=.*\bcontract-v1\b")
         ci_line = next(ln for ln in mk_text.splitlines() if ln.startswith("CI_CHECKS"))
-        self.assertEqual(len(ci_line.split(":=", 1)[1].split()), 58)
+        self.assertEqual(len(ci_line.split(":=", 1)[1].split()), 59)  # M109 added collision (docs/adr/0151)
 
         res_cv1 = subprocess.run(
             ["sh", "ci/contract-v1.sh"],

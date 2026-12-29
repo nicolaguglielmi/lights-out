@@ -1,0 +1,28 @@
+diff --git a/app/report.py b/app/report.py
+new file mode 100644
+index 0000000..0809a2b
+--- /dev/null
++++ b/app/report.py
+@@ -0,0 +1,8 @@
++"""A one-line size report of the metrics page (docs/adr/0151)."""
++
++from app import metrics
++
++
++def metrics_report():
++    page = metrics.render_metrics()
++    return f"{len(page.encode())} bytes, {len(page.splitlines())} lines"
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+index 0000000..ceb7f97
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,8 @@
++import unittest
++
++from app import report
++
++
++class ReportTest(unittest.TestCase):
++    def test_bytes_and_lines(self):
++        self.assertEqual(report.metrics_report(), "71 bytes, 2 lines")

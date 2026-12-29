@@ -1,0 +1,6 @@
+{
+  "hand_written": true,
+  "model": null,
+  "attempt": 2,
+  "note": "Written by hand to measure two disjoint tickets that break main together (docs/adr/0151). No model produced this patch."
+}
