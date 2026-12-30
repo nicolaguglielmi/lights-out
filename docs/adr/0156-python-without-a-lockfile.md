@@ -57,6 +57,7 @@ ADR 0143 §5 kept the refusal because the deps gate needs pinned versions (ADR 0
 - The resolved lock is a snapshot. A dependency's new release with an advisory is not in it. It shows up when init resolves again, or when the repository commits a lock of its own.
 - `--universal` with the toolchain's Python as the floor: the lock covers every platform, so the deps gate judges dependencies that only Windows or macOS install, as `uv.lock` already does.
 - The workspace mode (`--workspace`) writes one resolved lock per service draft, each named `resolved-requirements.txt` in its own contract directory. Applying two of them into one `.lights-out/` is not covered.
+- ADR 0153's study of agent pull requests, judged with lights-out 1.2.0, stopped at init on a `requirements.txt` in 3 of 29: two list unpinned dependencies, which init now resolves (not re-run on them), and one includes `-r requirements.runtime.txt`, which init still refuses by name. Resolving `-r` and `-c` includes would mean copying every file they name and fingerprinting them all; it is not done here.
 - pytest still comes from `--with pytest` at run time when the manifest does not declare it, as in the pinned `requirements.txt` form, and the deps gate does not judge it.
 
 ## Provenance
