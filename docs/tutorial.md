@@ -1250,7 +1250,7 @@ run here.
 
 The same gates run from one script, `lights-out`, and an image.
 
-The images are published: `ghcr.io/nicolaguglielmi/lights-out-gates:1.2.0` for init and the gates, `ghcr.io/nicolaguglielmi/lights-out:1.2.0` for the rest.
+The images are published: `ghcr.io/nicolaguglielmi/lights-out-gates:1.3.0` for init and the gates, `ghcr.io/nicolaguglielmi/lights-out:1.3.0` for the rest.
 One install gives you both `lights-out` and `lights-out-gates`:
 
 ```sh
@@ -1264,7 +1264,7 @@ or download the wrapper of the same version directly with `curl`):
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.2.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.3.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -1335,7 +1335,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/lights-out@v1.2.0
+  - uses: nicolaguglielmi/lights-out@v1.3.0
 ```
 
 **Proven on one outside repository.** With `@v0.3.0` published, the Action
@@ -1355,8 +1355,8 @@ lights-out gates (Action test: a broken test, advisory, NO-GO and neutral expect
 ```
 *GitHub Actions run 52671542914 (workflow `package`), job action: the
 verdict and check-run lines of the three cases. The advisory run's NO-GO
-is a `neutral` check and its job stays green; `fail-on` comes with the
-release after 1.2.0.*
+is a `neutral` check and its job stays green; `fail-on` needs 1.3.0 or
+later.*
 
 Linux runners only. A fork PR's token cannot write checks: the post is
 skipped with a warning, and the job status still carries the verdict. Tags

@@ -430,6 +430,25 @@ mutation runner on 3.11 to 3.14.
   signed images, `lights-out-gates` `1.2.0` on PyPI, synced Actions, wiki,
   and Marketplace drafts.
 
+### Release 1.3.0 (prepared 2026-12-30)
+
+1.2.0 plus `M108`–`M115` and `M118`: a first suite proposed as a ticket
+(ADR 0154), overlapping tickets that wait under the fleet (ADR 0151), the
+Action's advisory mode and comment (ADR 0152), the front door, the agent
+pull-request study (ADR 0153), Python without a lockfile (ADR 0156), the
+Gemini CLI extension as the release's asset (ADR 0155), the site's replay,
+and the test command's own environment (ADR 0042, amendment 2026-12-30).
+
+- [x] **The release commit**: wrapper `lights-out` (`version=1.3.0`),
+  `pyproject.toml`, the three plugin manifests, Actions, CI surfaces,
+  `site/index.html`, active docs at `1.3.0`, and prose in
+  `docs/releases/v1.3.0.md`.
+- [ ] **On `main` through green workflows** (package, self, stranger,
+  podman, ci, site), then **a dry run** of `package.yml`
+  (`workflow_dispatch`, `dry_run`), then **tag `v1.3.0`** to publish both
+  signed images, `lights-out-gates` `1.3.0` on PyPI, synced Actions, wiki,
+  and Marketplace drafts.
+
 ### The Python package on PyPI (M35)
 
 The light tier, `lights-out-gates --light`, is a Python package built from
@@ -562,7 +581,7 @@ again the day you list.
   public repositories with the topic `gemini-cli-extension` daily and
   wants `gemini-extension.json` at the root of the repository or of the
   release archive (the releasing guide, read 2026-12-30). No second
-  repository (ADR 0155 §1): from the release after 1.2.0, the release job
+  repository (ADR 0155 §1): from 1.3.0 on, the release job
   attaches `lights-out-gemini.tar.gz`, the extension with its manifest at
   the root, as the release's only asset. After that release's draft is
   published as Latest: add the topic `gemini-cli-extension` to this

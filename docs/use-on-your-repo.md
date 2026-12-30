@@ -410,7 +410,7 @@ Without Python, download the wrapper of the same version directly:
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.2.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.3.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -916,7 +916,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/lights-out@v1.2.0
+  - uses: nicolaguglielmi/lights-out@v1.3.0
 ```
 
 - **A whole workflow to copy**: [`surfaces/github-actions/lights-out.yml`](../surfaces/github-actions/lights-out.yml)
@@ -960,16 +960,16 @@ steps:
   that the tests a change adds or changes fail on its base.
   `test-integrity` runs test-weakening, then mutation on the changed lines.
 - **Two standalone Actions** run one of those each:
-  `nicolaguglielmi/lights-out/actions/test-proof@v1.2.0` and
-  `nicolaguglielmi/lights-out/actions/test-integrity@v1.2.0`. Their sources
+  `nicolaguglielmi/lights-out/actions/test-proof@v1.3.0` and
+  `nicolaguglielmi/lights-out/actions/test-integrity@v1.3.0`. Their sources
   are `actions/test-proof/` and `actions/test-integrity/`. Each also has a
   repository of its own for its Marketplace page, with a copy at the same
-  version: `nicolaguglielmi/test-proof@v1.2.0` and
-  `nicolaguglielmi/test-integrity@v1.2.0`. They take `fail-on` and `comment`
+  version: `nicolaguglielmi/test-proof@v1.3.0` and
+  `nicolaguglielmi/test-integrity@v1.3.0`. They take `fail-on` and `comment`
   too.
-- `fail-on`, `comment`, the footer and `init --ci` come with the release
-  after 1.2.0. At `@v1.2.0` GitHub warns that the two inputs are unexpected
-  and ignores them.
+- `fail-on`, `comment`, the footer and `init --ci` need 1.3.0 or later. At
+  an earlier tag GitHub warns that the two inputs are unexpected and ignores
+  them.
 - Linux runners only. The Action needs docker.
 - A fork PR's token cannot write checks or comments. Each post is skipped
   with a warning, and the job status still carries the verdict.
@@ -1018,7 +1018,7 @@ Each coding CLI installs the same gates from its own catalog
 |---|---|---|
 | Claude Code | `claude plugin marketplace add nicolaguglielmi/lights-out`, then `claude plugin install lights-out@lights-out` | Anthropic's directory ([claude.ai/directory](https://claude.ai/directory)) once the owner submits it; a plugin added there loads in Claude Code as `lights-out@synced` |
 | Codex | `codex plugin marketplace add nicolaguglielmi/lights-out`, then `codex plugin add lights-out@lights-out` | this repository's marketplace |
-| Gemini CLI | `gemini extensions install https://github.com/nicolaguglielmi/lights-out`, from the release after 1.2.0; until then from a clone (below) | the gallery ([geminicli.com/extensions](https://geminicli.com/extensions/browse/)) indexes it once a release carries the extension and the repository has the topic `gemini-cli-extension` |
+| Gemini CLI | `gemini extensions install https://github.com/nicolaguglielmi/lights-out`, from 1.3.0 on | the gallery ([geminicli.com/extensions](https://geminicli.com/extensions/browse/)) indexes it once a release carries the extension and the repository has the topic `gemini-cli-extension` |
 
 Each runs the `lights-out-gates` package at its own version. Install it
 once (the Claude Code plugin can also fetch it through `uvx`, as its
@@ -1156,7 +1156,7 @@ skipped. `/hooks` itself was not run.
 ### The Gemini CLI extension
 
 The same gates in Gemini CLI, as the extension `lights-out-gemini` (its
-name must be its directory's). From the release after 1.2.0, every release
+name must be its directory's). From 1.3.0 on, every release
 carries it as its one asset, `lights-out-gemini.tar.gz`, and Gemini CLI
 installs it from this repository's URL (ADR 0155 §1):
 
@@ -1164,8 +1164,8 @@ installs it from this repository's URL (ADR 0155 §1):
 gemini extensions install https://github.com/nicolaguglielmi/lights-out
 ```
 
-Until that release, and for a commit that is not released, install it from
-a clone of this repository:
+For a commit that is not released, install it from a clone of this
+repository:
 
 ```bash
 gemini extensions install ./plugins/lights-out-gemini

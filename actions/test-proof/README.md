@@ -14,18 +14,18 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/test-proof@v1.2.0
+  - uses: nicolaguglielmi/test-proof@v1.3.0
 ```
 
 That repository holds a copy of this Action at the same version, for its Marketplace page. The same Action from the lights-out repository:
 
 ```yaml
-  - uses: nicolaguglielmi/lights-out/actions/test-proof@v1.2.0
+  - uses: nicolaguglielmi/lights-out/actions/test-proof@v1.3.0
 ```
 
 `fetch-depth: 0` is needed: the Action judges the range from the pull request's base, and a shallow checkout does not hold it. The Action prints one `GO` or `NO-GO` line and posts it as a check run on the pull request's head commit. Linux runners only: it needs docker.
 
-The line carries its evidence, for example `GO: test-proof — the changed tests (2 files) fail on the base 3851f2a`; the check's summary has each gate's own line, with where it ran, and ends with a footer naming the lights-out version that judged. `fail-on: never` makes the run advisory: a NO-GO is posted as a neutral check and the job stays green. GitHub counts a neutral check as passing, so make the check required only with the default, `no-go`. `comment: true`, with `pull-requests: write`, keeps one comment on the pull request up to date: each run edits it, none adds another. Both inputs come with the lights-out release after 1.2.0 ([ADR 0152](https://github.com/nicolaguglielmi/lights-out/blob/main/docs/adr/0152-the-action-people-adopt.md)).
+The line carries its evidence, for example `GO: test-proof — the changed tests (2 files) fail on the base 3851f2a`; the check's summary has each gate's own line, with where it ran, and ends with a footer naming the lights-out version that judged. `fail-on: never` makes the run advisory: a NO-GO is posted as a neutral check and the job stays green. GitHub counts a neutral check as passing, so make the check required only with the default, `no-go`. `comment: true`, with `pull-requests: write`, keeps one comment on the pull request up to date: each run edits it, none adds another. Both inputs need 1.3.0 or later ([ADR 0152](https://github.com/nicolaguglielmi/lights-out/blob/main/docs/adr/0152-the-action-people-adopt.md)).
 
 ## Inputs
 
