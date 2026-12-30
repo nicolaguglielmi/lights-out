@@ -2,6 +2,7 @@
 
 - Status: accepted (amends ADR 0049 §2 [the range of a push]; ADR 0015 §3 [which lines mutation mutates])
 - Amended by [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) (2026-12-21): the Go runner runs in shards too, `MUTATION_SHARDS` defaulting to the processors
+- Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): §3's GO line carries the mutation numbers before `, <n> lines judged at <shas>`.
 - Date: 2026-11-11
 
 ## Context

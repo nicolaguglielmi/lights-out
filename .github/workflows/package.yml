@@ -292,10 +292,10 @@ jobs:
           # The mutation part is the numbers, or says no mutant was made on the changed lines.
           case "$GOOD" in "GO: gates — risk "*", eligible for auto-merge; mutation "*|"GO: gates — risk "*", needs review; mutation "*) ;;
             *) echo "the good change's title does not word risk as eligibility and carry the mutation part: $GOOD"; exit 1 ;; esac
-          case "$GOOD" in *"; mutation "*/*" killed ("*" >= "*")"|*"; mutation: no mutant on the changed lines") ;;
+          case "$GOOD" in *"; mutation "*/*" killed ("*" >= "*")"|*"; mutation: no mutant scored on the changed lines") ;;
             *) echo "the good change's title has no mutation numbers: $GOOD"; exit 1 ;; esac
           case "$PROOF" in "GO: test-proof — the changed tests (1 file) fail on the base "*) ;; *) echo "test-proof's title does not count the changed test files: $PROOF"; exit 1 ;; esac
-          case "$INTEGRITY" in "GO: test-integrity — "*"/"*" mutants on changed lines killed ("*" >= "*")"|"GO: test-integrity — "*"no mutant on the changed lines") ;;
+          case "$INTEGRITY" in "GO: test-integrity — "*"/"*" mutants on changed lines killed ("*" >= "*")"|"GO: test-integrity — "*"no mutant scored on the changed lines") ;;
             *) echo "test-integrity's title does not carry the mutation numbers: $INTEGRITY"; exit 1 ;; esac
           # ADR 0152 §2: an advisory NO-GO leaves the step green.
           printf 'advisory: %s (step %s)\n' "$ADVISORY" "$ADVISORY_OUTCOME"
@@ -310,7 +310,7 @@ jobs:
           done
           grep -qF "$GOOD" "$GOOD_COMMENT" || { echo "the good change's comment does not carry its line"; exit 1; }
           [ "$(grep -c '^- `GO: ' "$GOOD_COMMENT")" = 8 ] || { echo "the good change's comment does not have the eight gate lines"; cat "$GOOD_COMMENT"; exit 1; }
-          grep -Eq '^- `GO: mutation — in workbench, ([0-9]+/[0-9]+ mutants on changed lines killed \(|no mutant on the changed lines)' "$GOOD_COMMENT" \
+          grep -Eq '^- `GO: mutation — in workbench, ([0-9]+/[0-9]+ mutants on changed lines killed \(|no mutant scored on the changed lines)' "$GOOD_COMMENT" \
             || { echo "the comment's mutation line has no score"; exit 1; }
           grep -q '^> \*\*Advisory run\*\* (.fail-on: never.)' "$ADVISORY_COMMENT" || { echo "the advisory comment does not say it is advisory"; exit 1; }
           if grep -q 'Advisory run' "$GOOD_COMMENT"; then echo "an enforcing run's comment says it is advisory"; exit 1; fi

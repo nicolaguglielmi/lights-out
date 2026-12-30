@@ -1,6 +1,7 @@
 # ADR 0064 — The first run: a repository with no contract stays NO-GO, and the Action drafts the contract from the base into the check's summary and an artifact
 
 - Status: accepted
+- Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): under `fail-on: never` the first check is `neutral`, not `failure`, and its summary also offers the badge.
 - Date: 2026-11-09
 - Milestone: M31, second slice
 - Amends ADR 0045 §3 (the no-contract NO-GO becomes two lines; `init`

@@ -122,7 +122,7 @@ def evidence(data, threshold):
     """A GO's numbers (docs/adr/0152 §1): what was killed, against what."""
     total = data.get("total", 0)
     if total == 0:
-        return "no mutant on the changed lines"
+        return "no mutant scored on the changed lines"
     return (f"{data.get('killed', 0)}/{total} mutants on changed lines killed "
             f"({data.get('score'):.3f} >= {threshold:.3f})")
 

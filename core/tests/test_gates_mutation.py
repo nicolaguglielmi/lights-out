@@ -127,7 +127,7 @@ class MutationTest(unittest.TestCase):
         got = self.gate(head, Runner(out='{"total": 3, "killed": 0, "score": null}\n'))
         self.assertIn("(none < 0.400)", got[1])
         self.assertEqual(self.gate(head, Runner(out='{"total": 0, "killed": 0, "score": null}\n')),
-                         ("GO", "in workbench, no mutant on the changed lines"))
+                         ("GO", "in workbench, no mutant scored on the changed lines"))
         self.assertIn("after running the mutation command", self.err)
 
     def test_a_go_carries_its_numbers_and_the_record_its_threshold(self):

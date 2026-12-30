@@ -714,7 +714,7 @@ gates: ## Judge a PR: BASE=<ref> HEAD=<ref> (default: the last commit) — risk,
 	case "$$decision" in auto-merge) decision="eligible for auto-merge" ;; review) decision="needs review" ;; esac; \
 	evidence=""; [ ! -f "$(GATES_OUT)/mutation.json" ] \
 		|| evidence=$$(jq -r '[.total // 0, .killed // 0, .score // 0, .threshold // 0] | @tsv' "$(GATES_OUT)/mutation.json" \
-			| awk -F '\t' '{ if ($$1 == 0) printf "; mutation: no mutant on the changed lines"; else printf "; mutation %d/%d killed (%.3f >= %.3f)", $$2, $$1, $$3, $$4 }'); \
+			| awk -F '\t' '{ if ($$1 == 0) printf "; mutation: no mutant scored on the changed lines"; else printf "; mutation %d/%d killed (%.3f >= %.3f)", $$2, $$1, $$3, $$4 }'); \
 	printf 'GO: gates — risk %s, %s%s\n' "$$level" "$$decision" "$$evidence"
 
 .PHONY: adr-check

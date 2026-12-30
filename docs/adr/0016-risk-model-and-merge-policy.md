@@ -1,6 +1,7 @@
 # ADR 0016 — Risk model: rules, not scores; three levels from five declared path-and-size signals; the merge decision is separate from the gate verdict; policy is `policy/merge.env`, readable by sh and python3
 
 - Status: accepted (amended by ADR 0017 §2 [`platform` risk class gains roles/*, fixtures/*, .gemini/*], amended by ADR 0021: review decision now has a real consumer)
+- Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): §4's line words the decision as what the change is eligible for: `GO: gates — risk low, eligible for auto-merge` or `…, needs review`; the decision values stay `auto-merge` and `review`.
 - Date: 2026-09-14
 - Milestone: M4
 
