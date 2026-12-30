@@ -751,6 +751,11 @@ class WorkflowTest(unittest.TestCase):
         listing = "\n".join(s.get("run", "") for s in self.jobs["list"]["steps"])
         self.assertIn('[ "$EVENT" = workflow_dispatch ] || ONLY=control', listing)
 
+    def test_the_board_waits_for_a_dispatch_of_the_whole_corpus(self) -> None:
+        cond = self.jobs["board"]["if"]
+        self.assertIn("github.event_name == 'workflow_dispatch'", cond)
+        self.assertIn("inputs.only == 'all'", cond)
+
     def test_permissions_are_contents_read_and_no_job_widens_them(self) -> None:
         self.assertEqual(self.doc["permissions"], {"contents": "read"})
         for name, job in self.jobs.items():
@@ -790,6 +795,17 @@ class CommandLineTest(unittest.TestCase):
             )
         self.assertEqual(proc.returncode, 1)
         self.assertEqual(proc.stdout, "NO-GO: measure — it runs third-party code in containers: GitHub runners only\n")
+
+    def test_a_control_that_does_not_pass_fails_its_own_job(self) -> None:
+        row = stopped_row(ap.CONTROL_ENTRY)
+        self.assertEqual(ap.measured("control", row), (1, "NO-GO: measure — control: init stopped"))
+        self.assertEqual(ap.measured("control", good_row(ap.CONTROL_ENTRY))[0], 0)
+
+    def test_a_pull_request_is_measured_whatever_its_gates_said(self) -> None:
+        entry = CORPUS3["pulls"][0]
+        rc, line = ap.measured(entry["id"], stopped_row(entry))
+        self.assertEqual(rc, 0)
+        self.assertTrue(line.startswith(f"GO: measure — {entry['id']}: init stopped; risk not-run"), line)
 
     def test_pin(self) -> None:
         for what in ("package", "image"):
