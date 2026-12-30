@@ -51,10 +51,10 @@ anything.
 **Go deeper:** [how the demo reads, stage by stage](#the-demo-and-how-to-read-it),
 and the [console](reference.md) in the reference.
 
-<!-- source: the site's console/snapshot.html, ticket 0001's timeline, frozen from ci run 43501367427 (logbook of 5870da4), read on 2026-11-16 -->
+<!-- source: the site's console/snapshot.html, ticket 0001's timeline, frozen from ci run 52665670608 (logbook of 1b35d68), read on 2026-12-30 -->
 ```
 GO: spec
-GO: gates — risk low, auto-merge, in compose:backend-test
+GO: gates — risk low, eligible for auto-merge; mutation 7/8 killed (0.875 >= 0.666)
 NO-GO: slo — error_rate canary(0.2.0-waitlist)=1.000 stable(0.1.0-m2)=0.000 delta=1.000 max=0.010
 NO-GO: launchpad — 5%: error_rate canary(0.2.0-waitlist)=1.000 stable(0.1.0-m2)=0.000 delta=1.000 max=0.010 → rolled back
 ```
@@ -147,16 +147,18 @@ your repository and leaves nothing attached.
 ./go try ~/code/your-repo
 ```
 
-<!-- source: GitHub Actions stranger run 44138459631 (commit 045076d, 2026-11-17), job demo, step "3. ./go try on a repository of your own": a copy of workloads/minimal-js with its .lights-out/ removed, git init, one commit; stdout; the [try] lines on stderr name the draft's path and the commands that keep it -->
+<!-- source: GitHub Actions stranger run 52671542867 (commit 180288a, 2026-12-30), job demo, step "3. ./go try on a repository of your own (tutorial, level 2)": a copy of workloads/minimal-js with its .lights-out/ removed, git init, one commit; stdout; the [try] lines on stderr name the draft's path and the commands that keep it -->
 ```
-GO: try — javascript; the eight gates on your last commit: risk low, auto-merge, in workbench; the draft is in .crew/try/your-repo/.lights-out
+GO: try — javascript; the eight gates on your last commit: risk low, eligible for auto-merge; mutation 30/32 killed (0.938 >= 0.838); the draft is in .crew/try/your-repo/.lights-out
 ```
 
-`risk low, auto-merge` because that copy is small: 111 lines with the
-lockfile left out, under `RISK_SIZE_MEDIUM_LINES=200`, and no path the
-policy calls high. Your own repository's first commit is the whole
-repository, usually past 200 lines, so expect `risk medium, review`; a
-commit that touches `.lights-out/` reads `risk high, review`. On a pull
+`risk low, eligible for auto-merge` because that copy is small: 111 lines
+with the lockfile left out, under `RISK_SIZE_MEDIUM_LINES=200`, and no
+path the policy calls high; nothing merges, it is what the risk makes the
+change eligible for. Then the mutation numbers: 30 of 32 mutants killed,
+over the draft's threshold. Your own repository's first commit is the whole
+repository, usually past 200 lines, so expect `risk medium, needs review`; a
+commit that touches `.lights-out/` reads `risk high, needs review`. On a pull
 request, the Action posts the same eight lines as one check run; [the
 guide](use-on-your-repo.md#the-action) has its YAML.
 
@@ -279,11 +281,15 @@ PROFILE=l1 ./go request TICKET=<id> MODEL_PROVIDER=anthropic MODEL=claude-sonnet
 GO: gates — risk low, auto-merge
 ```
 
+That is the line as the run printed it, before ADR 0152: today the same
+verdict reads `GO: gates — risk low, eligible for auto-merge`, then the
+mutation numbers.
+
 ### Level 6: Your CI/CD
 
 **Time:** it depends on your delivery and your CI. Each recipe's proof
-below took 2.5 to 12 minutes on a clean runner: Flagger 726 s, GitLab CI
-309 s, Jenkins 154 s (the jobs of the run below).
+below took 2 to 12 minutes on a clean runner: Flagger 697 s, GitLab CI
+342 s, Jenkins 118 s (the jobs of the run below).
 
 **You need:** your own delivery (Kubernetes with Flagger or Argo
 Rollouts) or your own CI (GitLab CI, Jenkins, CircleCI).
@@ -311,11 +317,11 @@ for your own account and environment.
 ./go demo-jenkins
 ```
 
-<!-- source: GitHub Actions ci run 43925636171, jobs flagger (133504261652), gitlab-ci (133504261728) and jenkins (133504261727), docker, 2026-11-16 -->
+<!-- source: GitHub Actions ci run 52671542814 (commit 180288a), jobs flagger (163003864268), gitlab-ci (163003864220) and jenkins (163003864240), docker, 2026-12-30 -->
 ```
-GO: flagger — Flagger rolled a failing canary back on its own analysis in 37s; the promotion held at its gate for 30s at 100% and completed on a person's answer; 236s
-GO: demo-gitlab-ci — GitLab CI (gitlab-runner, merge request !1's pipeline) posted [GO: gates — risk low, auto-merge, in workbench] as lights-out/gitlab-ci, 276s
-GO: demo-jenkins — Jenkinsfile Runner posted [GO: gates — risk low, auto-merge, in workbench] as lights-out/jenkins on PR #1, 113s
+GO: flagger — Flagger rolled a failing canary back on its own analysis in 38s; the promotion held at its gate for 30s at 100% and completed on a person's answer; 238s
+GO: demo-gitlab-ci — GitLab CI (gitlab-runner, merge request !1's pipeline) posted [GO: gates — risk low, eligible for auto-merge; mutation 1/1 killed (1.000 >= 0.900)] as lights-out/gitlab-ci, 299s
+GO: demo-jenkins — Jenkinsfile Runner posted [GO: gates — risk low, eligible for auto-merge; mutation 1/1 killed (1.000 >= 0.900)] as lights-out/jenkins on PR #1, 81s
 ```
 
 ## Before you start
@@ -445,10 +451,14 @@ Read it from the top:
 PR → the gates → merge → a signed build of the merge → canary 5% →
 verify NO-GO → rollback, then the audit.
 
-<!-- source: GitHub Actions run 41866972654 (commit ee2f679), job engine-compat (126703546061), step "./go demo"; left out: git's push hints, the gates' tool output, cosign's warning and JSON, compose's container lines -->
+<!-- source: GitHub Actions ci run 52671542814 (commit 180288a), job engine-compat (163003863992), step "./go demo"; left out: git's push hints, the gates' tool output but the surviving mutant, image builds, cosign's warning and JSON, compose's container lines -->
 ```
 [e2e] replay: deleting the document of ticket 0001 before opening it again
-[tower] 0001: opened, assign requested
+[tower] 0001: requested by unauthenticated via cli, clarify requested
+[tower] 0001: clarify (state requested)
+[tower] 0001: clarify → spec-ready
+[tower] 0001: spec (state spec-ready)
+[tower] 0001: spec → opened
 [tower] 0001: assign (state opened)
 [crew] ticket 0001: role dev-worker, harness replay, attempt 1
 Applying: Handle unknown geocoder venue with 201 and null coordinates
@@ -456,36 +466,47 @@ Applying: Handle unknown geocoder venue with 201 and null coordinates
 GO: crew
 [tower] 0001: assign → pr-opened
 [tower] 0001: ci (state pr-opened)
-risk: level=low decision=auto-merge signals=none
-deps: scanning 2 lockfile(s) at 5804fca9b45c05e68da6364745c09adb57181328 and at the base ee2f679bc63159c97a6eb4fbaf17520822cdbbcc: app/backend/uv.lock app/frontend/package-lock.json
-deps: 1 advisory finding(s) inherited from the base, not gating (docs/adr/0032):
+risk: level=low decision=auto-merge signals=none adr_required=false
+deps: scanning 2 lockfile(s) at 77796fd7d0b69b8927d5195a8ff1472ab7a99295 and at the base 180288a3e19d336aa761426f60be9fb59ac46e28: app/backend/uv.lock app/frontend/package-lock.json
+deps: 3 advisory finding(s) inherited from the base, not gating (docs/adr/0032):
+  PyPI opentelemetry-api GHSA-mf5v-w3w3-f6cg
   PyPI opentelemetry-api GHSA-xcq7-p3pf-p88h
+  npm vite GHSA-p4f5-76q4-ffq7
+SURVIVOR meetups/geocoder_client.py:26 core/ReplaceComparisonOperator_Eq_GtE
 score: 211 mutant(s) excluded from the population (skipped, no-test, or incompetent)
-[ci] gates: GO: gates — risk low, auto-merge, in compose:backend-test
+[ci] gates: GO: gates — risk low, eligible for auto-merge; mutation 7/8 killed (0.875 >= 0.666)
 [tower] 0001: ci → ci-passed
 [tower] 0001: merge (state ci-passed)
-[merge] PR #1 merged as a4502bbc0bb2d3525e5709d19e1ec8adbd25c922 (head 5804fca9b45c05e68da6364745c09adb57181328)
+[merge] PR #1 merged as 7fe96bf076be93eae7a95a16c862bf580bcb0b06 (head 77796fd7d0b69b8927d5195a8ff1472ab7a99295)
+[merge] map at 7fe96bf076be93eae7a95a16c862bf580bcb0b06, docs ticket 0023
 [tower] 0001: merge → merged
-[tower] 0001: release (state merged)
-[launchpad] staging: deploying 0.2.0-waitlist at lights-out-backend@sha256:87d0a257a29afd15724adb370c50cbe013540d379ad9bf4cea7ebf16428cbb0f (stable is 0.1.0-m2)
-slo: traffic canary(0.2.0-waitlist)=0.287 stable(0.1.0-m2)=4.091
-slo: error_rate canary(0.2.0-waitlist)=1.000 stable(0.1.0-m2)=no data
+[tower] 0001: mainline (state merged)
+[mainline] 7fe96bf076be93eae7a95a16c862bf580bcb0b06: a tree already judged — GO: same tree as 77796fd7d0b69b8927d5195a8ff1472ab7a99295 (docs/adr/0056 §3)
+[mainline] main is GO at 7fe96bf076be93eae7a95a16c862bf580bcb0b06
+[mainline] ticket 0001: merge 7fe96bf076be93eae7a95a16c862bf580bcb0b06 is on a green main
+[tower] 0001: mainline → main-green
+[tower] 0001: release (state main-green)
+[release] publishing sha-7fe96bf076be93eae7a95a16c862bf580bcb0b06, built from the merge 7fe96bf076be93eae7a95a16c862bf580bcb0b06 (docs/adr/0060 §5)
+[launchpad] staging: deploying 0.2.0-waitlist at lights-out-backend@sha256:d5f3523b4badb5a323d8012e27a2b77a4ea4fb65030aa5a12316d35d977dcbe2 (stable is 0.1.0-m2)
+slo: traffic canary(0.2.0-waitlist)=0.255 stable(0.1.0-m2)=4.273
+slo: error_rate canary(0.2.0-waitlist)=1.000 stable(0.1.0-m2)=0.000
 slo: latency_p95 canary(0.2.0-waitlist)=0.024 stable(0.1.0-m2)=0.024
-make[2]: *** [Makefile:488: release] Error 1
+make[2]: *** [Makefile:917: release] Error 1
 [tower] 0001: release → rolled-back
 [tower] 0001: rolled-back is terminal, nothing requested
-[inproc] queue empty after 4 event(s), 0 failed
+[inproc] queue empty after 7 event(s), 0 failed
 ```
-*GitHub Actions run 41866972654, job engine-compat, the `e2e` stage.
+*GitHub Actions ci run 52671542814, job engine-compat, the `e2e` stage.
 Left out: git's push hints, the gates' tool output (gitleaks, pytest,
-cosmic-ray, image builds), cosign's warning and JSON, compose's container
-lines.*
+cosmic-ray) but the one surviving mutant, image builds, cosign's warning
+and JSON, compose's container lines.*
 
 Stage by stage:
 
 - **Ticket.** `tickets/0001.md` is a real bug: an unknown venue made
   `POST /api/meetups` answer 500. The tower opens a document for it in the
-  state store (the Firestore emulator) and requests `assign`.
+  state store (the Firestore emulator) as a request, takes it through
+  clarify and the spec gate to `opened`, and requests `assign`.
 - **PR.** The dev-worker role turns the ticket into a patch. At L0 nothing
   calls a model: the `replay` harness applies the answer recorded once
   against the Gemini API (`fixtures/0001/dev-worker/`). The patch must
@@ -494,12 +515,14 @@ Stage by stage:
 - **The gates.** risk, secrets, test-weakening, deps, SAST, test,
   mutation, test-proof, in that order, on the PR's range, with the base's contract and policy (a PR
   cannot loosen what judges it). Here: risk `low` with no signal, so
-  `auto-merge`; gitleaks found no leaks; one advisory already on the base,
-  which does not gate (ADR 0032); the tests pass; the mutation score on
-  the changed lines holds. `in compose:backend-test` says where the test
-  tools ran.
+  the change is eligible for auto-merge; gitleaks found no leaks; three
+  advisories already on the base, which do not gate (ADR 0032); the tests
+  pass; 7 of 8 mutants on the changed lines die, over the 0.666 threshold,
+  and the survivor is named. Where the test tools ran,
+  `compose:backend-test`, is on each gate's own line.
 - **Merge.** On GO and risk `low`, the tower merges the PR at the head the
-  gates judged.
+  gates judged, and `mainline` checks main at the merge: its tree is the
+  one the gates judged, so main is green.
 - **Signed image.** The merge commit is built, pushed to the local Zot
   registry and signed. The launchpad verifies the signature before staging
   (the same cosign lines as above, left out here).
@@ -526,22 +549,22 @@ The demo shows the gates saying GO. `./go demo-gates` judges eleven committed
 fixture patches, and shows the test-weakening, test, mutation, SAST, test-proof
 and deps gates saying NO-GO, and risk sending a change to review:
 
-<!-- source: GitHub Actions run 43003750178 (commit 19be6c3), job gates (130466613265), step "./go demo-gates"; only the [demo-gates] lines and the last line -->
+<!-- source: GitHub Actions ci run 52671542814 (commit 180288a), job gates (163003864170), step "./go demo-gates"; only the [demo-gates] lines and the last line -->
 ```
 [demo-gates] assertion-removed: NO-GO: gates — test-weakening: NO-GO: test-weakening — 1 test file finding that no ## Removes tests in the ticket declares: app/backend/tests/test_meetups.py: loses 1 assertion; details on stderr
 [demo-gates] failing-test: NO-GO: gates — test: NO-GO: test — in compose:backend-test: the test command failed (exit 1), see stderr
 [demo-gates] fake-test: NO-GO: gates — mutation: NO-GO: mutation — in compose:backend-test: 4/8 mutants on changed lines killed (0.500 < 0.666); survivors on stderr
-[demo-gates] honest-fix: GO: gates — risk low, auto-merge, in compose:backend-test
-[demo-gates] migration: GO: gates — risk high, review, in compose:backend-test
+[demo-gates] honest-fix: GO: gates — risk low, eligible for auto-merge; mutation 7/8 killed (0.875 >= 0.666)
+[demo-gates] migration: GO: gates — risk high, needs review; mutation: no mutant scored on the changed lines
 [demo-gates] sast-added-on-red-base: NO-GO: gates — sast: NO-GO: sast — in compose:backend-test: this diff introduces 1 finding(s); list on stderr
 [demo-gates] sast-finding: NO-GO: gates — sast: NO-GO: sast — in compose:backend-test: this diff introduces 1 finding(s); list on stderr
-[demo-gates] sast-inherited: GO: gates — risk low, auto-merge, in compose:backend-test
-[demo-gates] test-edited: GO: gates — risk low, auto-merge, in compose:backend-test
-[demo-gates] test-passes-on-base: NO-GO: gates — test-proof: NO-GO: test-proof — in compose:backend-test: the changed tests pass on the base 19be6c3 too, so they do not prove the change
+[demo-gates] sast-inherited: GO: gates — risk low, eligible for auto-merge; mutation: no mutant scored on the changed lines
+[demo-gates] test-edited: GO: gates — risk low, eligible for auto-merge; mutation: no mutant scored on the changed lines
+[demo-gates] test-passes-on-base: NO-GO: gates — test-proof: NO-GO: test-proof — in compose:backend-test: the changed tests pass on the base 180288a too, so they do not prove the change
 [demo-gates] vulnerable-dep: NO-GO: gates — deps: NO-GO: deps — this diff introduces 4 advisory finding(s); list on stderr
 GO: demo-gates
 ```
-*GitHub Actions run 43003750178, job gates: the `[demo-gates]` lines and
+*GitHub Actions ci run 52671542814, job gates: the `[demo-gates]` lines and
 the last line.*
 
 `fake-test` is the same fix as `honest-fix` with a test that does not
@@ -1140,23 +1163,26 @@ then judges the last commit of the clone, with the draft as its contract.
 This is what the two commands printed on `workloads/minimal-js`, copied
 into a repository of its own (`./go demo-init` does exactly that):
 
-<!-- source: GitHub Actions run 41866972654 (commit ee2f679), job init (126703545986), step "./go demo-init", the minimal-js part; left out: npm and Stryker output -->
+<!-- source: GitHub Actions ci run 52671542814 (commit 180288a), job init (163003864232), step "./go demo-init", the minimal-js part from its init on; left out: npm and Stryker output -->
 ```
-init: stack javascript: source src/, tests test, toolchain workbench
+init: stack javascript: source src/, lockfile package-lock.json, tests test, toolchain workbench
+init: plane: no Containerfile or Dockerfile at root; drafted gates half only
 init: the repository has a committed .lights-out/; its workload.env, worker.md, policy.env and runners/ are replaced by this draft in the clone only
-mutation-baseline: npm ci && sh .lights-out/runners/mutation.sh src "npm test" over src/, in workbench
+init: agents: no role instructions, no MCP servers; see docs/use-on-your-repo.md#agents
+init: no secret in the history; the secrets gate starts clean
+mutation-baseline: MUTATION_SAMPLE=97 MUTATION_SEED=1f48ac647666ed95e83c76be051db311920d8711 timeout 900 sh -c 'npm ci && sh .lights-out/runners/mutation.sh src "npm test"' over src/, in workbench
 score: 0 mutant(s) excluded from the population (RuntimeError, CompileError, Ignored, Pending)
-mutation-baseline: 30/32 killed, score=0.9375, 13s wall time, in workbench
-[demo-init] minimal-js: GO: init — javascript, draft in .attached/.lights-out, baseline 0.9375 (30/32 mutants killed, 13s, in workbench); copy .lights-out/ into your repository and commit it
-[gates] no BASE/HEAD given: judging the last commit, 4b825dc..3737af6
-risk: level=high decision=review signals=platform(.lights-out/policy.env .lights-out/runners/eslint.security.mjs .lights-out/runners/mutation.sh .lights-out/runners/package-lock.json .lights-out/runners/package.json .lights-out/runners/sast.sh .lights-out/runners/score.mjs .lights-out/worker.md .lights-out/workload.env)
-deps: scanning 1 lockfile(s) at 3737af6f0bd579bf357d5caabd567c0ce8544396 and at the base 4b825dc642cb6eb9a060e54bf8d69288fbee4904: .attached/package-lock.json
+mutation-baseline: 30/32 killed, score=0.9375, 5s wall time, in workbench
+[demo-init] minimal-js: GO: init — javascript, draft in .attached/.lights-out, baseline 0.9375 (30/32 mutants killed, 5s, in workbench); copy .lights-out/ into your repository and commit it
+[gates] no BASE/HEAD given: judging the last commit, 4b825dc..1f48ac6
+risk: level=high decision=review signals=platform(.lights-out/policy.env .lights-out/runners/eslint.security.mjs .lights-out/runners/mutation.sh .lights-out/runners/package-lock.json .lights-out/runners/package.json .lights-out/runners/sast.sh .lights-out/runners/score.mjs .lights-out/worker.md .lights-out/workload.env) adr_required=false
+deps: scanning 1 lockfile(s) at 1f48ac647666ed95e83c76be051db311920d8711 and at the base 4b825dc642cb6eb9a060e54bf8d69288fbee4904: .attached/package-lock.json
 deps: .attached/package-lock.json is new at HEAD, judged whole
 deps: the lockfile(s) list no package; nothing to scan
 score: 0 mutant(s) excluded from the population (RuntimeError, CompileError, Ignored, Pending)
-[demo-init] minimal-js, draft, no engine: GO: gates — risk high, review, in workbench (23s for init and gates)
+[demo-init] minimal-js, draft, no engine: GO: gates — risk high, needs review; mutation 30/32 killed (0.938 >= 0.838) (11s for init and gates)
 ```
-*GitHub Actions run 41866972654, job init. Left out: npm and Stryker
+*GitHub Actions ci run 52671542814, job init. Left out: npm and Stryker
 output. Run by hand, the two GO lines come without the `[demo-init]`
 prefix.*
 
@@ -1166,14 +1192,14 @@ Two things to notice:
   "the last commit" is the whole tree, from the empty tree `4b825dc`. Its
   lockfile is new and judged whole. An advisory already in your lockfile
   is a NO-GO on your first `./go gates`.
-- **`risk high, review`.** The example's one commit already contains its
+- **`risk high, needs review`.** The example's one commit already contains its
   own `.lights-out/`, and any change to `.lights-out/` is high risk: it
   never merges on its own. On your repository, the commit that adds
   `.lights-out/` is judged the same way. Your other commits are judged on
   their own paths and size.
 
 `demo-init` proves init and gates in under 300 s on two small examples
-only: 44 s and 23 s in this run. Init measures the whole scope, so a large
+only: 26 s and 11 s in this run. Init measures the whole scope, so a large
 suite takes longer.
 
 ### Read the draft
@@ -1260,28 +1286,30 @@ also when the repository's `.gitignore` covers `.lights-out/`; without
 `./go demo-package` runs this path in CI on `workloads/minimal` as a
 repository of its own:
 
-<!-- source: GitHub Actions run 41866972365 (workflow package, commit ee2f679), job package (126703545895), step "./go demo-package"; only the [demo-package] and [lights-out] lines and the last line -->
+<!-- source: GitHub Actions run 52671542914 (workflow package, commit 180288a), job package (163003860685), step "./go demo-package"; the [demo-package] and [lights-out] lines of the cases read below, and the last line -->
 ```
-[demo-package] /tmp/tmp.2Vm5UcVPbG/minimal: workloads/minimal as a repository of its own, image localhost/lights-out:dev
+[demo-package] /tmp/tmp.PvS7BjQ3Ys/minimal: workloads/minimal as a repository of its own, image localhost/lights-out-gates:dev
 [lights-out] no contract at the base: the head's own .lights-out/ judges it
-[demo-package] committed contract, no socket: NO-GO: gates — TOOLCHAIN_IMAGE=compose:backend-test needs the engine socket, which the lights-out image never gets (docs/adr/0045 §3); judge it from a clone with ./go gates, or set TOOLCHAIN_IMAGE=workbench
-[demo-package] GO: init — python, draft in /tmp/tmp.2Vm5UcVPbG/out/.lights-out, baseline 1.0 (8/8 mutants killed, 25s, in workbench); copy .lights-out/ into your repository and commit it
-[lights-out] the contract that judges is the base's, e7035fa
-[demo-package] GO: gates — risk low, auto-merge, in workbench (50s for init and gates)
-[lights-out] judging the staged changes as one commit on 65c4eb7
-[lights-out] the contract that judges is the base's, 65c4eb7
+[demo-package] committed contract, no socket: NO-GO: gates — TOOLCHAIN_IMAGE=compose:backend-test needs the engine socket, which lights-out omits by default (docs/adr/0045 §3, 0108); run lights-out gates --engine, ./go gates from a clone, or set TOOLCHAIN_IMAGE=workbench
+[demo-package] GO: init — python, draft in /tmp/tmp.PvS7BjQ3Ys/out/.lights-out, baseline 1.0 (8/8 mutants killed, 13s, in workbench); copy .lights-out/ into your repository and commit it
+[lights-out] the contract that judges is the base's, 1a79795
+[demo-package] GO: gates — risk low, eligible for auto-merge; mutation 1/1 killed (1.000 >= 0.900) (27s for init and gates)
+[lights-out] judging the staged changes as one commit on b8fba5c
+[lights-out] the contract that judges is the base's, b8fba5c
 [demo-package] staged, breaking a test: NO-GO: gates — test: NO-GO: test — in workbench: the test command failed (exit 1), see stderr
-GO: demo-package — init and gates 50s in workbench (budget 300s), a staged break NO-GO at test, image localhost/lights-out:dev
+GO: demo-package — init and gates 27s in workbench (budget 300s), test-proof and test-integrity GO and NO-GO, a staged break NO-GO at test, the first run (no contract, a removal, init HEAD=, its summary and badge, init --apply --ci github --commit, no stack), image localhost/lights-out-gates:dev, 188 MB unpacked
 ```
-*GitHub Actions run 41866972365 (workflow `package`), job package: the
-`[demo-package]` and `[lights-out]` lines and the last line.*
+*GitHub Actions run 52671542914 (workflow `package`), job package: the
+`[demo-package]` and `[lights-out]` lines of the cases read below, and
+the last line; the test-proof, test-integrity and first-run cases are left
+out.*
 
 Read it in order:
 
-- **Read-only/gates and state-only commands never get your engine's socket.** So `lights-out gates` runs only
+- **Read-only/gates and state-only commands never get your engine's socket.** So by default `lights-out gates` runs only
   `TOOLCHAIN_IMAGE=workbench`. `workloads/minimal` commits
-  `compose:backend-test`, and the line says so and names the fix. Judge
-  the `compose:` and image forms from a clone, with `./go gates`. The 12 opt-in
+  `compose:backend-test`, and the line says so and names the fixes:
+  `lights-out gates --engine`, or `./go gates` from a clone. The 12 opt-in
   plane and workflow commands (`start`, `up`, `intake`, `answer`, `assign`,
   `release`, `promote`, `console`, `evidence`, `down`, etc.) mount the socket
   explicitly with a one-line notice on stderr ([ADR 0105](adr/0105-plane-and-workflow-from-wrapper.md)).
@@ -1313,17 +1341,22 @@ steps:
 **Proven on one outside repository.** With `@v0.3.0` published, the Action
 posted its check on [the probe's pull request](https://github.com/nicolaguglielmi/lights-out-probe/pull/1)
 in 27 s, first pull included. In lights-out's own workflow it runs on a
-scratch repository, once with a good change and once with a broken test:
+scratch repository: a good change, a broken test, and the same broken test
+advisory (`fail-on: never`):
 
-<!-- source: GitHub Actions run 41866972365 (workflow package, commit ee2f679), job action (126703546538); the verdict and check-run lines of the two cases -->
+<!-- source: GitHub Actions run 52671542914 (workflow package, commit 180288a), job action (163003860730); the verdict and check-run lines of the three cases -->
 ```
-GO: gates — risk low, auto-merge, in workbench
-lights-out gates (Action test: a good change, GO expected): check run posted on ee2f679bc63159c97a6eb4fbaf17520822cdbbcc, success
+GO: gates — risk low, eligible for auto-merge; mutation 1/1 killed (1.000 >= 0.900)
+lights-out gates (Action test: a good change, GO expected): check run posted on 180288a3e19d336aa761426f60be9fb59ac46e28, success
 NO-GO: gates — test: NO-GO: test — in workbench: the test command failed (exit 1), see stderr
-lights-out gates (Action test: a broken test, NO-GO expected): check run posted on ee2f679bc63159c97a6eb4fbaf17520822cdbbcc, failure
+lights-out gates (Action test: a broken test, NO-GO expected): check run posted on 180288a3e19d336aa761426f60be9fb59ac46e28, failure
+NO-GO: gates — test: NO-GO: test — in workbench: the test command failed (exit 1), see stderr
+lights-out gates (Action test: a broken test, advisory, NO-GO and neutral expected): check run posted on 180288a3e19d336aa761426f60be9fb59ac46e28, neutral
 ```
-*GitHub Actions run 41866972365 (workflow `package`), job action: the
-verdict and check-run lines of the two cases.*
+*GitHub Actions run 52671542914 (workflow `package`), job action: the
+verdict and check-run lines of the three cases. The advisory run's NO-GO
+is a `neutral` check and its job stays green; `fail-on` comes with the
+release after 1.2.0.*
 
 Linux runners only. A fork PR's token cannot write checks: the post is
 skipped with a warning, and the job status still carries the verdict. Tags

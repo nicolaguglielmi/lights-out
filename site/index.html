@@ -92,6 +92,8 @@ nav .gh{font-size:14px;padding:9px 12px}
 .hero .note b{color:var(--ink2);font-weight:400}
 .hero .note button{font:inherit;color:var(--ink2);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .hero .note button:hover{color:var(--ink)}
+.hero .note a{color:var(--ink2);text-underline-offset:3px}
+.hero .note a:hover{color:var(--ink)}
 #try-repo{scroll-margin-top:80px}
 
 /* the monitor: hero video */
@@ -105,6 +107,14 @@ nav .gh{font-size:14px;padding:9px 12px}
 .monitor video{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover}
 /* Behind the video: seen only where neither a frame nor the poster is drawn. */
 .monitor .fallback{position:absolute;inset:0;z-index:0;display:grid;place-items:center;padding:20px;text-align:center;font:13px/1.5 var(--mono);color:var(--mute)}
+
+/* the replay: a real run's terminal, an SVG with its own window */
+.replay{margin:0;max-width:960px}
+.replay>a{display:block;border-radius:10px;box-shadow:0 30px 120px -20px rgba(63,185,80,.18),0 0 0 1px var(--line2)}
+.replay img{display:block;width:100%;height:auto;border-radius:10px;background:#0d1117}
+.replay figcaption{margin-top:16px;max-width:96ch;font:12.5px/1.6 var(--mono);color:var(--mute)}
+.replay figcaption a{color:var(--ink2)}
+.replay figcaption code{color:var(--ink2)}
 
 /* ticker */
 .ticker{border-block:1px solid var(--line);background:var(--bg2);overflow:hidden;white-space:nowrap;font:13px/1 var(--mono);padding:14px 0;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
@@ -333,6 +343,7 @@ html:not(.js) .scene:first-child{opacity:1;visibility:visible;transform:none}
   <div class="wrap">
     <a class="mark" href="#top" aria-label="lights-out, top of the page">lights<i>-</i>out</a>
     <ul>
+      <li><a href="#replay">The demo</a></li>
       <li><a href="#how">How it works</a></li>
       <li><a href="#scenarios">Scenarios</a></li>
       <li><a href="#console">Console</a></li>
@@ -354,7 +365,7 @@ html:not(.js) .scene:first-child{opacity:1;visibility:visible;transform:none}
       <a class="btn" href="#try">Run it: <code>./go demo</code></a>
       <a class="btn" href="#try-repo">Try it on your repo</a>
     </div>
-    <p class="note">Runs complete on your laptop: <b>no account, no API key, no cloud.</b> Or <button type="button" data-play="overview" data-name="The tour" data-blurb="from ticket to rollback, on the board">watch the tour<span data-len="overview"></span></button>.</p>
+    <p class="note">Runs complete on your laptop: <b>no account, no API key, no cloud.</b> Or watch <a href="#replay">a real run, replayed</a>, or <button type="button" data-play="overview" data-name="The tour" data-blurb="from ticket to rollback, on the board">the tour<span data-len="overview"></span></button>.</p>
 
     <div class="monitor">
       <div class="top"><i></i><i></i><i></i><span>the board · scripted walk over the real code paths · example versions and numbers</span><a href="board/">open the board ↗</a></div>
@@ -372,6 +383,20 @@ html:not(.js) .scene:first-child{opacity:1;visibility:visible;transform:none}
 <div class="ticker" aria-hidden="true"><div id="tick"></div></div>
 
 <main>
+<section class="sec" id="replay" aria-labelledby="replay-h">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="eyebrow">The demo, replayed</div>
+      <h2 id="replay-h">A real run, with nothing installed.</h2>
+      <p class="lead">This is <code>./go demo</code> on a clean GitHub runner, cold: a canary at 5% judged and rolled back on its own, then ticket 0001 taken from a request through the eight gates to a merge, a canary and its rollback. Each line appears when the run's log stamps it, 25 times faster.</p>
+    </div>
+    <figure class="replay reveal">
+      <a href="assets/demo-replay.svg" aria-label="Open the replay full size"><img src="assets/demo-replay.svg" width="809" height="549" alt="A terminal replay of ./go demo: seven numbered steps, a canary at 5% judged and rolled back by itself on its error rate, ticket 0001 taken from a request through eight gates to a merge, a canary and a rollback, and the last line GO: demo, milestone M9, 441s to rollback"></a>
+      <figcaption>A replay, not a screen recording: the terminal output of <a href="https://github.com/nicolaguglielmi/lights-out/actions/runs/52380198854">GitHub Actions run 52380198854</a>, the <code>stranger</code> workflow's demo job on 2026-12-28, timed by the run's own log and sped up 25×, 441 real seconds from the first line to <code>GO: demo</code>. Every line is the terminal's; the runner's path is shortened and long lines are wrapped. <a href="assets/demo-replay.svg">Open it full size ↗</a></figcaption>
+    </figure>
+  </div>
+</section>
+
 <section class="sec" id="how" aria-labelledby="how-h">
   <div class="wrap">
     <div class="sec-head reveal">
@@ -603,7 +628,7 @@ Then the response is not 500 …
     <div class="real reveal">
       <div class="y"><b>Real</b><p>The gates, the signed build, the canary, the metrics, the rollback, the audit chain, GitLab as a code host (<code>./go gitlab-conformance</code>), Jenkins as a surface that shows the gates' line and never judges (<code>./go demo-jenkins</code>), outside adapters for <code>STATE_STORE</code>, <code>DELIVERY</code>, <code>CODE_HOST</code>, <code>REGISTRY</code>, and <code>FLAGS</code> admitted by SHA-256 conformance proof, each release's signed evidence pack with the console frozen beside it (<code>./go evidence</code>), DORA measures (<code>./go dora</code>) and spend accounting (<code>./go spend</code>). The 36-shape synthetic repository corpus (<code>./go corpus</code>) covers the eleven stacks init recognizes (Python, JavaScript and TypeScript with <code>npm</code>, <code>pnpm</code>, <code>yarn</code> or <code>bun</code>, Go, Rust, Java, Kotlin, .NET, PHP, Ruby, Swift), monorepos (<code>INIT_SERVICE</code>), and stateful plane templates. Operational automation runs locally via <code>./go watch</code>, fail-closed <code>./go alert-webhook</code>, and <code>./go auto-incident</code> alongside CI orchestrator recipes and cloud E2E adapters (<code>oci-registry</code>, <code>flags-file</code>, <code>flags-http</code>, proxy ingress SLOs via <code>./go registry-conformance</code> and <code>./go flags-conformance</code>). The <a href="scoreboard/">provider scoreboard</a> (<code>./go scoreboard</code>): ten tenacity tickets run live on Anthropic and on Gemini. Four providers behind the same harnesses: Gemini, Claude, OpenAI and GLM by Z.ai. Your CI/CD instead of ours: <code>DELIVERY=flagger</code> (<code>./go flagger-proof</code>, on k3s), GitLab CI with a real runner, and validated CircleCI.</p></div>
       <div class="rec"><b>Recorded</b><p>Without a key the agents replay answers recorded once against the Gemini API; with a key and <code>PROFILE=l1</code> they run live. The videos on this page are the board's scripted walks, with example versions and numbers. At L0 an intake replays a recorded interview: the demo intake, recorded once on Gemini; an intake nobody recorded is refused with the command that records it. The <a href="console/snapshot.html">frozen console</a> is a real <code>./go demo</code> run at L0, so its agents replayed recorded answers; the gates, the canary and the rollback in it are real.</p></div>
-      <div class="no"><b>Not yet</b><p>Most repositories do not get through on the first try. Eight open-source ones are run every week from init to rollback: on the latest board (2026-12-26) seven of eight reach the rollback, but init passes in full on four: on three more it cannot measure a mutation baseline, because they have no test that runs. <a href="https://github.com/nicolaguglielmi/lights-out/blob/main/docs/scoreboard/real-repos.md">The board</a> says where each one stops. The agents have worked on one codebase not written for lights-out, tenacity: ten small, low-risk tickets, so no review and no human gate ran, and each was run once per provider. OpenAI was not run. Live remote cloud/registry conformance (<code>./go delivery-conformance</code>, <code>./go registry-conformance</code> against real cloud accounts), live remote OIDC reverse-proxy deployments (<code>deploy/proxy/</code>), Jenkins on a real controller, and an outside <code>EVENT_BUS</code> remain unexecuted pending user accounts and the next release push. The full tower on GitLab does not fit beside the plane. On Google Cloud, ops-triage can read Cloud Logging, Cloud Run and Cloud Deploy with a viewer identity, guided by two skills of GoogleCloudPlatform&#8217;s sre-plugin (<code>./go investigate</code>, opt-in): a finding counts only if a recorded command printed its quote. It is proven against a scripted model and a stand-in <code>gcloud</code>, not yet on a live project.</p></div>
+      <div class="no"><b>Not yet</b><p>Most repositories do not get through on the first try. Eight open-source ones are run every week from init to rollback: on the latest board (2026-12-26) seven of eight reach the rollback, but init passes in full on four: on three more it cannot measure a mutation baseline, because they have no test that runs. <a href="https://github.com/nicolaguglielmi/lights-out/blob/main/docs/scoreboard/real-repos.md">The board</a> says where each one stops. Where no test runs, init proposes a first suite as a ticket, and its merge is yours (<code>./go demo-first-suite</code>). Of 29 merged pull requests written by coding agents and replayed through the gates, 6 could be judged: init stopped on 14 and the suite failed in our container on 9 (<a href="https://github.com/nicolaguglielmi/lights-out/blob/main/docs/scoreboard/agent-prs.md">the study</a>). The agents have worked on one codebase not written for lights-out, tenacity: ten small, low-risk tickets, so no review and no human gate ran, and each was run once per provider. OpenAI was not run. Live remote cloud/registry conformance (<code>./go delivery-conformance</code>, <code>./go registry-conformance</code> against real cloud accounts), live remote OIDC reverse-proxy deployments (<code>deploy/proxy/</code>), Jenkins on a real controller, and an outside <code>EVENT_BUS</code> remain unexecuted pending user accounts and the next release push. The full tower on GitLab does not fit beside the plane. On Google Cloud, ops-triage can read Cloud Logging, Cloud Run and Cloud Deploy with a viewer identity, guided by two skills of GoogleCloudPlatform&#8217;s sre-plugin (<code>./go investigate</code>, opt-in): a finding counts only if a recorded command printed its quote. It is proven against a scripted model and a stand-in <code>gcloud</code>, not yet on a live project.</p></div>
     </div>
     <a class="more" href="https://github.com/nicolaguglielmi/lights-out/blob/main/docs/reference.md#what-is-real-and-what-is-recorded">Every item, level by level →</a>
   </div>
@@ -660,6 +685,7 @@ steps:
     with:
       fetch-depth: 0
   - uses: nicolaguglielmi/lights-out@v1.2.0</pre></div>
+        <p class="fine">From the release after 1.2.0, <a href="https://github.com/nicolaguglielmi/lights-out/blob/main/surfaces/github-actions/lights-out.yml">a whole workflow to copy</a> runs it advisory (<code>fail-on: never</code>: a NO-GO is a neutral check) and keeps one comment on the pull request up to date (<code>comment: true</code>); <code>lights-out init --apply --ci github --commit</code> writes it with the contract. The check's title carries the evidence, <code>GO: gates — risk low, eligible for auto-merge; mutation 1/1 killed (1.000 &gt;= 0.900)</code>, and the Action merges nothing.</p>
         <p>From the clone, one command: <code>./go try ~/code/your-repo</code> drafts the contract, runs the eight gates on your last commit, and prints the three commands that keep the draft.</p>
         <p>The <code>lights-out</code> wrapper runs init, the gates, guided <code>start</code>/<code>next</code> setup, and opt-in plane and E2E workflow commands from the container images inside your repository without cloning lights-out. One install gives you both <code>lights-out</code> and the light CLI <code>lights-out-gates</code> (the PyPI package ships both executables since <code>0.9.0</code>):</p>
         <div class="code"><button class="copy" type="button" data-copy="uv tool install lights-out-gates">copy</button>

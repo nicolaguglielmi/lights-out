@@ -24,7 +24,7 @@ workflow (docs/adr/0089): served alone in both themes, nothing leaves it.
 
 Every frame says what it shows: the board's scripted walks, the real code
 paths with example versions and numbers. With SHOTS=<dir> it also takes
-screenshots of the built landing at desktop and phone width.
+screenshots of the built landing at desktop, tablet and phone width.
 
 Runs in the Playwright Python image with ffmpeg added (.github/workflows/
 site.yml); nothing here is meant for the host.
@@ -379,12 +379,13 @@ async def render(site):
 
 
 async def shots(site, out):
-    """The built landing at desktop and phone width, a few viewports each."""
+    """The built landing at desktop, tablet and phone width (1440, 768, 390), a few viewports each."""
     out.mkdir(parents=True, exist_ok=True)
     base = serve(site)
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for name, opts in (("desktop", {"viewport": {"width": 1440, "height": 900}}),
+                           ("tablet", {"viewport": {"width": 768, "height": 1024}}),
                            ("phone", {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2,
                                       "is_mobile": True, "has_touch": True})):
             ctx = await browser.new_context(**opts)
@@ -392,7 +393,7 @@ async def shots(site, out):
             await page.goto(base + "/index.html")
             await asyncio.sleep(2.5)
             await page.screenshot(path=out / f"{name}-1-hero.png")
-            for i, sel in enumerate(("#how", "#how-3", "#how-4", "#scenarios", "#real", "#try"), 2):
+            for i, sel in enumerate(("#replay", "#how", "#how-3", "#how-4", "#scenarios", "#real", "#try"), 2):
                 if await page.locator(sel).count() == 0:
                     sys.exit(f"render: the landing has no {sel}")
                 await page.locator(sel).scroll_into_view_if_needed()
