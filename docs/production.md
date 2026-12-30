@@ -158,7 +158,7 @@ It is off unless you ask. At L2 and L3, `./go investigate` runs a read-only inve
 
 It writes `.crew/investigations/<name>/incident.json`, a copy of your document with the findings added as evidence. A finding is kept only when its quote is what a recorded read-only command printed. The quote is not proof that the claim is true. `./go postmortem INCIDENT=<that file>` can then anchor a timeline entry to `evidence:<n>`. With `AUTO_INVESTIGATE_ON_ROLLBACK=on` the rollback loop runs it before the optional post mortem.
 
-The investigation uses two skills from [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin) (Apache-2.0, by Riccardo Carlesso), copied unmodified and pinned ([ADR 0141](adr/0141-sre-plugin-investigation-source.md)). It has not yet run against a real project.
+The investigation uses two skills from [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin) (Apache-2.0, by Riccardo Carlesso (program lead) and the plugin's contributors), copied unmodified and pinned ([ADR 0141](adr/0141-sre-plugin-investigation-source.md)). It has not yet run against a real project.
 
 ## What this page does not cover
 

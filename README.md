@@ -231,7 +231,7 @@ What exists today, each opt-in, none yet run end to end on a repository of yours
 - **An adapter of your own,** outside the repository, admitted only when its port's conformance suite said GO on its exact bytes (`ADAPTERS_PATH`).
 - **Cloud delivery plugins** for GCP, AWS, Azure and Hetzner (`plugins/cloud/`, `./go cloud-setup`), contract-tested against stub CLIs; live runs need your own cloud account.
 - **Your metrics:** `./go verify METRICS_URL=<any Prometheus-compatible endpoint>` judges your own canary with the active `slo.promql`.
-- **An incident investigation on Google Cloud,** read-only, guided by two SRE skills of [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin), written by Riccardo Carlesso (`./go investigate`, on the `gemini-cli` harness). A finding enters the incident only if a recorded `gcloud` command printed its quote. Off unless you ask, and not yet run against a real project ([how, and what it reads](docs/production.md#8-an-investigation-on-google-cloud-opt-in)).
+- **An incident investigation on Google Cloud,** read-only, guided by two SRE skills of [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin), by Riccardo Carlesso (program lead) and the plugin's contributors (`./go investigate`, on the `gemini-cli` harness). A finding enters the incident only if a recorded `gcloud` command printed its quote. Off unless you ask, and not yet run against a real project ([how, and what it reads](docs/production.md#8-an-investigation-on-google-cloud-opt-in)).
 
 Two commands say how far you are:
 
@@ -269,7 +269,7 @@ Run `./go doctor` first: one line per item (the engine, its API socket, git, the
 
 lights-out builds on other people's work, copied unmodified, pinned by commit and under its own license:
 
-- [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin) (Apache-2.0): the two SRE skills behind `./go investigate`, written by Riccardo Carlesso.
+- [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin) (Apache-2.0): the two SRE skills behind `./go investigate`, by Riccardo Carlesso (program lead) and the plugin's contributors.
 - [mattpocock/skills](https://github.com/mattpocock/skills) (MIT): the `tdd` skill the coding roles can carry.
 
 ## License
