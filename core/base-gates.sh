@@ -23,6 +23,10 @@ if sh "adapters/$STATE_STORE/get.sh" bases "$sha" >/dev/null 2>&1; then
   exit 0
 fi
 
+# A first suite's base runs no test: that is its subject, not a red base
+# to wait on (docs/adr/0154 §4): not judged, not cached, one `[assign]` line.
+if [ -n "${TICKET:-}" ] && python3 core/first_suite.py base-check "$TICKET" "$sha"; then exit 0; fi
+
 tmp=$(mktemp -d)
 trap 'git -C "$WORKLOAD" worktree remove --force "$tmp/wt" >/dev/null 2>&1 || :; rm -rf "$tmp"' EXIT
 git -C "$WORKLOAD" worktree add -q --detach "$tmp/wt" "$sha" >&2

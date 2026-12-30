@@ -34,8 +34,9 @@ import tomllib
 from datetime import date, datetime, timezone
 
 try:
-    from . import init_apply, init_plane
+    from . import first_suite, init_apply, init_plane
 except ImportError:  # run as a script: core/ is sys.path[0]
+    import first_suite
     import init_apply
     import init_plane
 
@@ -1099,6 +1100,21 @@ def run_driver(argv, env):
             next_step = (
                 ": add a first test that TEST_CMD runs, then run init again"
             )
+            # Or the first suite lights-out's roles would write, as a ticket
+            # nothing starts (docs/adr/0154 §1).
+            keys = _read_env_keys(draft, ("TEST_CMD", "WORKLOAD_TEST_PATHS"))
+            try:
+                tid, ticket, created = first_suite.propose(
+                    target_workload, target_contract, stack, evidence, scope,
+                    keys["TEST_CMD"], keys["WORKLOAD_TEST_PATHS"], today,
+                    committed_tickets=os.path.join(target_workload, ".lights-out", "tickets"),
+                )
+            except OSError as exc:
+                print(f"init: the first suite was not proposed: {exc}", file=sys.stderr)
+            else:
+                if created and apply_mode:
+                    applied_files.append(os.path.relpath(ticket, target_workload))
+                next_step += f", or start ticket {tid}, the first suite lights-out proposes in {ticket}"
         else:
             no_baseline = (
                 "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
