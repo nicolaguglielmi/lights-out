@@ -1,0 +1,1570 @@
+{
+  "schema": "lights-out/agent-prs/1",
+  "scope": "Our own study: what lights-out's gates would have said about merged pull requests whose author is a coding agent's GitHub account, replayed on pinned commits. It judges neither the authors nor the projects, and it makes no claim about any agent's quality in general.",
+  "measured_at": "2026-12-30",
+  "run": "https://github.com/nicolaguglielmi/lights-out/actions/runs/52655566881",
+  "selected_at": "2026-12-30",
+  "lights_out": {
+    "version": "1.2.0",
+    "image": "ghcr.io/nicolaguglielmi/lights-out@sha256:a4ee6d3700e13313263bbde1cfd966a589b84659f390f40c739f57ea13dda02e",
+    "source": "published"
+  },
+  "summary": {
+    "pulls": 29,
+    "judged": 6,
+    "not_judged": {
+      "init stopped": 14,
+      "the suite failed on the head": 9
+    },
+    "gates": {
+      "risk": {
+        "GO": 15,
+        "NO-GO": 0,
+        "not-run": 14
+      },
+      "test": {
+        "GO": 6,
+        "NO-GO": 9,
+        "not-run": 14
+      },
+      "test-proof": {
+        "GO": 6,
+        "NO-GO": 0,
+        "not-run": 23,
+        "nothing ran": 0
+      },
+      "test-weakening": {
+        "GO": 13,
+        "NO-GO": 2,
+        "not-run": 14
+      },
+      "mutation": {
+        "GO": 8,
+        "NO-GO": 0,
+        "not-run": 21,
+        "nothing ran": 6
+      }
+    },
+    "review": 5
+  },
+  "control": {
+    "id": "control",
+    "repository": "workloads/plain",
+    "number": 0,
+    "url": "",
+    "agent": "",
+    "stack": "python",
+    "licence": "Apache-2.0",
+    "base": "",
+    "head": "",
+    "init": {
+      "result": "passed",
+      "line": ""
+    },
+    "gates": {
+      "risk": {
+        "verdict": "GO",
+        "why": "",
+        "line": "GO: risk — level=low decision=auto-merge signals=none",
+        "level": "low",
+        "decision": "auto-merge"
+      },
+      "test": {
+        "verdict": "GO",
+        "why": "",
+        "line": "GO: test — in workbench"
+      },
+      "test-proof": {
+        "verdict": "GO",
+        "why": "",
+        "line": "GO: test-proof — in workbench, the changed tests fail on the base 1cfa371"
+      },
+      "test-weakening": {
+        "verdict": "GO",
+        "why": "",
+        "line": "GO: test-weakening — 1 test file changed, none weakened"
+      },
+      "mutation": {
+        "verdict": "GO",
+        "why": "",
+        "line": "GO: mutation — in workbench"
+      }
+    },
+    "mutants": 8,
+    "score": 0.875,
+    "seconds": {
+      "init": 22,
+      "risk": 0,
+      "test-proof": 2,
+      "test-integrity": 8
+    }
+  },
+  "rows": [
+    {
+      "id": "cryptoadvance_specter-desktop_2537",
+      "repository": "cryptoadvance/specter-desktop",
+      "number": 2537,
+      "url": "https://github.com/cryptoadvance/specter-desktop/pull/2537",
+      "agent": "copilot-swe-agent",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "f368605eab467d98b609663f4820166194302419",
+      "head": "221a58f62c61cd361a0acacc456444f215bf0540",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=medium decision=review signals=size(src/cryptoadvance/specter/helpers.py src/cryptoadvance/specter/node.py src/cryptoadvance/specter/wallet/wallet.py tests/test_helpers.py tests/test_unsupported_node_network.py)",
+          "level": "medium",
+          "decision": "review"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in ghcr.io/astral-sh/uv:python3.12-trixie-slim: the test command failed (exit 1), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 2 test files changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in ghcr.io/astral-sh/uv:python3.12-trixie-slim, nothing ran"
+        }
+      },
+      "mutants": 0,
+      "score": null,
+      "seconds": {
+        "init": 31,
+        "risk": 0,
+        "test-proof": 11,
+        "test-integrity": 3
+      }
+    },
+    {
+      "id": "gomate-community_TrustRAG_173",
+      "repository": "gomate-community/TrustRAG",
+      "number": 173,
+      "url": "https://github.com/gomate-community/TrustRAG/pull/173",
+      "agent": "copilot-swe-agent",
+      "stack": "python",
+      "licence": "Apache-2.0",
+      "base": "e2bfec36cf37d9cc3b2679fe6d9cc9895d49ee26",
+      "head": "8856645420de48662a777864173e4fc95da31269",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — requirements.txt has unpinned dependencies (numpy, pandas, tqdm, loguru, requests, tenacity, openai, faiss-cpu, jieba, bm25s, langdetect, chardet, nltk, hanziconv, datrie, xpinyin, pytz, python-docx, python-pptx, openpyxl, pdfplumber, PyPDF2, PyMuPDF, beautifulsoup4, html2text, html_t…"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (numpy, pandas, tqdm, loguru, requests, tenacity, openai, faiss-cpu, jieba, bm25s, langdetect, chardet, nltk, hanziconv, datrie, xpinyin, pytz, python-docx, python-pptx, openpyxl, pdfplumber, PyPDF2, PyMuPDF, beautifulsoup4, html2text, html_t…",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (numpy, pandas, tqdm, loguru, requests, tenacity, openai, faiss-cpu, jieba, bm25s, langdetect, chardet, nltk, hanziconv, datrie, xpinyin, pytz, python-docx, python-pptx, openpyxl, pdfplumber, PyPDF2, PyMuPDF, beautifulsoup4, html2text, html_t…"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (numpy, pandas, tqdm, loguru, requests, tenacity, openai, faiss-cpu, jieba, bm25s, langdetect, chardet, nltk, hanziconv, datrie, xpinyin, pytz, python-docx, python-pptx, openpyxl, pdfplumber, PyPDF2, PyMuPDF, beautifulsoup4, html2text, html_t…"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (numpy, pandas, tqdm, loguru, requests, tenacity, openai, faiss-cpu, jieba, bm25s, langdetect, chardet, nltk, hanziconv, datrie, xpinyin, pytz, python-docx, python-pptx, openpyxl, pdfplumber, PyPDF2, PyMuPDF, beautifulsoup4, html2text, html_t…"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (numpy, pandas, tqdm, loguru, requests, tenacity, openai, faiss-cpu, jieba, bm25s, langdetect, chardet, nltk, hanziconv, datrie, xpinyin, pytz, python-docx, python-pptx, openpyxl, pdfplumber, PyPDF2, PyMuPDF, beautifulsoup4, html2text, html_t…"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 4
+      }
+    },
+    {
+      "id": "shanselman_gputaskman_52",
+      "repository": "shanselman/gputaskman",
+      "number": 52,
+      "url": "https://github.com/shanselman/gputaskman/pull/52",
+      "agent": "copilot-swe-agent",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "adfb11086993f33af1fcbb6adbcbcc015ab3a4c1",
+      "head": "6105ff56147d2db50ade8059429fbb2282593fb0",
+      "init": {
+        "result": "passed",
+        "line": ""
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=medium decision=review signals=size(README.md src/gputaskman/app.py src/gputaskman/collector.py src/gputaskman/macos.py src/gputaskman/report.py tests/test_macos.py)",
+          "level": "medium",
+          "decision": "review"
+        },
+        "test": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test — in workbench"
+        },
+        "test-proof": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-proof — in workbench, the changed tests fail on the base 0ab5b91"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in workbench"
+        }
+      },
+      "mutants": 613,
+      "score": 0.5497553017944535,
+      "seconds": {
+        "init": 406,
+        "risk": 0,
+        "test-proof": 63,
+        "test-integrity": 1622
+      }
+    },
+    {
+      "id": "Taxel_PlexTraktSync_2595",
+      "repository": "Taxel/PlexTraktSync",
+      "number": 2595,
+      "url": "https://github.com/Taxel/PlexTraktSync/pull/2595",
+      "agent": "copilot-swe-agent",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "dfbfcfdb238f473a07db17162fc253e1ce8e9040",
+      "head": "959ec07e122ce1a1c915889d9e7be6f41c36311b",
+      "init": {
+        "result": "passed",
+        "line": ""
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test — in workbench"
+        },
+        "test-proof": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-proof — in workbench, the changed tests fail on the base 9f2dd2b"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 2 test files changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in workbench"
+        }
+      },
+      "mutants": 67,
+      "score": 0.4925373134328358,
+      "seconds": {
+        "init": 570,
+        "risk": 0,
+        "test-proof": 43,
+        "test-integrity": 249
+      }
+    },
+    {
+      "id": "github_replica_684",
+      "repository": "github/replica",
+      "number": 684,
+      "url": "https://github.com/github/replica/pull/684",
+      "agent": "copilot-swe-agent",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "6c77d227c6056694cbbb754375a04b483f097ded",
+      "head": "0d29e2b6827cd60078ff8504e81c3b8df84f8b80",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 4
+      }
+    },
+    {
+      "id": "primer_react_9090",
+      "repository": "primer/react",
+      "number": 9090,
+      "url": "https://github.com/primer/react/pull/9090",
+      "agent": "copilot-swe-agent",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "6cbc32d298006afb8bd3170433f02a04e98bbcc8",
+      "head": "f5e62f512fa2b8572f649f8af6afc52432ba9563",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — package.json workspaces detected with multiple services (examples/codesandbox, examples/nextjs, examples/theming, packages/canvas, packages/doc-gen, packages/mcp, packages/postcss-preset-primer, packages/react, packages/react-compiler-check, packages/rolldown-plugin-import-css, packag…"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (examples/codesandbox, examples/nextjs, examples/theming, packages/canvas, packages/doc-gen, packages/mcp, packages/postcss-preset-primer, packages/react, packages/react-compiler-check, packages/rolldown-plugin-import-css, packag…",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (examples/codesandbox, examples/nextjs, examples/theming, packages/canvas, packages/doc-gen, packages/mcp, packages/postcss-preset-primer, packages/react, packages/react-compiler-check, packages/rolldown-plugin-import-css, packag…"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (examples/codesandbox, examples/nextjs, examples/theming, packages/canvas, packages/doc-gen, packages/mcp, packages/postcss-preset-primer, packages/react, packages/react-compiler-check, packages/rolldown-plugin-import-css, packag…"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (examples/codesandbox, examples/nextjs, examples/theming, packages/canvas, packages/doc-gen, packages/mcp, packages/postcss-preset-primer, packages/react, packages/react-compiler-check, packages/rolldown-plugin-import-css, packag…"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (examples/codesandbox, examples/nextjs, examples/theming, packages/canvas, packages/doc-gen, packages/mcp, packages/postcss-preset-primer, packages/react, packages/react-compiler-check, packages/rolldown-plugin-import-css, packag…"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 6
+      }
+    },
+    {
+      "id": "Rikinshah787_dotpals_53",
+      "repository": "Rikinshah787/dotpals",
+      "number": 53,
+      "url": "https://github.com/Rikinshah787/dotpals/pull/53",
+      "agent": "copilot-swe-agent",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "110683667f14a1ca3a22068e5085c2d99486e34b",
+      "head": "c62e32bdd10368102934721978835407e0c5e9dd",
+      "init": {
+        "result": "no-baseline",
+        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test — in workbench"
+        },
+        "test-proof": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-proof — in workbench, the changed tests fail on the base 5a842cc"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in workbench, nothing ran"
+        }
+      },
+      "mutants": 0,
+      "score": null,
+      "seconds": {
+        "init": 908,
+        "risk": 0,
+        "test-proof": 54,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "openai_codex-security_2413",
+      "repository": "openai/codex-security",
+      "number": 2413,
+      "url": "https://github.com/openai/codex-security/pull/2413",
+      "agent": "copilot-swe-agent",
+      "stack": "javascript",
+      "licence": "Apache-2.0",
+      "base": "c8db651dc2c5600c901eb8d124d37981d86afc37",
+      "head": "c60e4de1fc5b95ae4a291c08cc6ff9cf88fd0052",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no javascript source directory found: looked for src/ and lib/ at the root, and for package.json's main or index.js"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 4
+      }
+    },
+    {
+      "id": "usestrix_strix_1976",
+      "repository": "usestrix/strix",
+      "number": 1976,
+      "url": "https://github.com/usestrix/strix/pull/1976",
+      "agent": "devin-ai-integration",
+      "stack": "python",
+      "licence": "Apache-2.0",
+      "base": "0ac7e0ee646a00a29edbd771ef265141e39dc207",
+      "head": "2d203c44120be99ce3e1a2b15db073cb016d4e12",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in workbench: the test command failed (exit 1), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "could-not-judge",
+          "line": "NO-GO: mutation — MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 33,
+        "risk": 0,
+        "test-proof": 327,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "braintrustdata_autoevals_303",
+      "repository": "braintrustdata/autoevals",
+      "number": 303,
+      "url": "https://github.com/braintrustdata/autoevals/pull/303",
+      "agent": "devin-ai-integration",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "9c7f2f170120f5359f71f7e3b65f7da9d79b9656",
+      "head": "1bee1bd38a7e534e6b7c62fc93c5b98744cd2cc6",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, autoevals/__init__.py, src/autoevals/__init__.py and any <dir>/__init__.py at the root"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, autoevals/__init__.py, src/autoevals/__init__.py and any <dir>/__init__.py at the root",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, autoevals/__init__.py, src/autoevals/__init__.py and any <dir>/__init__.py at the root"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, autoevals/__init__.py, src/autoevals/__init__.py and any <dir>/__init__.py at the root"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, autoevals/__init__.py, src/autoevals/__init__.py and any <dir>/__init__.py at the root"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, autoevals/__init__.py, src/autoevals/__init__.py and any <dir>/__init__.py at the root"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 6
+      }
+    },
+    {
+      "id": "PrefectHQ_prefect_24274",
+      "repository": "PrefectHQ/prefect",
+      "number": 24274,
+      "url": "https://github.com/PrefectHQ/prefect/pull/24274",
+      "agent": "devin-ai-integration",
+      "stack": "python",
+      "licence": "Apache-2.0",
+      "base": "fafaef18bb22171312edbbf1b1d0252b14fad615",
+      "head": "9c5077f40ca6d2899366e10c5febceaf9243ea85",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in workbench: the test command failed (exit 2), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "could-not-judge",
+          "line": "NO-GO: mutation — MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 367,
+        "risk": 0,
+        "test-proof": 5,
+        "test-integrity": 4
+      }
+    },
+    {
+      "id": "CloudWaddie_LMArenaBridge_204",
+      "repository": "CloudWaddie/LMArenaBridge",
+      "number": 204,
+      "url": "https://github.com/CloudWaddie/LMArenaBridge/pull/204",
+      "agent": "devin-ai-integration",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "9fe292a615ff6dc4cb221af2cd7819d061965d7c",
+      "head": "f2de5a2dfc91811608263be1e1074d1a6ec7612e",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — requirements.txt has unpinned dependencies (fastapi, uvicorn, camoufox, playwright, httpx, cloudscraper, requests, python-multipart): pin every dependency with == so the deps gate is reproducible"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (fastapi, uvicorn, camoufox, playwright, httpx, cloudscraper, requests, python-multipart): pin every dependency with == so the deps gate is reproducible",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (fastapi, uvicorn, camoufox, playwright, httpx, cloudscraper, requests, python-multipart): pin every dependency with == so the deps gate is reproducible"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (fastapi, uvicorn, camoufox, playwright, httpx, cloudscraper, requests, python-multipart): pin every dependency with == so the deps gate is reproducible"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (fastapi, uvicorn, camoufox, playwright, httpx, cloudscraper, requests, python-multipart): pin every dependency with == so the deps gate is reproducible"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (fastapi, uvicorn, camoufox, playwright, httpx, cloudscraper, requests, python-multipart): pin every dependency with == so the deps gate is reproducible"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 3
+      }
+    },
+    {
+      "id": "pensarai_apex_1598",
+      "repository": "pensarai/apex",
+      "number": 1598,
+      "url": "https://github.com/pensarai/apex/pull/1598",
+      "agent": "devin-ai-integration",
+      "stack": "javascript",
+      "licence": "Apache-2.0",
+      "base": "fa3324ce8a61cdc7e0c8a4856281fed58270b11a",
+      "head": "304a3f85e002a1e922432e15b18fb51ffd8ecda4",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in docker.io/oven/bun:1: the test command failed (exit 1), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "could-not-judge",
+          "line": "NO-GO: mutation — MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 25,
+        "risk": 0,
+        "test-proof": 123,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "SamG-Coder_ProcThreeTree_38",
+      "repository": "SamG-Coder/ProcThreeTree",
+      "number": 38,
+      "url": "https://github.com/SamG-Coder/ProcThreeTree/pull/38",
+      "agent": "devin-ai-integration",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "e20cc655dc108f5a7ed03636eab383af94529466",
+      "head": "02fbe15cbf2e0e2cb869032ce4702c1a68831ac7",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=medium decision=review signals=size(docs/guides/roots.md docs/guides/shape.md editor/dead-stubs.js editor/parts.js src/conditions.js src/dead-stub-settings.js src/grow.js src/lod.js src/rig.js src/root-growth.js test/root-lod.test.js test/trunk-controls.test.js)",
+          "level": "medium",
+          "decision": "review"
+        },
+        "test": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test — in workbench"
+        },
+        "test-proof": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-proof — in workbench, the changed tests fail on the base 49a206e"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 2 test files changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "could-not-judge",
+          "line": "NO-GO: mutation — MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 876,
+        "risk": 0,
+        "test-proof": 697,
+        "test-integrity": 4
+      }
+    },
+    {
+      "id": "jammaru_sakutto_359",
+      "repository": "jammaru/sakutto",
+      "number": 359,
+      "url": "https://github.com/jammaru/sakutto/pull/359",
+      "agent": "devin-ai-integration",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "816ccd9e214c249a35f07d626a9b6afbaad6a972",
+      "head": "c032966ec489a6329652da77f7af33f24ec221eb",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (packages/core, packages/models, packages/ocr, packages/pdf, packages/runtime-wllama): set INIT_SERVICE=<service> to target one"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (packages/core, packages/models, packages/ocr, packages/pdf, packages/runtime-wllama): set INIT_SERVICE=<service> to target one",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (packages/core, packages/models, packages/ocr, packages/pdf, packages/runtime-wllama): set INIT_SERVICE=<service> to target one"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (packages/core, packages/models, packages/ocr, packages/pdf, packages/runtime-wllama): set INIT_SERVICE=<service> to target one"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (packages/core, packages/models, packages/ocr, packages/pdf, packages/runtime-wllama): set INIT_SERVICE=<service> to target one"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (packages/core, packages/models, packages/ocr, packages/pdf, packages/runtime-wllama): set INIT_SERVICE=<service> to target one"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 7
+      }
+    },
+    {
+      "id": "NASA-AMMOS_MMGIS_1198",
+      "repository": "NASA-AMMOS/MMGIS",
+      "number": 1198,
+      "url": "https://github.com/NASA-AMMOS/MMGIS/pull/1198",
+      "agent": "devin-ai-integration",
+      "stack": "javascript",
+      "licence": "Apache-2.0",
+      "base": "6ed2cda1bd19367016ce42114a9d48c7714b234f",
+      "head": "8d83ae68bbaed78971e52aca82dbc65b31bafe1f",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in workbench: the test command failed (exit 1), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — no test changed"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in workbench, nothing ran"
+        }
+      },
+      "mutants": 0,
+      "score": null,
+      "seconds": {
+        "init": 54,
+        "risk": 0,
+        "test-proof": 29,
+        "test-integrity": 12
+      }
+    },
+    {
+      "id": "forecastingresearch_forecastbench_370",
+      "repository": "forecastingresearch/forecastbench",
+      "number": 370,
+      "url": "https://github.com/forecastingresearch/forecastbench/pull/370",
+      "agent": "claude",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "ace1a02e7750bfca2655e7b68db78eb3f95d11e8",
+      "head": "ebcfa9d27e64a7283a5d94312f7f5c25c4bfe4c7",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — requirements.txt has unpinned dependencies (-r requirements.runtime.txt): pin every dependency with == so the deps gate is reproducible"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (-r requirements.runtime.txt): pin every dependency with == so the deps gate is reproducible",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (-r requirements.runtime.txt): pin every dependency with == so the deps gate is reproducible"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (-r requirements.runtime.txt): pin every dependency with == so the deps gate is reproducible"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (-r requirements.runtime.txt): pin every dependency with == so the deps gate is reproducible"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — requirements.txt has unpinned dependencies (-r requirements.runtime.txt): pin every dependency with == so the deps gate is reproducible"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 4
+      }
+    },
+    {
+      "id": "mozilla-ai_otari_3640",
+      "repository": "mozilla-ai/otari",
+      "number": 3640,
+      "url": "https://github.com/mozilla-ai/otari/pull/3640",
+      "agent": "claude",
+      "stack": "python",
+      "licence": "Apache-2.0",
+      "base": "177c359bbdf0d6339c25f16838760fcb6c417c10",
+      "head": "879825b4d08bf4b86c83b93c847936849fb1a84d",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in workbench: the test command failed (exit 2), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test-weakening — 2 test file findings that no ## Removes tests in the ticket declares: tests/unit/test_web_fetch_service.py: loses 3 assertions and more; details on stderr"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test-weakening said NO-GO first"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 18,
+        "risk": 0,
+        "test-proof": 2,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "gunkl_ClimateAdvisor_1744",
+      "repository": "gunkl/ClimateAdvisor",
+      "number": 1744,
+      "url": "https://github.com/gunkl/ClimateAdvisor/pull/1744",
+      "agent": "claude",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "9274f0b4ff21f637b53d761dd59d499fac0e22b5",
+      "head": "1b3fce0a7337eaecb4ab81c87053b9ea9b07d041",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, climate-advisor/__init__.py, src/climate-advisor/__init__.py and any <dir>/__init__.py at the root"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, climate-advisor/__init__.py, src/climate-advisor/__init__.py and any <dir>/__init__.py at the root",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, climate-advisor/__init__.py, src/climate-advisor/__init__.py and any <dir>/__init__.py at the root"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, climate-advisor/__init__.py, src/climate-advisor/__init__.py and any <dir>/__init__.py at the root"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, climate-advisor/__init__.py, src/climate-advisor/__init__.py and any <dir>/__init__.py at the root"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — no python package found: looked for [tool.hatch.build.targets.wheel].packages, climate-advisor/__init__.py, src/climate-advisor/__init__.py and any <dir>/__init__.py at the root"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 3
+      }
+    },
+    {
+      "id": "basetenlabs_truss_2739",
+      "repository": "basetenlabs/truss",
+      "number": 2739,
+      "url": "https://github.com/basetenlabs/truss/pull/2739",
+      "agent": "claude",
+      "stack": "python",
+      "licence": "MIT",
+      "base": "fa7c4c0dfac27da7243d099d8c65885ee62493c2",
+      "head": "025a6f21fb65ca568fd75be55b9994518cdefd87",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in workbench: the test command failed (exit 2), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test-weakening — 1 test file finding that no ## Removes tests in the ticket declares: truss/tests/cli/test_cli.py: adds 1 skip, xfail, todo or only marker; details on stderr"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test-weakening said NO-GO first"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 14,
+        "risk": 0,
+        "test-proof": 2,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "freelensapp_freelens_3362",
+      "repository": "freelensapp/freelens",
+      "number": 3362,
+      "url": "https://github.com/freelensapp/freelens/pull/3362",
+      "agent": "claude",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "e6766b2982e7e4783155fe734afecd3cf1c63078",
+      "head": "86906220573529bd46c006cf37924dafb4e213a4",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — package.json workspaces detected with multiple services (freelens, packages/cluster-settings, packages/cluster-sidebar, packages/core, packages/ensure-binaries, packages/extensions, packages/fixture-extension, packages/generate-license, packages/generate-tray-icons, packages/kube-obje…"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (freelens, packages/cluster-settings, packages/cluster-sidebar, packages/core, packages/ensure-binaries, packages/extensions, packages/fixture-extension, packages/generate-license, packages/generate-tray-icons, packages/kube-obje…",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (freelens, packages/cluster-settings, packages/cluster-sidebar, packages/core, packages/ensure-binaries, packages/extensions, packages/fixture-extension, packages/generate-license, packages/generate-tray-icons, packages/kube-obje…"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (freelens, packages/cluster-settings, packages/cluster-sidebar, packages/core, packages/ensure-binaries, packages/extensions, packages/fixture-extension, packages/generate-license, packages/generate-tray-icons, packages/kube-obje…"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (freelens, packages/cluster-settings, packages/cluster-sidebar, packages/core, packages/ensure-binaries, packages/extensions, packages/fixture-extension, packages/generate-license, packages/generate-tray-icons, packages/kube-obje…"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (freelens, packages/cluster-settings, packages/cluster-sidebar, packages/core, packages/ensure-binaries, packages/extensions, packages/fixture-extension, packages/generate-license, packages/generate-tray-icons, packages/kube-obje…"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 4
+      }
+    },
+    {
+      "id": "electron_website_1334",
+      "repository": "electron/website",
+      "number": 1334,
+      "url": "https://github.com/electron/website/pull/1334",
+      "agent": "claude",
+      "stack": "javascript",
+      "licence": "Apache-2.0",
+      "base": "4aa8300056d64be0ee99e396bcbd73445680d36e",
+      "head": "796529430dc88185f4ff8f8311877f2be2f0a04f",
+      "init": {
+        "result": "no-baseline",
+        "line": "out of time after 900 s; run init again with --baseline-mode incremental, or --baseline-mode full, which has no limit"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=medium decision=review signals=size(scripts/prepare-i18n-content.ts scripts/tasks/fix-crowdin-escapes.test.ts scripts/tasks/fix-crowdin-escapes.ts)",
+          "level": "medium",
+          "decision": "review"
+        },
+        "test": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test — in workbench"
+        },
+        "test-proof": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-proof — in workbench, the changed tests fail on the base 6240466"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in workbench, nothing ran"
+        }
+      },
+      "mutants": 0,
+      "score": null,
+      "seconds": {
+        "init": 909,
+        "risk": 0,
+        "test-proof": 30,
+        "test-integrity": 3
+      }
+    },
+    {
+      "id": "electron-userland_electron-builder_10728",
+      "repository": "electron-userland/electron-builder",
+      "number": 10728,
+      "url": "https://github.com/electron-userland/electron-builder/pull/10728",
+      "agent": "claude",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "36294d6d59bb3d1cc876366ff796c87355073121",
+      "head": "db1ce068901ccd2e99d6bc9f93f38102ca4ae890",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (docker, packages/app-builder-lib, packages/builder-util, packages/builder-util-runtime, packages/dmg-builder, packages/electron-builder, packages/electron-builder-squirrel-windows, packages/electron-forge-maker-appimage, packages/el…"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (docker, packages/app-builder-lib, packages/builder-util, packages/builder-util-runtime, packages/dmg-builder, packages/electron-builder, packages/electron-builder-squirrel-windows, packages/electron-forge-maker-appimage, packages/el…",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (docker, packages/app-builder-lib, packages/builder-util, packages/builder-util-runtime, packages/dmg-builder, packages/electron-builder, packages/electron-builder-squirrel-windows, packages/electron-forge-maker-appimage, packages/el…"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (docker, packages/app-builder-lib, packages/builder-util, packages/builder-util-runtime, packages/dmg-builder, packages/electron-builder, packages/electron-builder-squirrel-windows, packages/electron-forge-maker-appimage, packages/el…"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (docker, packages/app-builder-lib, packages/builder-util, packages/builder-util-runtime, packages/dmg-builder, packages/electron-builder, packages/electron-builder-squirrel-windows, packages/electron-forge-maker-appimage, packages/el…"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (docker, packages/app-builder-lib, packages/builder-util, packages/builder-util-runtime, packages/dmg-builder, packages/electron-builder, packages/electron-builder-squirrel-windows, packages/electron-forge-maker-appimage, packages/el…"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 3
+      }
+    },
+    {
+      "id": "firecrawl_firecrawl-mcp-server_816",
+      "repository": "firecrawl/firecrawl-mcp-server",
+      "number": 816,
+      "url": "https://github.com/firecrawl/firecrawl-mcp-server/pull/816",
+      "agent": "claude",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "8282ba548e720c2104ce7ad80ba2dc72ac1656ff",
+      "head": "71b3c8b5cfd5c5ccd3243f5c13ba13dba04f49f3",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=medium decision=review signals=size(README.md src/server.ts src/service/search-surface.ts src/tool-helpers.ts tests/mcp-search-self-hosted.test.mjs)",
+          "level": "medium",
+          "decision": "review"
+        },
+        "test": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test — in workbench"
+        },
+        "test-proof": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-proof — in workbench, the changed tests fail on the base 44c099a"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "could-not-judge",
+          "line": "NO-GO: mutation — MUTATION_BASELINE is empty: no baseline was measured; run init again once the suite runs"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 558,
+        "risk": 0,
+        "test-proof": 541,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "Giskard-AI_giskard-oss_3061",
+      "repository": "Giskard-AI/giskard-oss",
+      "number": 3061,
+      "url": "https://github.com/Giskard-AI/giskard-oss/pull/3061",
+      "agent": "cursor",
+      "stack": "python",
+      "licence": "Apache-2.0",
+      "base": "92a477c059ac6d89601b374fb00b1aef920bedb6",
+      "head": "3fd362a05f26185853fe257518540094b6d61d85",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in workbench: the test command failed (exit 2), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in workbench, nothing ran"
+        }
+      },
+      "mutants": 0,
+      "score": null,
+      "seconds": {
+        "init": 53,
+        "risk": 0,
+        "test-proof": 11,
+        "test-integrity": 2
+      }
+    },
+    {
+      "id": "NVIDIA_elements_735",
+      "repository": "NVIDIA/elements",
+      "number": 735,
+      "url": "https://github.com/NVIDIA/elements/pull/735",
+      "agent": "cursor",
+      "stack": "javascript",
+      "licence": "Apache-2.0",
+      "base": "f950b67d3dbcfed8f263d74b3ba1e9664a8e5b8c",
+      "head": "a06bd7e71552f22d6c91f7e26ca05bc4b447b4a5",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (projects/cli, projects/code, projects/core, projects/create, projects/forms, projects/foundations, projects/internals/design, projects/internals/eslint, projects/internals/metadata, projects/internals/patterns, projects/internals/te…"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (projects/cli, projects/code, projects/core, projects/create, projects/forms, projects/foundations, projects/internals/design, projects/internals/eslint, projects/internals/metadata, projects/internals/patterns, projects/internals/te…",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (projects/cli, projects/code, projects/core, projects/create, projects/forms, projects/foundations, projects/internals/design, projects/internals/eslint, projects/internals/metadata, projects/internals/patterns, projects/internals/te…"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (projects/cli, projects/code, projects/core, projects/create, projects/forms, projects/foundations, projects/internals/design, projects/internals/eslint, projects/internals/metadata, projects/internals/patterns, projects/internals/te…"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (projects/cli, projects/code, projects/core, projects/create, projects/forms, projects/foundations, projects/internals/design, projects/internals/eslint, projects/internals/metadata, projects/internals/patterns, projects/internals/te…"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — pnpm-workspace.yaml detected with multiple services (projects/cli, projects/code, projects/core, projects/create, projects/forms, projects/foundations, projects/internals/design, projects/internals/eslint, projects/internals/metadata, projects/internals/patterns, projects/internals/te…"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 3
+      }
+    },
+    {
+      "id": "KeepSoftwareSimple_compass-calendar_5539",
+      "repository": "KeepSoftwareSimple/compass-calendar",
+      "number": 5539,
+      "url": "https://github.com/KeepSoftwareSimple/compass-calendar/pull/5539",
+      "agent": "cursor",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "19c272a9f94416d71a77422beb3597bd52c22d18",
+      "head": "663fda719ae5a0f62fe977fcc713a6d14472d61e",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/booking-web, apps/calendar-web, packages/backend, packages/core, packages/scripts, packages/sync): set INIT_SERVICE=<service> to target one"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/booking-web, apps/calendar-web, packages/backend, packages/core, packages/scripts, packages/sync): set INIT_SERVICE=<service> to target one",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/booking-web, apps/calendar-web, packages/backend, packages/core, packages/scripts, packages/sync): set INIT_SERVICE=<service> to target one"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/booking-web, apps/calendar-web, packages/backend, packages/core, packages/scripts, packages/sync): set INIT_SERVICE=<service> to target one"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/booking-web, apps/calendar-web, packages/backend, packages/core, packages/scripts, packages/sync): set INIT_SERVICE=<service> to target one"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/booking-web, apps/calendar-web, packages/backend, packages/core, packages/scripts, packages/sync): set INIT_SERVICE=<service> to target one"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 4
+      }
+    },
+    {
+      "id": "pascalorg_editor_1413",
+      "repository": "pascalorg/editor",
+      "number": 1413,
+      "url": "https://github.com/pascalorg/editor/pull/1413",
+      "agent": "cursor",
+      "stack": "javascript",
+      "licence": "MIT",
+      "base": "c7ac5442e4c30789ff43f54faeafc81147a772c8",
+      "head": "b6b9d9a72af4b3a496f1886c57daaf8d9bdadadf",
+      "init": {
+        "result": "stopped",
+        "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/editor, apps/ifc-converter, packages/cli, packages/core, packages/editor, packages/eslint-config, packages/geometry-script, packages/ifc-converter, packages/mcp, packages/nodes, packages/typescript-config, packages/ui, pack…"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/editor, apps/ifc-converter, packages/cli, packages/core, packages/editor, packages/eslint-config, packages/geometry-script, packages/ifc-converter, packages/mcp, packages/nodes, packages/typescript-config, packages/ui, pack…",
+          "level": null,
+          "decision": null
+        },
+        "test": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/editor, apps/ifc-converter, packages/cli, packages/core, packages/editor, packages/eslint-config, packages/geometry-script, packages/ifc-converter, packages/mcp, packages/nodes, packages/typescript-config, packages/ui, pack…"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/editor, apps/ifc-converter, packages/cli, packages/core, packages/editor, packages/eslint-config, packages/geometry-script, packages/ifc-converter, packages/mcp, packages/nodes, packages/typescript-config, packages/ui, pack…"
+        },
+        "test-weakening": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/editor, apps/ifc-converter, packages/cli, packages/core, packages/editor, packages/eslint-config, packages/geometry-script, packages/ifc-converter, packages/mcp, packages/nodes, packages/typescript-config, packages/ui, pack…"
+        },
+        "mutation": {
+          "verdict": "not-run",
+          "why": "init",
+          "line": "NO-GO: init — package.json workspaces detected with multiple services (apps/editor, apps/ifc-converter, packages/cli, packages/core, packages/editor, packages/eslint-config, packages/geometry-script, packages/ifc-converter, packages/mcp, packages/nodes, packages/typescript-config, packages/ui, pack…"
+        }
+      },
+      "mutants": null,
+      "score": null,
+      "seconds": {
+        "init": 5
+      }
+    },
+    {
+      "id": "mattermost_mattermost-mobile_10461",
+      "repository": "mattermost/mattermost-mobile",
+      "number": 10461,
+      "url": "https://github.com/mattermost/mattermost-mobile/pull/10461",
+      "agent": "cursor",
+      "stack": "javascript",
+      "licence": "Apache-2.0",
+      "base": "09950d0854f28be104dcfb41bac85b3b7acc153f",
+      "head": "0ba481fa69106727a1ced65809a27cecdb5533a3",
+      "init": {
+        "result": "no-baseline",
+        "line": "the mutation run failed: the suite does not pass, runs no test, or the tool failed (see stderr)"
+      },
+      "gates": {
+        "risk": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: risk — level=low decision=auto-merge signals=none",
+          "level": "low",
+          "decision": "auto-merge"
+        },
+        "test": {
+          "verdict": "NO-GO",
+          "why": "",
+          "line": "NO-GO: test — in docker.io/library/ruby:3.4: the test command failed (exit 1), see stderr"
+        },
+        "test-proof": {
+          "verdict": "not-run",
+          "why": "stopped-earlier",
+          "line": "test said NO-GO first"
+        },
+        "test-weakening": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: test-weakening — 1 test file changed, none weakened"
+        },
+        "mutation": {
+          "verdict": "GO",
+          "why": "",
+          "line": "GO: mutation — in docker.io/library/ruby:3.4, nothing ran"
+        }
+      },
+      "mutants": 0,
+      "score": null,
+      "seconds": {
+        "init": 34,
+        "risk": 0,
+        "test-proof": 12,
+        "test-integrity": 4
+      }
+    }
+  ]
+}

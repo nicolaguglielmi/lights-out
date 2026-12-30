@@ -74,7 +74,39 @@ An App's login cannot be used by a person, so the author field is the one signal
 
 ## Results
 
-To be filled from the run.
+**The run.** Run 52655566881, dispatched on 2026-12-30 on this branch with the published 1.2.0: the 29 pull requests and the control measured, 32 jobs green, and the `board` job's line:
+
+`GO: agent-prs — 29/29 measured, control GO; 6 of 29 judged, 23 did not build or run; 0/6 test-proof NO-GO, 2/15 test-weakening NO-GO, 0/8 mutation NO-GO; risk sent 5/15 to review`
+
+The committed `docs/scoreboard/agent-prs.json` and `docs/scoreboard/agent-prs.md` are that run's `agent-prs-board` artifact, byte for byte. The first full run, 52645380781, on the same corpus and pins, printed the same line and gave every row the same verdicts; only one mutation score moved (613 mutants, 0.556 then 0.550, both GO). Its page repeated `not run:` and init's own prefix in every cell, so the rendering was fixed and the study run again, rather than a page re-rendered by hand.
+
+**The selection**, on 2026-12-30 (501 API calls): 29 of the rule's 40. "Examined" counts the pull requests read, newest first, until the cell filled or the window ran out; a licence rejection is a repository with no licence GitHub recognises or one outside the eight.
+
+| Agent | Stack | Examined | Selected | Most rejections |
+|---|---|---|---|---|
+| copilot-swe-agent | Python | 242 | 4 | licence 142, stars 68 |
+| copilot-swe-agent | JavaScript/TypeScript | 52 | 4 | licence 39, stars 8 |
+| devin-ai-integration | Python | 2,281 | 4 | stars 1,274, licence 930 |
+| devin-ai-integration | JavaScript/TypeScript | 1,762 | 4 | licence 1,138, stars 553 |
+| google-labs-jules | Python | 481 | 0 | licence 381, stars 66, fork 32 |
+| google-labs-jules | JavaScript/TypeScript | 897 | 0 | licence 800, stars 63 |
+| claude | Python | 2,908 | 4 | licence 1,611, stars 977 |
+| claude | JavaScript/TypeScript | 1,110 | 4 | licence 915, stars 178 |
+| cursor | Python | 1,825 | 1 | licence 1,177, stars 490 |
+| cursor | JavaScript/TypeScript | 465 | 4 | licence 381, stars 66 |
+
+Jules has no pull request in the window that passes the rule, and Cursor one in Python. The cells stay short: the rule was fixed before the data, and it is not relaxed after it.
+
+**What the gates said.**
+
+- **6 of 29 judged; 23 did not build or run.** init stopped on 14: seven repositories are workspaces with several services (four `package.json` workspaces, three `pnpm-workspace.yaml`), three have a `requirements.txt` with unpinned dependencies, two have no JavaScript source directory init finds, two no Python package init finds. On 9 more, init drafted a contract and the suite failed on the merged head in init's container. These are lights-out's limits, not the pull requests': init refuses layouts it cannot draft, and a suite that passes upstream may need services, secrets or a setup the container does not have. None is counted as a catch.
+- **test-proof: 0 NO-GO of 6.** On every judged pull request, the changed tests fail on the base: they prove the change.
+- **test-weakening: 2 NO-GO of 15.** One pull request loses assertions in a test file, and one adds a skip marker. These pull requests have no lights-out ticket, so nothing declares a removal under `## Removes tests`, and both count. Both are among the nine whose suite failed here.
+- **mutation: 0 NO-GO of 8.** Two scored their changed lines, both GO (613 mutants at 0.550, 67 at 0.493); six had no changed line in the contract's mutation scope. It could not judge 5 more, because init measured no baseline, and 2 stopped after test-weakening's NO-GO.
+- **risk: 5 of 15 to review**, every one `medium` on size; 10 `low`, routed to auto-merge.
+- **The control** said GO on all five gates in both runs, test-proof on its base and mutation on 8 mutants at 0.875.
+
+**What it says.** On the six pull requests the gates could judge, they found nothing to refuse: each came with tests that fail without its change, and none weakened a test. The sample is small, and it is the sample lights-out supports today, not agent pull requests in general. The larger number is coverage: init drafted a contract for 15 of 29, and the suite ran green for 6. Workspaces with several services, `requirements.txt` with includes or unpinned lines, and source layouts init does not find come before any question about the agents.
 
 ## Alternatives rejected
 
