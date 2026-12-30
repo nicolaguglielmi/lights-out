@@ -75,7 +75,7 @@ jobs:
           mkdir -p _site/board _site/assets
           cp site/index.html _site/
           cp board/index.html _site/board/
-          cp docs/assets/lights-out.jpg _site/assets/
+          cp docs/assets/lights-out.jpg docs/assets/demo-replay.svg _site/assets/
       # The provider scoreboard from the committed dataset (docs/adr/0088 §8),
       # and the console of this commit over the logbook of the latest
       # ./go demo on main, from the ci workflow's artifact (docs/adr/0089 §6).
