@@ -24,7 +24,7 @@ guide](use-on-your-repo.md) has every key of `.lights-out/`.
 | Level | What you do | Time | You need |
 |---|---|---|---|
 | [0](#level-0-see-it) | See a real run's canary roll itself back | 1 min | a browser |
-| [1](#level-1-run-the-demo) | `./go demo`: the canary rolls back by itself, on your machine | about 10 min | podman and git, or a GitHub account |
+| [1](#level-1-run-the-demo) | `./go demo`: the canary rolls back by itself, on your machine | 7–10 min | podman or docker and git, or a GitHub account |
 | [2](#level-2-the-gates-on-your-repository) | The eight gates on your repository | about 15 min | your repository |
 | [3](#level-3-your-thresholds-a-ticket-the-intake) | Your thresholds, a ticket, the intake | about 30 min | a clone of lights-out |
 | [4](#level-4-your-service-in-the-plane) | Your service in the plane: canary and rollback on your code | 1–2 h | a service that answers HTTP |
@@ -65,19 +65,20 @@ itself back. It is the only level that ends on a NO-GO.
 
 ### Level 1: Run the demo
 
-**Time:** about 10 minutes: 427 s on a clean GitHub runner with podman,
-cold (the run below), 370–480 s across the runs ADR 0093 measured. The
-first build downloads about 1 GB.
+**Time:** 7 to 10 minutes: 441 s on a clean GitHub runner with podman,
+cold (the run below), 441–586 s over the ten green runs of the `stranger`
+workflow between 2026-12-24 and 2026-12-29. The first build downloads
+about 1 GB.
 
-**You need:** podman (or docker) and git, as [the README](../README.md#quick-start)
+**You need:** podman or docker, and git, as [the README](../README.md#quick-start-the-demo)
 says for macOS and Linux; no account and no key. Or, with nothing
 installed, a GitHub account: [open it in Codespaces](https://codespaces.new/nicolaguglielmi/lights-out?quickstart=1).
 That needs a GitHub account and uses your account's Codespaces quota (a
 4-core machine, 4 core hours an hour, of the 120 a Free account gets each
 month), and runs the same `./go demo` with docker inside the codespace:
-669 s in the same dev container on a GitHub runner (stranger run
-43968199663, job 133653156720), plus about a minute to build the
-container.
+544 s in the same dev container on a GitHub runner, in the same run
+(job 162018577749), 476–686 s over the same ten runs, plus about a minute
+to build the container.
 
 **You will see:** seven numbered steps, a canary at 5% judged and rolled
 back by itself, ticket 0001 taken from a request to a rollback, and at the
@@ -94,25 +95,28 @@ cd lights-out
 ./go demo
 ```
 
-<!-- source: GitHub Actions stranger run 43925636189, job demo (133504261420), podman, 2026-11-16; the workflow's seconds-since-start prefix removed, and the 3000/8080 lines of step 1 left out -->
+<!-- source: GitHub Actions stranger run 52380198854, job demo (162018577863), podman, 2026-12-28; the workflow's seconds-since-start prefix removed and the runner's checkout path shortened to file://…/ -->
 ```
 lights-out demo: a ticket goes from a request to a canary that rolls itself back, at L0, with no key. About 6 min 10 s on this machine.
 [1/7] the engine, memory, disk and ports (about 1 s) ...
-[2/7] the toolchain image, built once per revision (about 30 s) ... 38 s
-[3/7] the plane: code host, delivery, metrics, flags, registry and the app (about 71 s) ... 79 s
+      8080 is held by python3 (pid 3269): the app moves to 8081 (APP_PORT in .crew/ports.env)
+      3000 is held by python3 (pid 3268): the code host moves to 3001 (CODE_HOST_PORT in .crew/ports.env)
+      done, 1 s
+[2/7] the toolchain image, built once per revision (about 30 s) ... 28 s
+[3/7] the plane: code host, delivery, metrics, flags, registry and the app (about 71 s) ... 1 min 43 s
 [4/7] a canary with a failing feature takes 5% of the traffic (about 63 s) ...
-      A canary at 5% was judged and rolled back by itself, nobody paged: error_rate canary(0.2.0-waitlist)=1.000 stable(0.1.0-m2)=0.000 delta=1.000 max=0.010
-      done, 63 s
+      A canary at 5% was judged and rolled back by itself, nobody paged: error_rate canary(0.2.0-waitlist)=0.963 stable(0.1.0-m2)=0.000 delta=0.963 max=0.010
+      done, 65 s
 [5/7] ticket 0001: request, spec, pull request, eight gates, merge, canary (about 3 min 24 s) ...
       Ticket 0001: requested, specified, a pull request the eight gates passed, merged, released at 5%, rolled back by itself, audited
-      done, 3 min 26 s
-[6/7] the repository's own checks, run beside the plane (about 0 s) ... 38 s
+      done, 4 min 3 s
+[6/7] the repository's own checks, run beside the plane (about 0 s) ... 0 s
 [7/7] this run's console, frozen into one page (about 1 s) ...
-      See why, step by step: file:///home/runner/work/lights-out/lights-out/lights-out/.crew/demo/console.html#ticket/0001
+      See why, step by step: file://…/.crew/demo/console.html#ticket/0001
       Next: ./go console serves the live console on localhost:8098; ./go try <path> runs the gates on a repository of yours
       The plane is still up: the app at http://localhost:8081, Gitea at http://localhost:3001, Prometheus at http://localhost:9090; ./go down stops it
-      done, 1 s
-GO: demo, milestone M9, 427s to rollback (budget 900s, plan §2)
+      done, 0 s
+GO: demo, milestone M9, 441s to rollback (budget 900s, plan §2)
 ```
 
 ### Level 2: The gates on your repository
@@ -121,9 +125,10 @@ GO: demo, milestone M9, 427s to rollback (budget 900s, plan §2)
 `./go try` took 16 s on a clean GitHub runner right after `./go demo`
 ([stranger run 44138459631](https://github.com/nicolaguglielmi/lights-out/actions/runs/44138459631)),
 14 s on a laptop with the toolchain image already built (40 s the first time); the Action posted its check on a pull request in
-37 s ([the probe](https://github.com/nicolaguglielmi/lights-out-probe/pull/1)).
+27 s, first pull of the image included ([the probe](https://github.com/nicolaguglielmi/lights-out-probe/pull/1),
+[probe run 42589663783](https://github.com/nicolaguglielmi/lights-out-probe/actions/runs/42589663783), 0.3.0).
 
-**You need:** your repository (Python, JavaScript, TypeScript or Go), with its tests. From
+**You need:** your repository, in one of the eleven stacks init recognizes (Python, JavaScript, TypeScript, Go, Rust, Java, Kotlin, .NET, PHP, Ruby, Swift), with its tests. From
 a clone of lights-out, nothing more. Without one: the GitHub Action on
 your pull requests, or `uv tool install lights-out-gates` (which installs
 both the `lights-out` wrapper for podman or docker and `lights-out-gates

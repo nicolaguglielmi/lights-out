@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="809" height="549" viewBox="0 0 809 549" role="img" aria-labelledby="title desc">
+<title id="title">./go demo, replayed from GitHub Actions run 52380198854, sped up 25×</title>
+<desc id="desc">A replay of the terminal output of ./go demo, from the log of GitHub Actions run 52380198854 (workflow stranger, job 162018577863), timed by the log&#x27;s own timestamps and sped up 25 times. The lines are the run&#x27;s, unedited, except the runner&#x27;s checkout path, shortened to file://…/, and long lines wrapped. 441 real seconds from the first line to GO: demo.</desc>
+<style>
+svg{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}
+.t{font-size:12.0px;fill:#c9d1d9;white-space:pre}
+.dim,.head,.done{fill:#8b949e}
+.step{fill:#e6edf3;font-weight:600}
+.res{fill:#8b949e;font-weight:400}
+.roll{fill:#e3b341}
+.go{fill:#3fb950;font-weight:700}
+.prompt{fill:#e6edf3}
+.a{animation-duration:25.17s;animation-iteration-count:infinite;animation-timing-function:linear;animation-fill-mode:both}
+.clk text{font-size:12px;fill:#3fb950;text-anchor:end}
+.strip{transform:translateY(-2499px);animation:clk 25.17s linear infinite}
+.cap{font-size:11px;fill:#8b949e}
+.ttl{font-size:12px;fill:#8b949e}
+@keyframes k119{0%,1.18%{fill-opacity:0}1.19%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k358{0%,3.57%{fill-opacity:0}3.58%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k380{0%,3.79%{fill-opacity:0}3.80%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k396{0%,3.95%{fill-opacity:0}3.96%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k842{0%,8.41%{fill-opacity:0}8.42%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k2475{0%,24.74%{fill-opacity:0}24.75%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k3506{0%,35.05%{fill-opacity:0}35.06%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k7368{0%,73.67%{fill-opacity:0}73.68%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k7378{0%,73.77%{fill-opacity:0}73.78%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes k7379{0%,73.78%{fill-opacity:0}73.79%,97.62%{fill-opacity:1}100.00%,100%{fill-opacity:0}}
+@keyframes clk{0%,3.58%{transform:translateY(0);animation-timing-function:steps(147,end)}73.79%,100%{transform:translateY(-2499px)}}
+@media (prefers-reduced-motion:reduce){.a,.strip{animation:none!important}}
+</style>
+<rect width="809" height="549" rx="8" fill="#0d1117"/>
+<rect width="809" height="28" rx="8" fill="#161b22"/><rect y="20" width="809" height="8" fill="#161b22"/>
+<circle cx="18" cy="14" r="5" fill="#3d444d"/><circle cx="34" cy="14" r="5" fill="#3d444d"/><circle cx="50" cy="14" r="5" fill="#3d444d"/>
+<text class="ttl" x="68" y="18">replay of GitHub Actions run 52380198854 (stranger, demo job), sped up 25×</text>
+<g transform="translate(18,0)">
+<text class="t prompt a" y="46" style="animation-name:k119"><tspan class="dim">$ </tspan>./go demo</text>
+<text class="t head a" y="63" style="animation-name:k358">lights-out demo: a ticket goes from a request to a canary that rolls itself back, at L0, with no</text>
+<text class="t head a" y="80" style="animation-name:k358">  key. About 6 min 10 s on this machine.</text>
+<text class="t step a" y="97" style="animation-name:k380">[1/7] the engine, memory, disk and ports (about 1 s) ...</text>
+<text class="t say a" y="114" style="animation-name:k396">      8080 is held by python3 (pid 3269): the app moves to 8081 (APP_PORT in .crew/ports.env)</text>
+<text class="t say a" y="131" style="animation-name:k396">      3000 is held by python3 (pid 3268): the code host moves to 3001 (CODE_HOST_PORT in</text>
+<text class="t say a" y="148" style="animation-name:k396">        .crew/ports.env)</text>
+<text class="t done a" y="165" style="animation-name:k396">      done, 1 s</text>
+<text class="t step a" y="182" style="animation-name:k396">[2/7] the toolchain image, built once per revision (about 30 s) ...<tspan class="a res" style="animation-name:k842"> 28 s</tspan></text>
+<text class="t step a" y="199" style="animation-name:k842">[3/7] the plane: code host, delivery, metrics, flags, registry and the app (about 71 s) ...<tspan class="a res" style="animation-name:k2475"> 1 min 43 s</tspan></text>
+<text class="t step a" y="216" style="animation-name:k2475">[4/7] a canary with a failing feature takes 5% of the traffic (about 63 s) ...</text>
+<text class="t roll a" y="233" style="animation-name:k3506">      A canary at 5% was judged and rolled back by itself, nobody paged: error_rate</text>
+<text class="t roll a" y="250" style="animation-name:k3506">        canary(0.2.0-waitlist)=0.963 stable(0.1.0-m2)=0.000 delta=0.963 max=0.010</text>
+<text class="t done a" y="267" style="animation-name:k3506">      done, 65 s</text>
+<text class="t step a" y="284" style="animation-name:k3506">[5/7] ticket 0001: request, spec, pull request, eight gates, merge, canary (about 3 min 24 s) ...</text>
+<text class="t roll a" y="301" style="animation-name:k7368">      Ticket 0001: requested, specified, a pull request the eight gates passed, merged, released</text>
+<text class="t roll a" y="318" style="animation-name:k7368">        at 5%, rolled back by itself, audited</text>
+<text class="t done a" y="335" style="animation-name:k7368">      done, 4 min 3 s</text>
+<text class="t step a" y="352" style="animation-name:k7368">[6/7] the repository&#x27;s own checks, run beside the plane (about 0 s) ...<tspan class="a res" style="animation-name:k7368"> 0 s</tspan></text>
+<text class="t step a" y="369" style="animation-name:k7368">[7/7] this run&#x27;s console, frozen into one page (about 1 s) ...</text>
+<text class="t say a" y="386" style="animation-name:k7378">      See why, step by step: file://…/.crew/demo/console.html#ticket/0001</text>
+<text class="t say a" y="403" style="animation-name:k7378">      Next: ./go console serves the live console on localhost:8098; ./go try &lt;path&gt; runs the gates</text>
+<text class="t say a" y="420" style="animation-name:k7378">        on a repository of yours</text>
+<text class="t say a" y="437" style="animation-name:k7378">      The plane is still up: the app at http://localhost:8081, Gitea at http://localhost:3001,</text>
+<text class="t say a" y="454" style="animation-name:k7378">        Prometheus at http://localhost:9090; ./go down stops it</text>
+<text class="t done a" y="471" style="animation-name:k7379">      done, 0 s</text>
+<text class="t go a" y="488" style="animation-name:k7379">GO: demo, milestone M9, 441s to rollback (budget 900s, plan §2)</text>
+</g>
+<line x1="18" y1="515" x2="791" y2="515" stroke="#30363d"/>
+<text class="cap" x="18" y="533">Timed by the run's own log. Lines unedited but for the runner's path; long ones wrapped.</text>
+<text class="cap" x="751" y="533" text-anchor="end" style="text-anchor:end">real time</text>
+<clipPath id="win"><rect x="753" y="520" width="60" height="17"/></clipPath>
+<g class="clk" clip-path="url(#win)"><g class="strip"><text x="791" y="533">0:00</text><text x="791" y="550">0:03</text><text x="791" y="567">0:06</text><text x="791" y="584">0:09</text><text x="791" y="601">0:12</text><text x="791" y="618">0:15</text><text x="791" y="635">0:18</text><text x="791" y="652">0:21</text><text x="791" y="669">0:24</text><text x="791" y="686">0:27</text><text x="791" y="703">0:30</text><text x="791" y="720">0:33</text><text x="791" y="737">0:36</text><text x="791" y="754">0:39</text><text x="791" y="771">0:42</text><text x="791" y="788">0:45</text><text x="791" y="805">0:48</text><text x="791" y="822">0:51</text><text x="791" y="839">0:54</text><text x="791" y="856">0:57</text><text x="791" y="873">1:00</text><text x="791" y="890">1:03</text><text x="791" y="907">1:06</text><text x="791" y="924">1:09</text><text x="791" y="941">1:12</text><text x="791" y="958">1:15</text><text x="791" y="975">1:18</text><text x="791" y="992">1:21</text><text x="791" y="1009">1:24</text><text x="791" y="1026">1:27</text><text x="791" y="1043">1:30</text><text x="791" y="1060">1:33</text><text x="791" y="1077">1:36</text><text x="791" y="1094">1:39</text><text x="791" y="1111">1:42</text><text x="791" y="1128">1:45</text><text x="791" y="1145">1:48</text><text x="791" y="1162">1:51</text><text x="791" y="1179">1:54</text><text x="791" y="1196">1:57</text><text x="791" y="1213">2:00</text><text x="791" y="1230">2:03</text><text x="791" y="1247">2:06</text><text x="791" y="1264">2:09</text><text x="791" y="1281">2:12</text><text x="791" y="1298">2:15</text><text x="791" y="1315">2:18</text><text x="791" y="1332">2:21</text><text x="791" y="1349">2:24</text><text x="791" y="1366">2:27</text><text x="791" y="1383">2:30</text><text x="791" y="1400">2:33</text><text x="791" y="1417">2:36</text><text x="791" y="1434">2:39</text><text x="791" y="1451">2:42</text><text x="791" y="1468">2:45</text><text x="791" y="1485">2:48</text><text x="791" y="1502">2:51</text><text x="791" y="1519">2:54</text><text x="791" y="1536">2:57</text><text x="791" y="1553">3:00</text><text x="791" y="1570">3:03</text><text x="791" y="1587">3:06</text><text x="791" y="1604">3:09</text><text x="791" y="1621">3:12</text><text x="791" y="1638">3:15</text><text x="791" y="1655">3:18</text><text x="791" y="1672">3:21</text><text x="791" y="1689">3:24</text><text x="791" y="1706">3:27</text><text x="791" y="1723">3:30</text><text x="791" y="1740">3:33</text><text x="791" y="1757">3:36</text><text x="791" y="1774">3:39</text><text x="791" y="1791">3:42</text><text x="791" y="1808">3:45</text><text x="791" y="1825">3:48</text><text x="791" y="1842">3:51</text><text x="791" y="1859">3:54</text><text x="791" y="1876">3:57</text><text x="791" y="1893">4:00</text><text x="791" y="1910">4:03</text><text x="791" y="1927">4:06</text><text x="791" y="1944">4:09</text><text x="791" y="1961">4:12</text><text x="791" y="1978">4:15</text><text x="791" y="1995">4:18</text><text x="791" y="2012">4:21</text><text x="791" y="2029">4:24</text><text x="791" y="2046">4:27</text><text x="791" y="2063">4:30</text><text x="791" y="2080">4:33</text><text x="791" y="2097">4:36</text><text x="791" y="2114">4:39</text><text x="791" y="2131">4:42</text><text x="791" y="2148">4:45</text><text x="791" y="2165">4:48</text><text x="791" y="2182">4:51</text><text x="791" y="2199">4:54</text><text x="791" y="2216">4:57</text><text x="791" y="2233">5:00</text><text x="791" y="2250">5:03</text><text x="791" y="2267">5:06</text><text x="791" y="2284">5:09</text><text x="791" y="2301">5:12</text><text x="791" y="2318">5:15</text><text x="791" y="2335">5:18</text><text x="791" y="2352">5:21</text><text x="791" y="2369">5:24</text><text x="791" y="2386">5:27</text><text x="791" y="2403">5:30</text><text x="791" y="2420">5:33</text><text x="791" y="2437">5:36</text><text x="791" y="2454">5:39</text><text x="791" y="2471">5:42</text><text x="791" y="2488">5:45</text><text x="791" y="2505">5:48</text><text x="791" y="2522">5:51</text><text x="791" y="2539">5:54</text><text x="791" y="2556">5:57</text><text x="791" y="2573">6:00</text><text x="791" y="2590">6:03</text><text x="791" y="2607">6:06</text><text x="791" y="2624">6:09</text><text x="791" y="2641">6:12</text><text x="791" y="2658">6:15</text><text x="791" y="2675">6:18</text><text x="791" y="2692">6:21</text><text x="791" y="2709">6:24</text><text x="791" y="2726">6:27</text><text x="791" y="2743">6:30</text><text x="791" y="2760">6:33</text><text x="791" y="2777">6:36</text><text x="791" y="2794">6:39</text><text x="791" y="2811">6:42</text><text x="791" y="2828">6:45</text><text x="791" y="2845">6:48</text><text x="791" y="2862">6:51</text><text x="791" y="2879">6:54</text><text x="791" y="2896">6:57</text><text x="791" y="2913">7:00</text><text x="791" y="2930">7:03</text><text x="791" y="2947">7:06</text><text x="791" y="2964">7:09</text><text x="791" y="2981">7:12</text><text x="791" y="2998">7:15</text><text x="791" y="3015">7:18</text><text x="791" y="3032">7:21</text></g></g>
+</svg>

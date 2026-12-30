@@ -20,17 +20,17 @@ The plane half (section 2) adds the services, the canary and the rollback.
 | The platform reads only your `.lights-out/`, and never names your repository | Proven: `ci/attach.sh` and `ci/app-free.sh` run in `./go ci` |
 | A PR is judged by your base branch's policy and runners, and a change to `.lights-out/` never merges on its own | Proven: `ci/attach.sh` |
 | The wrapper, from the image: `lights-out init` and `lights-out gates` on a repository with no clone of lights-out | Proven on `workloads/minimal/` as a repository of its own, by `./go demo-package` in GitHub Actions (ADR 0045 §8). Not proven on any other repository |
-| The Action `action.yml` at the root, and the two standalone Actions in `actions/` | Proven in lights-out's own workflow (`uses: ./` on a scratch repository posts a GO and a NO-GO check run, and the two standalone Actions' gates run the same way) and on one repository that is not lights-out, [a probe](https://github.com/nicolaguglielmi/lights-out-probe/pull/1), with the image built in the job before 0.3.0 is published |
-| The Action's first check on a repository with no contract: NO-GO, a draft from the base in the summary and as an artifact, committed, then GO (ADR 0064) | Proven in lights-out's own `package` workflow, on a scratch repository made from `workloads/minimal/` without its `workload.env`. Ships after 0.3.0. Not proven on any other repository |
-| The image `ghcr.io/nicolaguglielmi/lights-out:0.2.0` published | **Yes**, 2026-11-08, tag `v0.2.0` (0.1.0 on 2026-11-05), public, amd64 and arm64, unsigned (pin it by digest). CI builds and tests the image on every push |
+| The Action `action.yml` at the root, and the two standalone Actions in `actions/` | Proven in lights-out's own workflow (`uses: ./` on a scratch repository posts a GO and a NO-GO check run, and the two standalone Actions' gates run the same way) and on one repository that is not lights-out, [a probe](https://github.com/nicolaguglielmi/lights-out-probe/pull/1), with the published 0.3.0 image pulled in the job (probe run 42589663783) |
+| The Action's first check on a repository with no contract: NO-GO, a draft from the base in the summary and as an artifact, committed, then GO (ADR 0064) | Proven in lights-out's own `package` workflow, on a scratch repository made from `workloads/minimal/` without its `workload.env`. Shipped in 0.3.1. Not proven on any other repository |
+| The images `ghcr.io/nicolaguglielmi/lights-out-gates` and `ghcr.io/nicolaguglielmi/lights-out` published | **Yes**, at every release from 0.1.0 (2026-11-05) to 1.2.0 (2026-12-28), public, amd64 and arm64, signed keyless since 0.3.0 (0.1.0 and 0.2.0 unsigned: pin them by digest). CI builds and tests the images on every push |
 | The hook recipes (section 5) | The `--light` recipes **verified** once per CLI on 2026-11-08 (Claude Code 2.1.311, Codex 0.166.0, Gemini CLI 0.61.0-preview.0) against the scripted model, not a vendor; each recipe says what was not covered. The full variant was not run against the CLIs |
 | The light tier, `lights-out-gates --light` (ADR 0061) | Proven in `./go ci` (`ci/gates-light.sh`): on the eleven fixtures of `./go demo-gates` it agrees with the full gates where both run, and it answers on this repository in under 10 s. On PyPI as `lights-out-gates` since 2026-11-09, and `uvx lights-out-gates --light` from PyPI answered GO on this repository that day |
-| The Claude Code plugin and `lights-out-gates mcp` (ADR 0069) | **Verified** once on 2026-11-10, Claude Code 2.1.311 with the scripted model, the plugin from a local marketplace directory: `claude plugin validate --strict` passed, `/lights-out:gates` answered its line, the MCP server answered a tool call, the hook stopped a commit that weakened a test. Not listed anywhere yet; `/lights-out:spec` and the MCP server need the next release of the package (section 5) |
+| The Claude Code plugin and `lights-out-gates mcp` (ADR 0069) | **Verified** once on 2026-11-10, Claude Code 2.1.311 with the scripted model, the plugin from a local marketplace directory: `claude plugin validate --strict` passed, `/lights-out:gates` answered its line, the MCP server answered a tool call, the hook stopped a commit that weakened a test. Not listed anywhere yet; `/lights-out:spec` and the MCP server are in the published package since 0.4.0 (section 5) |
 | The Codex plugin and the Gemini CLI extension (ADR 0069, amendment 2026-11-11) | **Verified** once on 2026-11-11, Codex 0.166.0 and Gemini CLI 0.61.0-preview.0 with the scripted model, each from a local copy of this repository: the gates line reached the model, and the hook stopped a commit that weakened a test. Not listed anywhere yet; the trust steps a person takes were not run |
 | An adapter outside the repository, admitted by the hash of its tree and a conformance GO (ADR 0058, ADR 0104) | Proven for `STATE_STORE`, `DELIVERY` and `CODE_HOST` by `ci/outside.sh` in `./go ci`. Four cloud Delivery plugins (`plugins/cloud/`) are contract-tested locally against stateful stub CLIs (`ci/tests/test_cloud_plugins.py`), not yet run against live cloud accounts. Not proven: `EVENT_BUS`; `AGENT_HARNESS` is refused |
 | Jenkins as a surface: the line posted as `lights-out/jenkins` | Proven with Jenkinsfile Runner by `./go demo-jenkins`. Not proven on a real Jenkins controller |
 | A codebase that was not written for lights-out | **Tried once**, M24 on tenacity: ten small, low-risk tickets, one run per provider, merged 10 of 10 on Anthropic (`claude-code`) and 7 of 10 on Gemini (`gemini-cli`, three stopped at `TOKEN_BUDGET`). No review and no human gate ran; nothing was released ([the scoreboard](scoreboard/m24-tenacity.json)) |
-| The wrapper, from `init` to the automatic rollback, on eight open-source repositories (ADR 0142) | **Measured weekly**, on podman. Latest board, 2026-12-22: 7 of 8 reach the rollback; `init` passes on 4 of 8 and drafts a contract without a mutation baseline on 3 more. The first, 2026-12-10: 1 of 8. [The board](scoreboard/real-repos.md) says where each one stops |
+| The wrapper, from `init` to the automatic rollback, on eight open-source repositories (ADR 0142) | **Measured weekly**, on podman. Latest board, 2026-12-26: 7 of 8 reach the rollback; `init` passes on 4 of 8 and drafts a contract without a mutation baseline on 3 more. The first, 2026-12-10: 1 of 8. [The board](scoreboard/real-repos.md) says where each one stops |
 
 Release flow on an attached repository ([ADR 0140](adr/0140-wrapper-canary-from-the-users-repo.md), M98, from 1.1.0):
 
@@ -114,7 +114,7 @@ Known limits today, before you start:
 
 ### From a pull request: the Action's first check
 
-Most people start with [the Action](#the-action), from its Marketplace
+The shortest way in is [the Action](#the-action), from its Marketplace
 page, on a repository that has no `.lights-out/` yet. The gates read that
 contract, and a range is judged by the contract at its base. With no
 contract there, nothing may judge, so the first check is NO-GO, under the
@@ -150,16 +150,16 @@ high risk.
   would pass a required check with nothing to judge. Until then, every run
   pays one whole-scope mutation run of the base (17.8 s wall on
   `workloads/minimal/`, measured 2026-11-09; minutes on a large suite).
-- When init cannot draft (no `pyproject.toml` or `package.json` at the
-  root, or a suite that fails on the base), the summary says why and no
-  artifact is uploaded.
+- When init cannot draft (no stack it recognizes at the root, or a suite
+  that fails on the base), the summary says why and no artifact is
+  uploaded.
 - A pull request that deletes `workload.env` from a base that has one gets
   its own line, `NO-GO: gates — the change removes .lights-out/workload.env,
   which its base has; a change cannot remove the contract that judges it`,
   and no draft.
-- The 0.3.0 Action prints the NO-GO line only: pin `@v0.3.1` or later, or
-  draft the contract with the wrapper ([below](#without-cloning-lights-out-the-wrapper))
-  or from a clone ([next](#start-from-an-example)).
+- To draft the contract on your machine instead, use the wrapper
+  ([below](#without-cloning-lights-out-the-wrapper)) or a clone
+  ([next](#start-from-an-example)).
 
 ### Start from an example
 
@@ -982,13 +982,12 @@ Every command runs `lights-out-gates` at the plugin's version: from your
 PATH when `lights-out-gates version` names it, else through `uvx`. With
 neither, the command answers `NO-GO: lights-out — lights-out-gates <version>
 not found…`, and in a repository with a contract the hook stops the commit
-with that line: a judge you asked for is never skipped. **The published
-0.3.1 package has no `spec`, `map` or `mcp` command**: until the next
-release, install the package from the repository, which carries the
-plugin's version:
+with that line: a judge you asked for is never skipped. The published
+package has the `spec`, `map` and `mcp` commands since 0.4.0, and its
+version is the plugin's:
 
 ```bash
-uv tool install git+https://github.com/nicolaguglielmi/lights-out
+uv tool install lights-out-gates
 ```
 
 To remove it, disable or uninstall it; its hook and server go with it:
