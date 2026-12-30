@@ -564,7 +564,7 @@ again the day you list.
   (0 means not yet: open the same search on github.com while signed in).
   Keep the release at one asset: a second one makes Gemini CLI fall back
   to the source tarball, which has no manifest at its root
-  (`ci/release.sh` checks the job).
+  (`ci/plugin.sh` checks the job).
 
 ### Release automation (ADR 0075)
 
