@@ -660,7 +660,10 @@ production-readiness: ## GO only with a delivery adapter that passed its conform
 # surviving mutants) also land in $(GATES_OUT)/<gate>.details, which the CI
 # step hands to the rework loop (docs/adr/0038 §5). `gates` writes $(GATES_OUT)/verdict.env in the exact shape
 # gates/fixtures/*/expect uses, so demo-gates can diff the two instead of
-# re-parsing anything (docs/adr/0015 §2, §6).
+# re-parsing anything (docs/adr/0015 §2, §6). Its GO line titles the
+# Action's check: risk as what it makes the change eligible for, and the
+# mutation numbers; where the toolchain ran stays on each gate's own line
+# (docs/adr/0152 §1, amending 0042 §3).
 # With no range given, the last commit is judged (docs/adr/0042 §5): the
 # defaults live in this recipe only, never as make variables, so the cold
 # ci/contract.sh run of every gate still sees no range. A root commit's
@@ -708,8 +711,11 @@ gates: ## Judge a PR: BASE=<ref> HEAD=<ref> (default: the last commit) — risk,
 	{ printf 'GATES=GO\n'; printf 'RISK_LEVEL=%s\n' "$$level"; printf 'RISK_DECISION=%s\n' "$$decision"; \
 	  if [ -n "$$mt" ]; then printf 'MUTATION_TOTAL=%s\n' "$$mt"; fi; \
 	} > "$(GATES_OUT)/verdict.env"; \
-	where=""; [ ! -f "$(GATES_OUT)/toolchain.where" ] || where=", in $$(cat "$(GATES_OUT)/toolchain.where")"; \
-	printf 'GO: gates — risk %s, %s%s\n' "$$level" "$$decision" "$$where"
+	case "$$decision" in auto-merge) decision="eligible for auto-merge" ;; review) decision="needs review" ;; esac; \
+	evidence=""; [ ! -f "$(GATES_OUT)/mutation.json" ] \
+		|| evidence=$$(jq -r '[.total // 0, .killed // 0, .score // 0, .threshold // 0] | @tsv' "$(GATES_OUT)/mutation.json" \
+			| awk -F '\t' '{ if ($$1 == 0) printf "; mutation: no mutant on the changed lines"; else printf "; mutation %d/%d killed (%.3f >= %.3f)", $$2, $$1, $$3, $$4 }'); \
+	printf 'GO: gates — risk %s, %s%s\n' "$$level" "$$decision" "$$evidence"
 
 .PHONY: adr-check
 adr-check: ## Check ADR lifecycle compliance on a range: [BASE=<ref>] [HEAD=<ref>] (docs/adr/0115)

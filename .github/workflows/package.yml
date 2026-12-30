@@ -89,9 +89,14 @@ jobs:
   # `success` on this commit, its summary one line per gate), a change that
   # breaks a test (NO-GO, a check run `failure`), and the good change again
   # with `gates: test-proof` and `gates: test-integrity`, what the two
-  # standalone Actions run. Every check run lands on this workflow's commit,
-  # where the branch's checks show them: the NO-GO ones are red on purpose,
-  # and their names say so.
+  # standalone Actions run. ADR 0152: the good change with `comment: true`
+  # in print mode (a push has no pull request: the body is rendered, not
+  # posted), and the bad change again with `fail-on: never`, an advisory
+  # NO-GO that leaves the step green and posts a neutral check; every title
+  # carries its evidence and no "in workbench", every summary the footer.
+  # Every check run lands on this workflow's commit, where the branch's
+  # checks show them: the NO-GO ones are red on purpose, and their names say
+  # so.
   action:
     runs-on: ubuntu-latest
     needs: plan
@@ -206,6 +211,7 @@ jobs:
           head: ${{ steps.scratch.outputs.good }}
           image: localhost/lights-out-gates:dev
           name: "lights-out gates (Action test: a good change, GO expected)"
+          comment: true
       - name: The Action on the bad change
         id: bad
         continue-on-error: true
@@ -216,6 +222,17 @@ jobs:
           head: ${{ steps.scratch.outputs.bad }}
           image: localhost/lights-out-gates:dev
           name: "lights-out gates (Action test: a broken test, NO-GO expected)"
+      - name: The Action on the bad change, advisory
+        id: advisory
+        uses: ./
+        with:
+          path: scratch
+          base: ${{ steps.scratch.outputs.good }}
+          head: ${{ steps.scratch.outputs.bad }}
+          image: localhost/lights-out-gates:dev
+          name: "lights-out gates (Action test: a broken test, advisory, NO-GO and neutral expected)"
+          fail-on: never
+          comment: true
       - name: The Action with gates test-proof on the good change
         id: proof
         uses: ./
@@ -248,6 +265,10 @@ jobs:
           FIRST_SHORT: ${{ steps.first.outputs.c1_short }}
           ART: lights-out-draft-${{ github.job }}
           DRAFTED: ${{ steps.drafted.outputs.line }}
+          ADVISORY: ${{ steps.advisory.outputs.line }}
+          ADVISORY_OUTCOME: ${{ steps.advisory.outcome }}
+          GOOD_COMMENT: ${{ steps.good.outputs.comment_file }}
+          ADVISORY_COMMENT: ${{ steps.advisory.outputs.comment_file }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
@@ -264,33 +285,66 @@ jobs:
           case "$PROOF" in "GO: test-proof — "*) ;; *) echo "gates: test-proof was not GO under its own name"; exit 1 ;; esac
           case "$INTEGRITY" in "GO: test-integrity — "*) ;; *) echo "gates: test-integrity was not GO under its own name"; exit 1 ;; esac
           [ "$BAD_OUTCOME" = failure ] || { echo "the Action did not fail on NO-GO"; exit 1; }
+          # ADR 0152 §1: the titles carry the evidence; where it ran is on the gates' own lines only.
+          for l in "$GOOD" "$DRAFTED" "$PROOF" "$INTEGRITY"; do
+            case "$l" in *"in workbench"*) echo "a title repeats where it ran: $l"; exit 1 ;; esac
+          done
+          # The mutation part is the numbers, or says no mutant was made on the changed lines.
+          case "$GOOD" in "GO: gates — risk "*", eligible for auto-merge; mutation "*|"GO: gates — risk "*", needs review; mutation "*) ;;
+            *) echo "the good change's title does not word risk as eligibility and carry the mutation part: $GOOD"; exit 1 ;; esac
+          case "$GOOD" in *"; mutation "*/*" killed ("*" >= "*")"|*"; mutation: no mutant on the changed lines") ;;
+            *) echo "the good change's title has no mutation numbers: $GOOD"; exit 1 ;; esac
+          case "$PROOF" in "GO: test-proof — the changed tests (1 file) fail on the base "*) ;; *) echo "test-proof's title does not count the changed test files: $PROOF"; exit 1 ;; esac
+          case "$INTEGRITY" in "GO: test-integrity — "*"/"*" mutants on changed lines killed ("*" >= "*")"|"GO: test-integrity — "*"no mutant on the changed lines") ;;
+            *) echo "test-integrity's title does not carry the mutation numbers: $INTEGRITY"; exit 1 ;; esac
+          # ADR 0152 §2: an advisory NO-GO leaves the step green.
+          printf 'advisory: %s (step %s)\n' "$ADVISORY" "$ADVISORY_OUTCOME"
+          case "$ADVISORY" in "NO-GO: gates — test: "*) ;; *) echo "the advisory run was not NO-GO at test: $ADVISORY"; exit 1 ;; esac
+          [ "$ADVISORY_OUTCOME" = success ] || { echo "fail-on: never failed the step: $ADVISORY_OUTCOME"; exit 1; }
+          # ADR 0152 §3: print mode renders the comment: its marker, the line, one line per gate, the footer.
+          for f in "$GOOD_COMMENT" "$ADVISORY_COMMENT"; do
+            [ -s "$f" ] || { echo "comment: true left no comment_file: [$f]"; exit 1; }
+            sed -n 1p "$f" | grep -q '^<!-- lights-out-comment: lights-out gates (Action test: ' || { echo "the comment does not open with its marker: $f"; exit 1; }
+            grep -q '^<sub>Judged by \[lights-out\](https://github.com/nicolaguglielmi/lights-out) [0-9][^ ]* · \[what each gate means\](.*) · \[add the badge\](.*)</sub>$' "$f" \
+              || { echo "the comment has no footer: $f"; cat "$f"; exit 1; }
+          done
+          grep -qF "$GOOD" "$GOOD_COMMENT" || { echo "the good change's comment does not carry its line"; exit 1; }
+          [ "$(grep -c '^- `GO: ' "$GOOD_COMMENT")" = 8 ] || { echo "the good change's comment does not have the eight gate lines"; cat "$GOOD_COMMENT"; exit 1; }
+          grep -Eq '^- `GO: mutation — in workbench, ([0-9]+/[0-9]+ mutants on changed lines killed \(|no mutant on the changed lines)' "$GOOD_COMMENT" \
+            || { echo "the comment's mutation line has no score"; exit 1; }
+          grep -q '^> \*\*Advisory run\*\* (.fail-on: never.)' "$ADVISORY_COMMENT" || { echo "the advisory comment does not say it is advisory"; exit 1; }
+          if grep -q 'Advisory run' "$GOOD_COMMENT"; then echo "an enforcing run's comment says it is advisory"; exit 1; fi
           # The API lists a check run a few seconds after the step that posted it
           # (seen 2026-11-25, run 45668621191: six of seven): read again until the
-          # six Action tests are there, 60 s at most (a decision).
+          # seven Action tests are there, 60 s at most (a decision).
           i=0
           while :; do
             runs=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=all&per_page=100")
             n=$(printf '%s' "$runs" | jq '[.check_runs[] | select(.name | startswith("lights-out ")) | select(.name | contains("(Action test"))] | length')
-            [ "$n" -ge 6 ] || [ "$i" -ge 12 ] && break
+            [ "$n" -ge 7 ] || [ "$i" -ge 12 ] && break
             i=$((i + 1)); sleep 5
           done
           printf '%s' "$runs" | jq -r '.check_runs[] | select(.name | startswith("lights-out ")) | "\(.id) \(.name): \(.conclusion), \(.output.title)"'
-          # check NAME-PREFIX CONCLUSION LINE PER-GATE-LINES: a check run with that title, and its summary one line per gate.
+          # check NAME-PREFIX CONCLUSION LINE PER-GATE-LINES: a check run with that title, its summary one
+          # line per gate and the footer (ADR 0152 §3).
           check() {
             printf '%s' "$runs" | jq -e --arg p "$1" --arg c "$2" --arg l "$3" --argjson n "$4" \
               '[.check_runs[] | select(.name | startswith($p)) | select(.conclusion == $c and .output.title == $l)
-                | select([.output.summary | splits("\n") | select(test("^- (`|[a-z-]+: not run)"))] | length == $n)] | length > 0' >/dev/null \
-              || { echo "no $2 check run named $1… carries its line and $4 gate lines"; exit 1; }
+                | select([.output.summary | splits("\n") | select(test("^- (`|[a-z-]+: not run)"))] | length == $n)
+                | select(.output.summary | contains("<sub>Judged by [lights-out]"))] | length > 0' >/dev/null \
+              || { echo "no $2 check run named $1… carries its line, $4 gate lines and the footer"; exit 1; }
           }
           check "lights-out gates (Action test: a good" success "$GOOD" 8
           check "lights-out gates (Action test: the drafted" success "$DRAFTED" 8
           # The first run: a failure titled with the line, naming c1, the three files and the artifact.
           printf '%s' "$runs" | jq -e --arg p "lights-out gates (Action test: first run" --arg l "$FIRST" --arg s "$FIRST_SHORT" --arg a "$ART" \
             '[.check_runs[] | select(.name | startswith($p)) | select(.conclusion == "failure" and .output.title == $l)
-              | select(.output.summary | contains($s) and contains("workload.env") and contains("policy.env") and contains("worker.md") and contains($a))] | length > 0' >/dev/null \
-            || { echo "no failure check run for the first run carries its line, c1 ($FIRST_SHORT), the three files and $ART"; exit 1; }
-          check "lights-out gates (Action test: a broken" failure "$BAD" 8
+              | select(.output.summary | contains($s) and contains("workload.env") and contains("policy.env") and contains("worker.md") and contains($a)
+                and contains("[![gated by lights-out](https://img.shields.io/badge/gated_by-lights--out-1f2328)]") and contains("<sub>Judged by [lights-out]"))] | length > 0' >/dev/null \
+            || { echo "no failure check run for the first run carries its line, c1 ($FIRST_SHORT), the three files, $ART, the badge and the footer"; exit 1; }
+          check "lights-out gates (Action test: a broken test, NO-GO" failure "$BAD" 8
+          check "lights-out gates (Action test: a broken test, advisory" neutral "$ADVISORY" 8
           check "lights-out test-proof (Action test" success "$PROOF" 2
           check "lights-out test-integrity (Action test" success "$INTEGRITY" 2
 

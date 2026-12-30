@@ -34,9 +34,10 @@ import tomllib
 from datetime import date, datetime, timezone
 
 try:
-    from . import init_apply, init_plane
+    from . import init_apply, init_ci, init_plane
 except ImportError:  # run as a script: core/ is sys.path[0]
     import init_apply
+    import init_ci
     import init_plane
 
 WORKBENCH_PYTHON = (3, 13)
@@ -879,11 +880,14 @@ def run_driver(argv, env):
     parser.add_argument("--baseline-mode", choices=("full", "incremental"), default=None)
     parser.add_argument("--baseline-max-files", type=int, default=10)
     parser.add_argument("--service", default=None)
+    parser.add_argument("--ci", default=None)
     ns = parser.parse_args(argv)
 
     apply_mode = bool(ns.apply or ns.apply_to)
-    if (ns.branch is not None or ns.commit or ns.force) and not apply_mode:
-        raise Undraftable("--branch, --commit, and --force require --apply")
+    if (ns.branch is not None or ns.commit or ns.force or ns.ci is not None) and not apply_mode:
+        raise Undraftable("--branch, --commit, --force, and --ci require --apply")
+    if ns.ci is not None and ns.workspace:
+        raise Undraftable("--ci is not offered with --workspace")
     baseline_mode = ns.baseline_mode or ("incremental" if ns.workspace else "full")
 
     target_workload = os.path.abspath(ns.apply_to) if ns.apply_to else workload
@@ -897,6 +901,7 @@ def run_driver(argv, env):
     )
     if rev.returncode != 0:
         raise Undraftable(f"{target_workload} is not a git repository")
+    init_ci.check(ns.ci, target_workload, force=ns.force)  # docs/adr/0152 §5: refused before anything is written
     commit = rev.stdout.strip()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     service = ns.service if ns.service is not None else (env.get("INIT_SERVICE") or None)
@@ -1179,6 +1184,9 @@ def run_driver(argv, env):
         if msg.startswith("NO-GO: workloads — "):
             msg = msg[len("NO-GO: workloads — ") :]
         raise Undraftable(f"the draft fails the contract check: {msg}")
+
+    # docs/adr/0152 §5: the workflow that runs the Action, applied and committed with the contract.
+    applied_files += init_ci.write(ns.ci, target_workload, force=ns.force)
 
     commit_sha = None
     if apply_mode and ns.commit:

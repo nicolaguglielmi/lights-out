@@ -33,7 +33,8 @@
 #   a commit that removes it      NO-GO: gates, a change cannot remove the contract that judges it
 #   lights-out init HEAD=<c>      drafts from <c>, an older commit: workload.env names <c>
 #   lights-out init HEAD=<junk>   NO-GO: init, HEAD= is not a commit of the repository
-#   init --apply --commit         the contract written and committed, also under a .gitignore of ".*"
+#   init --apply --ci github --commit  the contract and the workflow written and committed,
+#                                 also under a .gitignore of ".*"; --ci without --apply: NO-GO
 #   init/summary.md               the heading, init's line, the three files, one line per file
 #                                 under runners/ with its bytes, no /tmp/ and no output path
 #   init, no pyproject.toml       NO-GO: init, and the summary says no draft is offered
@@ -92,12 +93,18 @@ commit -m "a /version route, and its test"
 out=$(lo gates) || nogo "lights-out gates on a change: $out"
 elapsed=$(( $(date +%s) - start ))
 printf '[demo-package] %s (%ss for init and gates)\n' "$out" "$elapsed" >&2
-case "$out" in "GO: gates — "*", in workbench") ;; *) nogo "gates did not run in the workbench: $out" ;; esac
+case "$out" in "GO: gates — risk "*) ;; *) nogo "gates on a change was not GO: $out" ;; esac
+# docs/adr/0152 §1: the title says what risk makes the change eligible for and
+# carries the mutation part; where it ran is on the gates' own lines.
+case "$out" in *"in workbench"*) nogo "the gates' line repeats where it ran: $out" ;; esac
+case "$out" in *", eligible for auto-merge; mutation"*|*", needs review; mutation"*) ;; *) nogo "the gates' line words no eligibility or no mutation part: $out" ;; esac
 if [ "$budget" -gt 0 ] && [ "$elapsed" -gt "$budget" ]; then
   nogo "init and gates took ${elapsed}s, over the ${budget}s budget (plan §16)"
 fi
 # The summary the Action posts (docs/adr/0057 §6): one GO line per gate.
 summary=$LIGHTS_OUT_OUT/gates/summary.md
+# shellcheck disable=SC2016 # the backticks are Markdown, not a command
+grep -qxF -- '- `GO: test — in workbench`' "$summary" || nogo "gates did not run the suite in the workbench" "$(cat "$summary" 2>/dev/null)"
 per_gate=$(grep -c '^- `GO: ' "$summary" 2>/dev/null) || per_gate=0
 [ "$per_gate" = 8 ] || nogo "the summary has $per_gate GO lines for the eight gates" "$(cat "$summary" 2>/dev/null)"
 
@@ -221,6 +228,8 @@ done
 [ "$rn" -gt 0 ] || nogo "the draft has no runners/ for the summary to list"
 ! grep -qF /tmp/ "$sm" || nogo "init/summary.md names a /tmp/ path" "$(grep -F /tmp/ "$sm" | head -n 3)"
 ! grep -qF -- "$o" "$sm" || nogo "init/summary.md names the output directory" "$(grep -F -- "$o" "$sm" | head -n 3)"
+# docs/adr/0152 §4: the badge, in the draft's summary.
+grep -qF '[![gated by lights-out](https://img.shields.io/badge/gated_by-lights--out-1f2328)]' "$sm" || nogo "init/summary.md offers no badge"
 
 # init HEAD=<not a commit>.
 out=$(lor "$ih" "$work/out-bad" init HEAD=not-a-commit) && nogo "init HEAD=not-a-commit passed: $out"
@@ -229,7 +238,8 @@ want="NO-GO: init — HEAD=not-a-commit is not a commit of the repository (a sha
 
 # init --apply --commit writes the contract into the repository and commits it,
 # also where a .gitignore holds ".*" (ADR 0093, amendment 2026-12-14 §4; go-httpbin's,
-# docs/adr/0143 §5), and nothing else the .gitignore covers.
+# docs/adr/0143 §5), and nothing else the .gitignore covers; --ci github writes
+# and commits the workflow with it, byte for byte lights-out's (docs/adr/0152 §5).
 ap=$work/applied
 mk "$ap"
 git -C "$ap" rm -r -q .lights-out
@@ -237,11 +247,15 @@ printf '.*\n!.gitignore\n' > "$ap/.gitignore"
 printf 'SECRET=x\n' > "$ap/.env"
 git -C "$ap" add .gitignore
 gitc "$ap" commit -q -m "no contract, and a .gitignore that ignores dotfiles"
-line=$(lor "$ap" "$work/out-ap" init --apply --commit) || nogo "lights-out init --apply --commit: $line"
-case "$line" in "GO: init"*) ;; *) nogo "init --apply --commit was not GO: $line" ;; esac
+out=$(lor "$ap" "$work/out-ap" init --ci github) && nogo "init --ci github without --apply passed: $out"
+case "$out" in "NO-GO: init — "*"--ci require --apply") ;; *) nogo "init --ci github without --apply did not say it needs --apply: $out" ;; esac
+line=$(lor "$ap" "$work/out-ap" init --apply --ci github --commit) || nogo "lights-out init --apply --ci github --commit: $line"
+case "$line" in "GO: init"*) ;; *) nogo "init --apply --ci github --commit was not GO: $line" ;; esac
 git -C "$ap" ls-files --error-unmatch .lights-out/workload.env >/dev/null 2>&1 || nogo "init --apply --commit did not commit .lights-out/workload.env: $line"
+git -C "$ap" ls-files --error-unmatch .github/workflows/lights-out.yml >/dev/null 2>&1 || nogo "init --ci github --commit did not commit .github/workflows/lights-out.yml: $line"
+cmp -s "$ap/.github/workflows/lights-out.yml" surfaces/github-actions/lights-out.yml || nogo "the workflow init --ci github wrote is not surfaces/github-actions/lights-out.yml"
 ! git -C "$ap" ls-files --error-unmatch .env >/dev/null 2>&1 || nogo "init --apply --commit committed .env, which the .gitignore covers"
-printf '[demo-package] init --apply --commit, .gitignore ".*": %s\n' "$line" >&2
+printf '[demo-package] init --apply --ci github --commit, .gitignore ".*": %s\n' "$line" >&2
 
 # No stack (no pyproject.toml, no package.json): NO-GO, and the summary offers no draft.
 ns=$work/nostack
@@ -259,4 +273,4 @@ grep -qF -- "$out" "$nsm" || nogo "init/summary.md does not hold the NO-GO line:
 grep -qF "no draft is offered" "$nsm" || nogo "init/summary.md does not say that no draft is offered"
 printf '[demo-package] no stack: %s\n' "$out" >&2
 
-go_with "init and gates ${elapsed}s in workbench (budget ${budget}s), test-proof and test-integrity GO and NO-GO, a staged break NO-GO at test, the first run (no contract, a removal, init HEAD=, its summary, init --apply --commit, no stack), image $LIGHTS_OUT_IMAGE, $size"
+go_with "init and gates ${elapsed}s in workbench (budget ${budget}s), test-proof and test-integrity GO and NO-GO, a staged break NO-GO at test, the first run (no contract, a removal, init HEAD=, its summary and badge, init --apply --ci github --commit, no stack), image $LIGHTS_OUT_IMAGE, $size"

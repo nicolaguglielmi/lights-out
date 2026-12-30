@@ -7,7 +7,7 @@
 # /opt/lights-out/.crew; opt-in plane/workflow commands mirror /opt/lights-out
 # into LIGHTS_OUT_PLATFORM_DIR with .crew -> LIGHTS_OUT_CREW_DIR.
 #
-#   init [--engine] [--apply [--branch <name>] [--commit] [--force]] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [HEAD=]  attach /repo, draft .lights-out/ (or apply directly with --apply), copy it to /out/.lights-out, its summary to /out/init
+#   init [--engine] [--apply [--branch <name>] [--commit] [--force] [--ci github]] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [HEAD=]  attach /repo, draft .lights-out/ (or apply directly with --apply), copy it to /out/.lights-out, its summary to /out/init
 #   genesis [--repo <dir>] [--brief <text> | --brief-file <path>] [--stack <name>] [--name <name>] [--port <n>] [--no-commit]  scaffold a greenfield project into /repo
 #   gates [--engine] [BASE= HEAD=]      attach /repo, judge the range (default the last commit)
 #   gates STAGED=1           ... with what /repo has staged as one more commit, judged alone
@@ -123,7 +123,7 @@ extra_keys_for() {
 
 native_flag() {
   case "$1:$2" in
-    init:--branch|init:--baseline-mode|init:--baseline-max-files|start:--preset|start:--provider|start:--harness|start:--delivery|start:--profile|start:--ticket-budget-usd|start:--day-budget-usd|start:--mode|next:--mode) return 0 ;;
+    init:--branch|init:--baseline-mode|init:--baseline-max-files|init:--ci|start:--preset|start:--provider|start:--harness|start:--delivery|start:--profile|start:--ticket-budget-usd|start:--day-budget-usd|start:--mode|next:--mode) return 0 ;;
     genesis:--repo|genesis:--brief|genesis:--brief-file|genesis:--stack|genesis:--name|genesis:--port|genesis:--tickets-count|genesis:--today|genesis:--stacks) return 0 ;;
     epics:--id|epics:--title|epics:--tickets|epics:--tickets-dir|epics:--state-dir|epics:--repo|epics:--out|epics:--manifest|epics:--stacks|epics:--today|epics:--baseline-mode|epics:--changed) return 0 ;;
     spec-split:--in-place) return 0 ;;
@@ -377,11 +377,11 @@ while [ "$i" -lt "$nargs" ]; do
       [ "$a" != --apply ] || init_apply=1
       cli_args="$cli_args${cli_args:+$cli_sep}$a"
       continue ;;
-    --branch=*|--baseline-max-files=*)
+    --branch=*|--baseline-max-files=*|--ci=*)
       [ "$sub" = init ] || nogo "'$a' is only valid with init"
       cli_args="$cli_args${cli_args:+$cli_sep}$a"
       continue ;;
-    --branch|--baseline-max-files)
+    --branch|--baseline-max-files|--ci)
       [ "$sub" = init ] || nogo "'$a' is only valid with init"
       [ "$i" -lt "$nargs" ] || nogo "'$a' requires a value"
       v=$1; shift; i=$((i + 1))
@@ -967,6 +967,18 @@ export LIGHTS_OUT_NO_START_PLAN
 sh core/await-head.sh "$repo_dir" 15 \
   || nogo "the current directory is not a git repository with a commit"
 attached=${gate_attached:-$(attach_dir)}
+# The badge a GO init offers (docs/adr/0152 §4): one stderr line, and a section
+# of init's summary, which the Action's first check shows. package/report.sh
+# holds its text; a tree without it offers none.
+badge_note() {
+  b=$(sh package/report.sh badge 2>/dev/null) || return 0
+  printf 'lights-out: say so in your README, the badge: %s\n' "$b" >&2
+}
+badge_section() {
+  b=$(sh package/report.sh badge 2>/dev/null) || return 0
+  # shellcheck disable=SC2016 # the backticks are Markdown, not a command
+  printf '\n#### The badge\n\nOnce the contract is committed, say so in your README:\n\n```md\n%s\n```\n' "$b"
+}
 if [ "$sub" = init ] && [ "$init_apply" = 1 ]; then
   # Zero-copy init --apply: wrapper mounted $repo_dir read-write; skip clone and apply directly.
   rm -rf "$out_root/init"
@@ -983,9 +995,12 @@ if [ "$sub" = init ] && [ "$init_apply" = 1 ]; then
       printf '### lights-out init --apply, from %s\n\n`%s`\n' "$from" "$line"
       if [ "$rc" != 0 ]; then
         printf '\nno draft was applied.\n'
+      else
+        badge_section
       fi
     } > "$out_root/init/summary.md" 2>/dev/null || :
   fi
+  [ "$rc" != 0 ] || badge_note
   printf '%s\n' "$out" | sed -e "s|$repo_dir/\.lights-out|.lights-out|g" -e "s|$repo_dir|the repository|g"
   [ "$rc" = 0 ] || exit 1
   exit 0
@@ -1044,10 +1059,12 @@ if [ "$sub" = init ]; then
           printf -- '- `.lights-out/%s`, %s bytes\n' "$f" "$(wc -c < "$f" | tr -d ' ')"
         done)
       fi
+      badge_section
     else
       printf '\nno draft is offered.\n'
     fi
   } > "$out_root/init/summary.md" 2>/dev/null || :
+  [ "$rc" != 0 ] || badge_note
   printf '%s\n' "$out" | sed -e "s|$attached/.lights-out|$host_out/.lights-out|g" -e "s|$attached|the repository|g"
   [ "$rc" = 0 ] || exit 1
   exit 0
@@ -1132,7 +1149,9 @@ esac
 # same target on a subset, its one line renamed for the subcommand: GO joins
 # the gates' own details, NO-GO names the gate that stopped it. test runs
 # before test-proof: a test-proof GO (the changed tests fail on the base)
-# proves nothing when they fail on the head too.
+# proves nothing when they fail on the head too. The joined line titles the
+# Action's check: each detail without its "in <where>", which stays on the
+# gate's own line in the summary (docs/adr/0152 §1, amending 0042 §3).
 case "$sub" in
   gates) subset=$(sed -n 's/^GATES := //p' Makefile) ;;
   test-proof) subset="test test-proof" ;;
@@ -1154,7 +1173,8 @@ else
       # "<gate>: NO-GO: <gate> — <reason>" reads "<gate>: <reason>".
       line="NO-GO: $sub — $(printf '%s' "${out#NO-GO: gates — }" | sed 's/^\([a-z-]*\): NO-GO: \1 — /\1: /')" ;;
     *)
-      details=$(sed -n 's/^GO: [a-z-]* — //p' "$out_root/gates/lines" 2>/dev/null | awk 'NR > 1 { printf "; " } { printf "%s", $0 }')
+      details=$(sed -n 's/^GO: [a-z-]* — //p' "$out_root/gates/lines" 2>/dev/null \
+        | sed -e 's/^in [^ ,;]*$//' -e 's/^in [^ ,;]*, //' | awk 'NF { if (n++) printf "; "; printf "%s", $0 }')
       line="GO: $sub — ${details:-$subset GO}" ;;
   esac
 fi

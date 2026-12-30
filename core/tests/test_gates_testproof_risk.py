@@ -48,7 +48,8 @@ class TestProofTest(unittest.TestCase):
 
     def test_changed_tests_failing_on_the_base_is_go(self):
         head = self.change()
-        self.assertEqual(self.gate(head), ("GO", f"in workbench, the changed tests fail on the base {self.base[:7]}"))
+        # docs/adr/0152 §1: the line counts the changed test files.
+        self.assertEqual(self.gate(head), ("GO", f"in workbench, the changed tests (1 file) fail on the base {self.base[:7]}"))
         cmd, cwd, child, test_text, code_there = self.ran[0]
         self.assertEqual(cmd, "the suite")
         self.assertEqual(test_text, "test -f code2.txt\n")  # the test from HEAD
@@ -57,6 +58,12 @@ class TestProofTest(unittest.TestCase):
         self.assertTrue(child["COMPOSE_FILE"].startswith("compose.yaml:"))
         self.assertTrue(child["WORKLOAD_CONTRACT"].endswith("/c/"))
         self.assertEqual(len(self.repo.git("worktree", "list").splitlines()), 1)
+
+    def test_the_go_line_counts_two_changed_test_files_in_the_plural(self):
+        """docs/adr/0152 §1: files, not test cases; the exit code is the verdict."""
+        head = self.repo.commit({"code2.txt": "x\n", "tests/a.sh": "test -f code2.txt\n",
+                                 "tests/b.sh": "test -f code2.txt\n"})
+        self.assertEqual(self.gate(head), ("GO", f"in workbench, the changed tests (2 files) fail on the base {self.base[:7]}"))
 
     def test_passing_on_the_base_is_no_go_listing_the_tests(self):
         head = self.change()

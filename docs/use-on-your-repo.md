@@ -898,15 +898,42 @@ steps:
   - uses: nicolaguglielmi/lights-out@v1.2.0
 ```
 
+- **A whole workflow to copy**: [`surfaces/github-actions/lights-out.yml`](../surfaces/github-actions/lights-out.yml)
+  runs the Action on every pull request, advisory (`fail-on: never`) and
+  with the sticky comment. Copy it into your repository's `.github/workflows/`, or
+  let init write it with the contract: `lights-out init --apply --ci github`
+  (`--commit` commits both). Its pin moves with each release
+  ([ADR 0152](adr/0152-the-action-people-adopt.md) §5).
+- **The title carries the evidence**: the risk level and what it makes the
+  change eligible for (`eligible for auto-merge` or `needs review`; the Action
+  merges nothing), then the mutation numbers, for example
+  `GO: gates — risk low, eligible for auto-merge; mutation 6/7 killed (0.857 >= 0.800)`.
+  The standalone Actions' titles say how many test files changed and how
+  many mutants were killed. Where the toolchain ran is on each gate's own
+  line in the summary.
 - **The check run's summary** has one line per gate, the gates that did not
   run ("not run: stopped at the first NO-GO"), and for a NO-GO the first 20
   lines of that gate's details, such as the surviving mutants or the file
-  outside the perimeter. The same summary goes to the job's step summary.
+  outside the perimeter. The same summary goes to the job's step summary. It
+  ends with a footer naming the lights-out version that judged, with links to
+  what each gate means and to the badge.
+- **`fail-on: never` makes a run advisory.** A NO-GO is posted as a
+  `neutral` check, not a red one, the job stays green with a warning, and the
+  summary opens by saying the run is advisory. The default, `no-go`, fails
+  the job and the check. GitHub counts a `neutral` check as passing, so make
+  the check required only with `fail-on: no-go`.
+- **`comment: true` keeps one comment on the pull request**: the line, the
+  gate lines with the mutation score, and the footer. Each run edits the same
+  comment, found by its first line, one per check name; it never adds one
+  per run. It needs `pull-requests: write`. With no pull request in the event
+  (a push), nothing is posted: the body is printed in the log and left in the
+  `comment_file` output.
 - **On a repository with no contract** the check is NO-GO, and since 0.3.1
   it carries a draft from the base and the two commands that commit it:
   [the first check](#from-a-pull-request-the-actions-first-check). It asks
   for no permission beyond `contents: read` and `checks: write`; the draft
-  is uploaded with GitHub's upload-artifact Action, pinned by commit.
+  is uploaded with GitHub's upload-artifact Action, pinned by commit. With
+  `fail-on: never`, as in the workflow above, that first check is neutral.
 - **The `gates` input** is `all` (the default, the eight gates),
   `test-proof` or `test-integrity`. `test-proof` runs the tests, then checks
   that the tests a change adds or changes fail on its base.
@@ -917,10 +944,14 @@ steps:
   are `actions/test-proof/` and `actions/test-integrity/`. Each also has a
   repository of its own for its Marketplace page, with a copy at the same
   version: `nicolaguglielmi/test-proof@v1.2.0` and
-  `nicolaguglielmi/test-integrity@v1.2.0`.
+  `nicolaguglielmi/test-integrity@v1.2.0`. They take `fail-on` and `comment`
+  too.
+- `fail-on`, `comment`, the footer and `init --ci` come with the release
+  after 1.2.0. At `@v1.2.0` GitHub warns that the two inputs are unexpected
+  and ignores them.
 - Linux runners only. The Action needs docker.
-- A fork PR's token cannot write checks. The post is skipped with a warning,
-  and the job status still carries the verdict.
+- A fork PR's token cannot write checks or comments. Each post is skipped
+  with a warning, and the job status still carries the verdict.
 - A private package needs `docker login ghcr.io` before the Action.
 - The images are signed keyless; tags are mutable. To pin, set the `image`
   input to a digest. The check is in [the README](../README.md#gates-on-your-repository).
@@ -930,8 +961,32 @@ steps:
   [the probe](https://github.com/nicolaguglielmi/lights-out-probe/pull/1): with
   `@v0.3.0` published, the check in 27 s, first pull included (`test-proof`
   14 s, `test-integrity` 25 s, each in a job of its own). In lights-out's own
-  workflow it runs with `uses: ./` on a scratch repository (a GO and a NO-GO
-  check run).
+  workflow it runs with `uses: ./` on a scratch repository: a GO with the
+  comment rendered, a NO-GO, and the same NO-GO advisory and neutral.
+
+#### The badge
+
+A static badge says the repository is gated by lights-out. A GO
+`lights-out init` prints it, and the first check's summary shows it with the
+draft:
+
+```md
+[![gated by lights-out](https://img.shields.io/badge/gated_by-lights--out-1f2328)](https://github.com/nicolaguglielmi/lights-out)
+```
+
+To show the check's latest result instead, use shields.io's badge for a
+branch's check runs, filtered by the check's name. Replace `OWNER`, `REPO`
+and `main`:
+
+```md
+[![lights-out](https://img.shields.io/github/check-runs/OWNER/REPO/main?nameFilter=lights-out%20gates&label=lights-out)](https://github.com/OWNER/REPO/actions/workflows/lights-out.yml)
+```
+
+It reads `passing` or `failing`; an advisory NO-GO is `neutral` and reads as
+passing. GitHub's own workflow badge,
+`https://github.com/OWNER/REPO/actions/workflows/lights-out.yml/badge.svg`,
+shows the job instead: green on an advisory run. lights-out runs no badge
+service ([ADR 0152](adr/0152-the-action-people-adopt.md) §4).
 
 ### The Claude Code plugin
 

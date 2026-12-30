@@ -683,13 +683,15 @@ one_line() {  # a flaw if stdout is not one line
   [ "$(awk 'END{print NR}' "$t/mout")" -eq 1 ] \
     || printf 'stdout has %s lines, want 1: %s' "$(awk 'END{print NR}' "$t/mout")" "$(tr '\n' '|' <"$t/mout")"
 }
-# judged_line N TREE...: a flaw unless stdout is GO: mutation — in workbench, N lines judged at <short of each TREE>
+# The fake command's evidence on a GO (docs/adr/0152 §1); the threshold is the contract's.
+killed1='1/1 mutants on changed lines killed (1.000 >= '
+# judged_line N TREE...: a flaw unless stdout is GO: mutation — in workbench, <killed1…>, N lines judged at <short of each TREE>
 judged_line() {
   want_n=$1
   shift
   one_line
-  got=$(sed -n 's/^GO: mutation — in workbench, \([0-9][0-9]*\) lines judged at \([0-9a-f ]*\)$/\1 \2/p' "$t/mout")
-  [ -n "$got" ] || { printf 'stdout is [%s], want GO: mutation — in workbench, %s lines judged at <short shas>' "$(cat "$t/mout")" "$want_n"; return; }
+  got=$(sed -n 's/^GO: mutation — in workbench, 1\/1 mutants on changed lines killed (1\.000 >= [0-9.]*), \([0-9][0-9]*\) lines judged at \([0-9a-f ]*\)$/\1 \2/p' "$t/mout")
+  [ -n "$got" ] || { printf 'stdout is [%s], want GO: mutation — in workbench, %s<threshold>), %s lines judged at <short shas>' "$(cat "$t/mout")" "$killed1" "$want_n"; return; }
   [ "${got%% *}" = "$want_n" ] || { printf 'the GO line says %s lines judged, want %s: %s' "${got%% *}" "$want_n" "$(cat "$t/mout")"; return; }
   toks=${got#* }
   # shellcheck disable=SC2086 # word splitting is the point
@@ -715,8 +717,7 @@ mut_flaws() {
     [ "$mrc" -eq 0 ] || { printf 'JUDGED %s: exit %s: %s' "$form" "$mrc" "$(tr '\n' '|' <"$t/merr")"; return; }
     [ "$(cat "$t/lines" 2>/dev/null)" = "pkg/m.py=18-18,22-22,31-32" ] \
       || { printf 'JUDGED %s: MUTATION_LINES is [%s], want pkg/m.py=18-18,22-22,31-32' "$form" "$(cat "$t/lines" 2>/dev/null)"; return; }
-    [ "$(cat "$t/mout")" = "GO: mutation — in workbench" ] \
-      || { printf 'JUDGED %s: stdout is [%s], want GO: mutation — in workbench' "$form" "$(cat "$t/mout")"; return; }
+    case "$(cat "$t/mout")" in "GO: mutation — in workbench, $killed1"[0-9]*")") ;; *) printf 'JUDGED %s: stdout is [%s], want GO: mutation — in workbench, %s<threshold>)' "$form" "$(cat "$t/mout")" "$killed1"; return ;; esac
   done
   # a judged side: its lines are not mutated, the merge's own line is
   mut_run "$gate" M1 MGR JUDGED="$(wg rev-parse S)"
