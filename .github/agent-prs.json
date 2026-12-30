@@ -1,0 +1,43 @@
+{
+  "schema": "lights-out/agent-prs-list/1",
+  "selected_at": "2026-12-30",
+  "judged_by": {
+    "package": "lights-out-gates==1.2.0",
+    "image": "ghcr.io/nicolaguglielmi/lights-out-gates@sha256:f92312dfde2ec156229546a03fcbe39debce49001d77645aae39fa4a9a5247fe"
+  },
+  "rule": {
+    "agents": [
+      "copilot-swe-agent",
+      "devin-ai-integration",
+      "google-labs-jules",
+      "claude",
+      "cursor"
+    ],
+    "stacks": {
+      "python": [
+        "Python"
+      ],
+      "javascript": [
+        "TypeScript",
+        "JavaScript"
+      ]
+    },
+    "merged": "2026-11-01..2026-12-15",
+    "per_cell": 4,
+    "min_stars": 100,
+    "max_disk_kb": 500000,
+    "max_files": 100,
+    "licences": [
+      "MIT",
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "0BSD",
+      "Unlicense",
+      "Zlib"
+    ]
+  },
+  "examined": {},
+  "pulls": []
+}
