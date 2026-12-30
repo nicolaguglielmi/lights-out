@@ -16,6 +16,16 @@ workbench container.
 Both must be green. If your change touches a demo path, run that demo
 too (`./go help` lists them).
 
+**A change to documentation only** (Markdown files, `site/`) needs one
+check, not the plane:
+
+```sh
+./go ci-docs-drift   # every path, ./go command and NAME= key a page cites exists
+```
+
+It builds the workbench container the first time, and starts nothing
+else. The pull request's own CI runs the rest.
+
 ## Sign your commits (DCO)
 
 Every commit carries a `Signed-off-by:` line, which certifies the
@@ -76,6 +86,10 @@ for the project, not a gift, and will not be merged.
 
 ## Where to start
 
-Issues labelled `good first issue` are small and come from real
-findings. For anything larger, open an issue first: the plan is in
-[ROADMAP.md](ROADMAP.md), and a short discussion saves you a rejected PR.
+No issue is open yet. A bug goes in an issue; the labels that exist are
+GitHub's defaults (`bug`, `documentation`, `enhancement`, `good first
+issue`, `help wanted`, `question`, and the rest). An idea or a question
+goes in [Discussions](https://github.com/nicolaguglielmi/lights-out/discussions),
+under Ideas or Q&A. For anything larger than a fix, start there first:
+what is done and next is in [ROADMAP.md](ROADMAP.md), and a short
+discussion saves you a rejected PR.

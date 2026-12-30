@@ -145,7 +145,11 @@ demo-loop`, the toolbelt, then the launch), is
 
 ## Later
 
-Nothing is scheduled here at `1.2.0`: M17, the dashboard, closed with M93.
+Milestones are planned one at a time in the working plan
+([docs/PLAN.md](docs/PLAN.md), in Italian), and land under Done with the
+release that ships them. Ideas for what comes after are welcome in
+[GitHub Discussions, under Ideas](https://github.com/nicolaguglielmi/lights-out/discussions/categories/ideas);
+a bug or a gap you hit goes in an issue.
 
 ## When someone needs it
 

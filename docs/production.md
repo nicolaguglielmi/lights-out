@@ -137,6 +137,29 @@ Continuous tower polling (`./go watch`, `core/runner.py`), fail-closed alert web
 
 Trigger-ready CI orchestrator and alert integration recipes live in [`surfaces/github-actions/tower-orchestrator.yml`](../surfaces/github-actions/tower-orchestrator.yml), [`surfaces/gitlab-ci/tower-orchestrator.yml`](../surfaces/gitlab-ci/tower-orchestrator.yml), and [`surfaces/alerts/README.md`](../surfaces/alerts/README.md).
 
+## 8. An investigation on Google Cloud (opt-in)
+
+Read this first. The investigation sends the service's logs and resource descriptions from Google Cloud to the model provider. The role it uses, `logging.viewer`, reads every log in the project that is not a data-access log, not only the service's own. Run it only on a project where you accept that.
+
+It is off unless you ask. At L2 and L3, `./go investigate` runs a read-only investigation of an incident document on the `gemini-cli` harness. At L0 it refuses with one line. It needs a clone of lights-out and the engine, so the `lights-out` wrapper refuses it and names `./go`.
+
+1. Apply the Terraform that `./go cloud-setup CLOUD=gcp-cloud-deploy` stages. It creates an investigator service account with three viewer roles and no key. Set `investigator_members` to the people who may use it, and read the `investigator_service_account` output.
+2. Mint a token for that account, valid one hour, into a file under `.crew/`:
+
+   ```sh
+   gcloud auth print-access-token --impersonate-service-account=<investigator> > .crew/investigate-token
+   ```
+
+3. Run it on an incident document:
+
+   ```sh
+   ./go investigate INCIDENT=<file> INVESTIGATE_TOKEN_FILE=.crew/investigate-token
+   ```
+
+It writes `.crew/investigations/<name>/incident.json`, a copy of your document with the findings added as evidence. A finding is kept only when its quote is what a recorded read-only command printed. The quote is not proof that the claim is true. `./go postmortem INCIDENT=<that file>` can then anchor a timeline entry to `evidence:<n>`. With `AUTO_INVESTIGATE_ON_ROLLBACK=on` the rollback loop runs it before the optional post mortem.
+
+The investigation uses two skills from [GoogleCloudPlatform/sre-plugin](https://github.com/GoogleCloudPlatform/sre-plugin) (Apache-2.0, by Riccardo Carlesso), copied unmodified and pinned ([ADR 0141](adr/0141-sre-plugin-investigation-source.md)). It has not yet run against a real project.
+
 ## What this page does not cover
 
 The coding harness's network allowance, the signature check before staging, and the flags (`FLAGS`, the kill switch) have their own pages: [the reference](reference.md) and [the guide](use-on-your-repo.md).
