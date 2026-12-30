@@ -9,6 +9,13 @@ This product includes third-party software:
   Copyright (c) 2026 Matt Pocock. MIT License; the full text is in
   third_party/mattpocock-skills/LICENSE.
 
+- adapters/gemini-cli/investigate/sre-plugin: two skills from "sre-plugin"
+  by Google Cloud Platform, Riccardo Carlesso (program lead) and its
+  contributors (https://github.com/GoogleCloudPlatform/sre-plugin), tag
+  0.1.25, commit 1af0c19efd6854e3d818633b1d42830c4a6455bf, unmodified.
+  Apache License 2.0; the full text is in
+  adapters/gemini-cli/investigate/sre-plugin/LICENSE.
+
 - .github/m24: two text diffs against "tenacity" by Julien Danjou
   (https://github.com/jd/tenacity), from commit
   aac059c906170ee7b6ce1aa086a226f3aded5c99, used to rebuild the bases of
