@@ -786,7 +786,7 @@ class BoardTest(BoardCase):
         table = [ln for ln in md.splitlines() if ln.startswith("| [")]
         self.assertEqual(len(table), 8)
         for ln in table:
-            self.assertEqual(ln.count("|"), 7, ln)
+            self.assertEqual(ln.count("|"), 8, ln)  # seven columns since ADR 0154 §8's first suite
         for bad in ("`", "](https://evil", "<img", "**bold**", "@someone", "[t]"):
             self.assertNotIn(bad, md)
         self.assertEqual(md.count("<"), 1, "only the generated-file comment may hold markup")
@@ -952,6 +952,114 @@ class RegressionTest(BoardCase):
         self.assertTrue(rr.regressions([stopped(e, "up")], {"rows": [stopped(e, "smoke")]}))
         self.assertEqual(rr.regressions([stopped(e, "up")], None), [])
         self.assertEqual(rr.regressions([good(e)], {"rows": [stopped(e, "smoke")]}), [])
+
+
+# --- the first suite (docs/adr/0154 §8) -----------------------------------
+
+FIRST_SUITE_TICKET = "# 0001 — A first test suite for this repository\n\n- Status: proposed\n\n## First suite\n\n- Evidence: x\n"
+
+
+class FirstSuiteMeasureTest(MeasureCase):
+    """§8: each row says whether init proposed a first suite (the ticket it
+    wrote into the draft), or whether the pinned commit carries one and init
+    measured a baseline, which may be that suite's (merged); nothing else."""
+
+    def init_writing(self, tickets: dict[str, str], baseline: str = ""):
+        def init():
+            self.draft(baseline=baseline, provenance=f"no baseline: {NO_BASELINE_REASON}" if not baseline else "")
+            d = self.state / ".lights-out/tickets"
+            d.mkdir(parents=True, exist_ok=True)
+            for name, text in tickets.items():
+                (d / name).write_text(text)
+            return ans(0, (NO_BASELINE_LINE if not baseline else "GO: init — python") + "\n")
+
+        return init
+
+    def commit_ticket(self, name: str = "0003.md") -> None:
+        (self.repo / ".lights-out/tickets").mkdir(parents=True)
+        (self.repo / ".lights-out/tickets" / name).write_text(FIRST_SUITE_TICKET)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", "the contract, with a first suite")
+
+    def test_a_proposal_init_wrote_is_proposed_with_its_ticket(self) -> None:
+        row, _ = self.measure(init=self.init_writing({"0001.md": FIRST_SUITE_TICKET}))
+        self.assertEqual(row["init"]["result"], "no-baseline")
+        self.assertEqual(row["first_suite"], {"status": "proposed", "ticket": ".lights-out/tickets/0001.md"})
+        self.assertEqual(rr.row_flaw(row, ENTRIES[0]), "")
+
+    def test_a_ticket_without_the_section_is_no_proposal(self) -> None:
+        row, _ = self.measure(init=self.init_writing({"0001.md": "# 0001 — another\n\n## Perimeter\n\n- `x`\n"}))
+        self.assertIsNone(row["first_suite"])
+
+    def test_no_proposal_is_none(self) -> None:
+        row, _ = self.measure()
+        self.assertIsNone(row["first_suite"])
+        self.assertEqual(rr.row_flaw(row, ENTRIES[0]), "")
+
+    def test_a_committed_first_suite_with_a_measured_baseline_is_merged(self) -> None:
+        self.commit_ticket()
+        row, _ = self.measure()
+        self.assertEqual(row["init"]["result"], "passed")
+        self.assertEqual(row["first_suite"], {"status": "merged", "ticket": ".lights-out/tickets/0003.md"})
+        self.assertEqual(rr.row_flaw(row, ENTRIES[0]), "")
+
+    def test_a_committed_first_suite_still_without_a_baseline_is_proposed(self) -> None:
+        self.commit_ticket()
+        row, _ = self.measure(init=self.init_writing({}))
+        self.assertEqual(row["first_suite"], {"status": "proposed", "ticket": ".lights-out/tickets/0003.md"})
+
+
+def first_row(entry: dict, status: str, ticket: str = ".lights-out/tickets/0001.md", **over) -> dict:
+    if status == "proposed":
+        over.setdefault("init", {"result": "no-baseline", "line": f"no mutation baseline: {NO_BASELINE_REASON}"})
+    return good(entry, first_suite={"status": status, "ticket": ticket}, **over)
+
+
+class FirstSuiteBoardTest(BoardCase):
+    """§8: a column of its own, never mixed with the repository's own
+    baseline: a merged first suite is not an init that passed. Rows measured
+    before ADR 0154 have no first_suite and are still rows."""
+
+    def test_the_column_shows_proposed_and_merged_with_the_ticket(self) -> None:
+        self.put([first_row(ENTRIES[0], "proposed"), first_row(ENTRIES[1], "merged", ".lights-out/tickets/0004.md")]
+                 + [good(e) for e in ENTRIES[2:]])
+        rc, line = self.board()
+        self.assertEqual(rc, 0, line)
+        md = (self.out / "real-repos.md").read_text()
+        self.assertIn("| Repository | Stack | Init | After init | First suite | Port drafted | Minutes |", md)
+        table = [ln for ln in md.splitlines() if ln.startswith("| [")]
+        self.assertEqual(table[0].split(" | ")[4], "proposed: .lights-out/tickets/0001.md")
+        self.assertEqual(table[1].split(" | ")[4], "merged: .lights-out/tickets/0004.md")
+        self.assertEqual(table[2].split(" | ")[4], "")
+        self.assertIn("**First suite:**", md)
+
+    def test_a_merged_first_suite_is_not_an_init_that_passed(self) -> None:
+        self.put([first_row(ENTRIES[0], "merged"), first_row(ENTRIES[1], "proposed")] + [good(e) for e in ENTRIES[2:]])
+        rc, line = self.board()
+        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back, 6 inits passed"))
+        md = (self.out / "real-repos.md").read_text()
+        self.assertIn("8 of 8 reached the automatic rollback of a bad canary; 6 of them after an init that passed.", md)
+
+    def test_a_row_from_before_the_column_is_still_a_row_and_shows_an_empty_cell(self) -> None:
+        rows = [good(e) for e in ENTRIES]
+        self.assertNotIn("first_suite", rows[0])
+        self.put(rows)
+        rc, line = self.board()
+        self.assertEqual((rc, line), (0, "GO: real-repos — 8/8 measured, control rolled back, 8 rolled back, 8 inits passed"))
+
+    def test_a_malformed_first_suite_is_refused(self) -> None:
+        bad = {
+            "not an object": "proposed",
+            "an unknown status": {"status": "opened", "ticket": ".lights-out/tickets/0001.md"},
+            "a ticket outside the tickets directory": {"status": "proposed", "ticket": "../0001.md"},
+            "a ticket id that is not four digits": {"status": "proposed", "ticket": ".lights-out/tickets/1.md"},
+            "an extra key": {"status": "proposed", "ticket": ".lights-out/tickets/0001.md", "pr": 1},
+            "merged without an init that passed": {"status": "merged", "ticket": ".lights-out/tickets/0001.md"},
+        }
+        for label, value in bad.items():
+            with self.subTest(label):
+                init = {"result": "no-baseline", "line": "no mutation baseline: x"}
+                self.assertNotEqual(rr.row_flaw(good(ENTRIES[0], first_suite=value, init=init), ENTRIES[0]), "")
 
 
 # --- the committed board --------------------------------------------------
