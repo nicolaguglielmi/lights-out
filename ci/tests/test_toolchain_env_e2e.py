@@ -95,5 +95,36 @@ class TestCommandEnvironmentThroughMake(unittest.TestCase):
         self.assertEqual([n for n in LEAKS if n not in names], [])
 
 
+@unittest.skipUnless(shutil.which("docker-compose"), "docker-compose is not on PATH")
+class ImageFormComposeReadsNothingOfTheGate(unittest.TestCase):
+    """The amendment's §4 through compose itself: the compose file the image
+    form generates, with a changed file named after a planted variable,
+    renders without that variable's value. The control renders the same
+    file with every `$$` undone and must show the value, so compose really
+    interpolates from the environment it is given."""
+
+    LINES = "src/a${PLANTED_FAKE_KEY}b.py=1-1 src/$PLANTED_FAKE_KEY.py=2-2"
+
+    def test_compose_reads_no_value_of_the_gates_environment(self):
+        from core.gates import toolchain
+
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(d + "/ctx")
+        env = dict(os.environ, PLANTED_FAKE_KEY="fake-value")
+
+        def config(text):
+            with open(d + "/compose.yaml", "w", encoding="utf-8") as fh:
+                fh.write(text)
+            got = subprocess.run(["docker-compose", "-p", "probe", "-f", d + "/compose.yaml", "config"], env=env,
+                                 capture_output=True, text=True, cwd=d, check=False)
+            self.assertEqual(got.returncode, 0, got.stderr)
+            return got.stdout
+
+        _, compose = toolchain.image_files("node:24", d + "/ctx", d + "/Containerfile", "", self.LINES)
+        self.assertIn("fake-value", config(compose.replace("$$", "$")))
+        self.assertNotIn("fake-value", config(compose))
+
+
 if __name__ == "__main__":
     unittest.main()

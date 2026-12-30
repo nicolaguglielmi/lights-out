@@ -398,7 +398,8 @@ unescaped line resolves to the planted value, and the escaped line does not.
    it. No name a shipped lights-out file sets is on the list. `core/tests/test_gates_toolchain.py` checks this
    for `profiles/*.env`, `.env.example`, the Makefile and the contract's keys.
    `ci/tests/test_toolchain_env_e2e.py` checks it through the real `make gates GATES=test`, with a control
-   that passes everything and must show every planted name.
+   that passes everything and must show every planted name, and renders §4's compose file with
+   `docker-compose config`.
 4. **The image form writes `$` as `$$`.** Every value `image_files` writes into the compose file it
    generates is escaped: the build context, the Containerfile's path, `WORKLOAD_TEST_ROOT` and
    `MUTATION_LINES`. `$$` is compose's literal dollar. `image_run` gives the gate's environment only to the

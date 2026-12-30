@@ -696,23 +696,3 @@ class ImageFormDollar(unittest.TestCase):
         self.assertIn("working_dir: /work/sub$$X", compose)
         self.assertIn("context: /ctx$$X", compose)
         self.assertNotRegex(compose, r"(?<!\$)\$(?!\$)\{?[A-Z]", compose)
-
-    @unittest.skipUnless(shutil.which("docker-compose"), "docker-compose is not on PATH")
-    def test_compose_reads_no_value_of_the_gates_environment(self):
-        d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, d, True)
-        os.makedirs(d + "/ctx")
-        env = dict(os.environ, PLANTED_FAKE_KEY="fake-value")
-
-        def config(text):
-            with open(d + "/compose.yaml", "w") as fh:
-                fh.write(text)
-            got = subprocess.run(["docker-compose", "-p", "probe", "-f", d + "/compose.yaml", "config"], env=env,
-                                 capture_output=True, text=True, cwd=d)
-            self.assertEqual(got.returncode, 0, got.stderr)
-            return got.stdout
-
-        _, compose = toolchain.image_files("node:24", d + "/ctx", d + "/Containerfile", "", self.LINES)
-        # The control: compose interpolates an unescaped ${...} from its environment.
-        self.assertIn("fake-value", config(compose.replace("$$", "$")))
-        self.assertNotIn("fake-value", config(compose))
