@@ -62,7 +62,7 @@ CI_DEBT: dict[str, int] = {
     "ci/outside.sh": 684,
     "ci/package.sh": 364,
     "ci/perimeter.sh": 92,
-    "ci/plugin.sh": 821,
+    "ci/plugin.sh": 811,
     "ci/postmortem.sh": 733,
     "ci/promote.sh": 367,
     "ci/range.sh": 642,

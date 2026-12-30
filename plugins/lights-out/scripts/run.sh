@@ -14,6 +14,12 @@ for manifest in "$here/../.claude-plugin/plugin.json" "$here/../gemini-extension
   [ -f "$manifest" ] && break
 done
 version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)
+# A bare `mcp` serves the project Claude Code names in the server's
+# environment (docs/adr/0155 §2): the server's command holds no variable
+# but the plugin root.
+if [ "$*" = mcp ] && [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+  set -- mcp --repo "$CLAUDE_PROJECT_DIR"
+fi
 
 if command -v lights-out-gates >/dev/null 2>&1 \
   && [ "$(lights-out-gates version 2>/dev/null </dev/null | awk '{print $2; exit}')" = "$version" ]; then

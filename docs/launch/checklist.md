@@ -506,16 +506,35 @@ again the day you list.
   The 14 days the launch plan wants before awesome-claude-code count from
   this day.
 - [ ] **Anthropic's directory** (claude.ai, Cowork, and Claude Code as
-  `lights-out@synced`): a paid claude.ai plan; submit from the developer
-  portal, `claude.ai/directory/manage`, after the pre-submission checklist
-  on claude.com. First run `claude plugin validate --strict
-  plugins/lights-out`: on 2026-11-10 it passed with one directory warning,
-  `ICON_MISSING`. The portal takes the icon only on the first save: add a
-  square PNG, 512 to 2048 px, under 2 MB, as `icon.png` beside the
-  plugin's manifest (`plugins/lights-out/.claude-plugin/`) before
-  submitting. The hook
-  and the MCP server are Claude Code components; check the portal's
-  component table for what loads on claude.ai.
+  `lights-out@synced`; ADR 0155, read 2026-12-30): a paid claude.ai plan
+  (Pro, Max, Ultra, or an Owner on Team and Enterprise). The plugin is
+  ready on the checklist's automated rows: the icon is
+  `plugins/lights-out/assets/icon.png` (the portal takes it only on the
+  first save), and `claude plugin validate plugins/lights-out --profile
+  directory --strict` passed on Claude Code 2.1.337. **First, Verified
+  status**: the directory refuses a plugin with a hook or a local MCP
+  server from an organization that is not Verified, and this one has both.
+  In the portal, `claude.ai/directory/manage`, **Submissions**, **Help and
+  appeals**, **Request verified** (a paid plan and a proven domain; a
+  person at Anthropic decides). **Second, drop the `uvx` fallback**: the
+  checklist blocks it ("Can't confirm which Python code runs": a launcher
+  with a PyPI version), and the plugin keeps it until you submit, because
+  it spares every user an install step. One commit: in
+  `plugins/lights-out/scripts/run.sh`, delete the three lines of the
+  `if command -v uvx` block, copy the file over
+  `plugins/lights-out-gemini/scripts/run.sh` (`ci/plugin.sh` wants a byte
+  copy), and say so in the plugin's `README.md`, `docs/use-on-your-repo.md`'s
+  plugin section and `docs/reference.md`'s resolver bullet; `ci/plugin.sh` passes either way
+  (ADR 0155 §2). Then: connect GitHub to claude.ai in the
+  organization you submit from; **Submit new**, **Plugin bundle**;
+  repository `nicolaguglielmi/lights-out`, plugin path
+  `plugins/lights-out`, tracked branch `main` (or a tag, to list releases
+  only); **Validate** and fix anything marked **Blocking**; answer the
+  data-handling step (the plugin's README says what it does: it runs on
+  the user's machine, reads the repository, sends nothing anywhere and
+  keeps nothing) and the compliance step yourself; submit. Expect a
+  reviewer hold, not a refusal: the scripts use shell variables and call
+  each other ("Scripts the validator couldn't follow").
 - [ ] **The official marketplace, `claude-plugins-official`**: it takes no
   submissions through the portal, only through an Anthropic partner
   contact (Claude Code's publish page, 2026-11-10). The roadmap's "its
@@ -540,15 +559,21 @@ again the day you list.
   `plugins/lights-out-codex/.codex-plugin/plugin.json` with the others
   (`ci/plugin.sh` checks it).
 - [ ] **Gemini CLI's gallery** (geminicli.com/extensions/browse): it crawls
-  public repositories with the topic `gemini-cli-extension` daily, and
-  wants `gemini-extension.json` at the repository's root (the releasing
-  page, updated 2026-05-08). Create a public repository named
-  `lights-out-gemini` (the extension's name is its directory's), copy
-  `plugins/lights-out-gemini/` into its root at each release, tag it with
-  the release, add the topic. No check here sees that copy: refresh it at
-  every release, as the two standalone Actions' repositories. Then
-  `gemini extensions install https://github.com/nicolaguglielmi/lights-out-gemini`
-  on a clean machine.
+  public repositories with the topic `gemini-cli-extension` daily and
+  wants `gemini-extension.json` at the root of the repository or of the
+  release archive (the releasing guide, read 2026-12-30). No second
+  repository (ADR 0155 §1): from the release after 1.2.0, the release job
+  attaches `lights-out-gemini.tar.gz`, the extension with its manifest at
+  the root, as the release's only asset. After that release's draft is
+  published as Latest: add the topic `gemini-cli-extension` to this
+  repository's About section, then on a clean machine
+  `gemini extensions install https://github.com/nicolaguglielmi/lights-out`.
+  If the gallery does not show it within 48 hours, check that GitHub has
+  indexed the manifest: `gh api 'search/code?q=repo:nicolaguglielmi/lights-out+filename:gemini-extension.json' --jq .total_count`
+  (0 means not yet: open the same search on github.com while signed in).
+  Keep the release at one asset: a second one makes Gemini CLI fall back
+  to the source tarball, which has no manifest at its root
+  (`ci/plugin.sh` checks the job).
 
 ### Release automation (ADR 0075)
 

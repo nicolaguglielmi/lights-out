@@ -32,6 +32,13 @@
 #       key and directory, an implicit skill, a Gemini timeout of 30, a
 #       wrong name and versions, {{args}} in gates, a hook.sh that appends
 #       twice, drops a hook, prints two lines or writes nothing.
+#   (e) docs/adr/0155, the catalogs, in ci/checks/catalogs.py (this file is
+#       at its shell debt, docs/adr/0136): the plugin against Anthropic's
+#       directory checklist, run.sh on PATH shims (a uvx it runs pins the
+#       plugin's version; a bare `mcp` takes CLAUDE_PROJECT_DIR), the Gemini
+#       manifest against the wrapper's version=, the release asset
+#       package/gemini-extension.sh builds, and package.yml attaching it as
+#       the release's one asset; each rule shown to fail on a planted copy.
 set -eu
 name=plugin
 . ci/lib.sh
@@ -197,7 +204,7 @@ if isinstance(mcp, dict):
         flaw(".mcp.json: mcpServers is not one server")
     else:
         (server,) = servers.values()
-        want = ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "mcp", "--repo", "${CLAUDE_PROJECT_DIR}"]
+        want = ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "mcp"]  # the project from CLAUDE_PROJECT_DIR (docs/adr/0155 §2)
         if not isinstance(server, dict) or server.get("command") != "sh" or server.get("args") != want:
             flaw(".mcp.json: the server is not sh with the args of ADR 0069 §7")
 
@@ -521,21 +528,8 @@ ext_flaw() { python3 "$t/ext.py" "$1"; }
 
 # --- (b) the scripts ---
 
-version_of() {  # the manifest's version, else pyproject's
-  python3 - "$1" <<'PY'
-import json, re, sys
-try:
-    with open(sys.argv[1] + "/plugins/lights-out/.claude-plugin/plugin.json", encoding="utf-8") as h:
-        print(json.load(h)["version"])
-except Exception:
-    for line in open(sys.argv[1] + "/pyproject.toml", encoding="utf-8"):
-        m = re.match(r'version\s*=\s*"([^"]+)"', line)
-        if m:
-            print(m.group(1))
-            break
-PY
-}
-version=$(version_of "$root")
+# The manifest's version, else pyproject's.
+version=$(python3 -I ci/checks/catalogs.py "$root" version)
 
 # The shim a user's `uv tool install` would give: it answers `version` with the
 # manifest's version and runs this checkout's package otherwise.
@@ -1001,5 +995,11 @@ done
 mkdir -p "$PLANTS/hook-none"
 printf 'echo "GO: hook — nothing"\n' > "$PLANTS/hook-none/hook.sh"
 [ -n "$(codex_hook_flaw "$PLANTS/hook-none/hook.sh")" ] || nogo "the hook.sh check accepted a hook.sh that writes nothing"
+
+# --- (e) the catalogs (docs/adr/0155) ---
+flaw=$(python3 -I ci/checks/catalogs.py "$root" check) || nogo "ci/checks/catalogs.py crashed; see stderr"
+[ -z "$flaw" ] || nogo "$(printf '%s\n' "$flaw" | head -n 1)" "$flaw"
+flaw=$(python3 -I ci/checks/catalogs.py "$root" selftest) || nogo "the catalogs self-test crashed; see stderr"
+[ -z "$flaw" ] || nogo "$flaw"
 
 go

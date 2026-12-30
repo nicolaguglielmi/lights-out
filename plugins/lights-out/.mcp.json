@@ -2,7 +2,7 @@
   "mcpServers": {
     "lights-out": {
       "command": "sh",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "mcp", "--repo", "${CLAUDE_PROJECT_DIR}"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "mcp"]
     }
   }
 }
