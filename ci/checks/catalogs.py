@@ -15,13 +15,17 @@ check judges ROOT:
     README of at least 40 words outside code blocks; at most 512 files, text
     or images only, each under 256 KiB; no system file or link; hook and MCP
     commands with no variable but ${CLAUDE_PLUGIN_ROOT}, no command
-    substitution, wildcard, `..` or inline program; scripts that run no
-    package launcher or install. And the validator's icon rule: a square PNG
-    of 512 to 2048 px, under 2 MB (ICON_MISSING, claude plugin validate
-    --profile directory);
-  - run.sh on PATH shims: with a uvx and no lights-out-gates it prints the
-    NO-GO line and never runs uvx; a bare `mcp` with CLAUDE_PROJECT_DIR set
-    reaches lights-out-gates as `mcp --repo <dir>`;
+    substitution, wildcard, `..` or inline program. And the validator's icon
+    rule: a square PNG of 512 to 2048 px, under 2 MB (ICON_MISSING, claude
+    plugin validate --profile directory). Not the row on package launchers:
+    run.sh keeps its uvx fallback, which the directory blocks; dropping it
+    is the owner's one commit at submission time (docs/adr/0155 §2), and
+    nothing here needs it present or absent;
+  - run.sh on PATH shims: with a uvx and no lights-out-gates it either runs
+    uvx at `lights-out-gates==<the plugin's version>` or prints the NO-GO
+    line naming that version; with neither, the NO-GO line; a bare `mcp`
+    with CLAUDE_PROJECT_DIR set reaches lights-out-gates as
+    `mcp --repo <dir>`;
   - the Gemini manifest: a name of letters, digits and dashes (Gemini CLI
     refuses another), a semver version equal to the wrapper's version=;
   - the release asset package/gemini-extension.sh builds: gemini-extension.json
@@ -30,7 +34,9 @@ check judges ROOT:
   - package.yml's release job: it builds that asset with the script, and
     every `gh release create` attaches exactly one asset, it (Gemini CLI
     takes a release's single asset, else the source tarball).
-selftest plants one defect per rule in a copy and wants each named.
+selftest plants one defect per rule in a copy and wants each named, and
+applies the owner's one commit (run.sh without its uvx fallback) to a copy
+that must still pass.
 """
 import copy, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, yaml
 
@@ -41,7 +47,6 @@ NAME = re.compile(r"^[a-zA-Z0-9-]+$")
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$")
 SYSTEM = (".DS_Store", "Thumbs.db", "desktop.ini", "__MACOSX")
 IMAGE = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
-LAUNCH = re.compile(r"(^|[\s;&|(])(npx|bunx|uvx|pipx\s+run|pnpm\s+dlx|yarn\s+dlx|uv\s+run|uv\s+tool\s+(run|install)|uv\s+pip|pip3?\s+install|npm\s+(install|i)|brew\s+install|git\s+clone)\b")
 TOOLS = "git sh python3 grep awk sed cat tr head tail cut dirname basename env mkdir rm mktemp sort wc expr tee uname cp mv ls true false test".split()
 
 
@@ -160,13 +165,6 @@ def directory_flaws(root):
                 out.append(f"{D}: {where}: the command names {', '.join(other)}, want no variable but CLAUDE_PLUGIN_ROOT")
             if re.search(r"\$\(|`|[*?]", w) or ".." in w.split("/") or w in ("-c", "-e"):
                 out.append(f"{D}: {where}: {w!r} is a command substitution, a wildcard, a .. or an inline program")
-    sdir = os.path.join(plugin, "scripts")
-    for n in sorted(os.listdir(sdir)) if os.path.isdir(sdir) else []:
-        for i, line in enumerate(open(os.path.join(sdir, n), encoding="utf-8").read().splitlines(), 1):
-            code = re.sub(r"'[^']*'", "''", re.sub(r'"(?:[^"\\]|\\.)*"', '""', line))
-            m = LAUNCH.search(re.sub(r"(^|\s)#.*$", "", code))
-            if m:
-                out.append(f"{D}: scripts/{n}:{i} runs {m.group(2)}: the directory refuses a package launcher or install")
     return out
 
 
@@ -180,16 +178,21 @@ def resolver_flaws(plugin, version):
             if found:
                 write_exe(os.path.join(bare, tool), f'#!/bin/sh\nexec {found} "$@"\n')
         ran = os.path.join(t, "uvx.ran")
-        write_exe(os.path.join(spy, "uvx"), f'#!/bin/sh\necho ran > "{ran}"\nexit 0\n')
+        write_exe(os.path.join(spy, "uvx"), f'#!/bin/sh\nprintf \'%s\\n\' "$*" > "{ran}"\nexit 0\n')
         write_exe(os.path.join(echo, "lights-out-gates"), f'#!/bin/sh\nif [ "${{1:-}}" = version ]; then echo "lights-out-gates {version} (a spy)"; exit 0; fi\nprintf \'%s\\n\' "$*"\n')
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
         run = os.path.join(plugin, "scripts/run.sh")
-        r = subprocess.run([shutil.which("sh"), run, "--light", "STAGED=1"], env=dict(env, PATH=f"{spy}:{bare}"), stdin=subprocess.DEVNULL, capture_output=True, text=True)
-        if os.path.exists(ran):
-            return ["run.sh: with a uvx on PATH and no lights-out-gates, it ran uvx"]
-        want = f"NO-GO: lights-out — lights-out-gates {version} not found: uv tool install lights-out-gates=={version}"
-        if r.returncode != 1 or (r.stdout + r.stderr).strip() != want:
-            return [f"run.sh: no lights-out-gates: exit {r.returncode}, {(r.stdout + r.stderr).strip()!r}, want exit 1 and {want!r}"]
+        want = f"NO-GO: lights-out — lights-out-gates {version} not found"
+        for path in (f"{spy}:{bare}", bare):
+            r = subprocess.run([shutil.which("sh"), run, "--light", "STAGED=1"], env=dict(env, PATH=path), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            said = (r.stdout + r.stderr).strip()
+            if os.path.exists(ran):
+                args = open(ran, encoding="utf-8").read().split()
+                os.remove(ran)
+                if f"lights-out-gates=={version}" not in args or args[-2:] != ["--light", "STAGED=1"]:
+                    return [f"run.sh: with a uvx and no lights-out-gates it ran uvx {' '.join(args)!r}, want lights-out-gates=={version} and the arguments"]
+            elif r.returncode != 1 or not said.startswith(want):
+                return [f"run.sh: no lights-out-gates{'' if path == bare else ', a uvx'}: exit {r.returncode}, {said!r}, want uvx at {version} or exit 1 and {want!r}"]
         project = os.path.join(t, "the project")
         r = subprocess.run([shutil.which("sh"), run, "mcp"], env=dict(env, PATH=f"{echo}:{bare}", CLAUDE_PROJECT_DIR=project), stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if r.stdout.strip() != f"mcp --repo {project}":
@@ -299,6 +302,11 @@ def plant_archive(root, out, mode):
 
 RUN = "plugins/lights-out/scripts/run.sh"
 UVX = 'if command -v uvx >/dev/null 2>&1; then\n  exec uvx --quiet --from "lights-out-gates==$version" lights-out-gates "$@"\nfi\n'
+
+
+def without_uvx(s):
+    # the owner's one commit at submission time (docs/adr/0155 §2)
+    return s.replace(UVX, "", 1)
 TREE = [  # (what is planted, the file under the copy, its change, the words the flaw must hold)
     ("an author email", PLUGIN + "/.claude-plugin/plugin.json", lambda d: d["author"].update(email="someone@example.invalid"), "author has an email"),
     ("an owner email", MARKET, lambda d: d["owner"].update(email="someone@example.invalid"), "owner has an email"),
@@ -307,8 +315,6 @@ TREE = [  # (what is planted, the file under the copy, its change, the words the
     ("a short README", PLUGIN + "/README.md", lambda s: "# lights-out\n\nGates in the session.\n\n    " + "word " * 60 + "\n", "words outside code blocks"),
     ("a server argument with CLAUDE_PROJECT_DIR", PLUGIN + "/.mcp.json", lambda d: d["mcpServers"]["lights-out"]["args"].extend(["--repo", "${CLAUDE_PROJECT_DIR}"]), "names CLAUDE_PROJECT_DIR"),
     ("an inline program in the hook", PLUGIN + "/hooks/hooks.json", lambda d: next(iter(d["hooks"].values()))[0]["hooks"][0].update(command="sh", args=["-c", "true"]), "inline program"),
-    ("a uvx line in run.sh", RUN, lambda s: s + 'exec uvx --from "lights-out-gates==1" lights-out-gates "$@"\n', "runs uvx"),
-    ("a pip install in skill.sh", PLUGIN + "/scripts/skill.sh", lambda s: s + "pip install lights-out-gates\n", "runs pip install"),
     ("an underscore in the Gemini name", GEMINI + "/gemini-extension.json", lambda d: d.update(name="lights_out_gemini"), "letters, digits and dashes"),
     ("a Gemini version that is not semver", GEMINI + "/gemini-extension.json", lambda d: d.update(version="1.2"), "not semver"),
     ("another wrapper version", "lights-out", lambda s: re.sub(r"(?m)^version=.*$", "version=0.0.0", s), "the wrapper's version= is 0.0.0"),
@@ -340,7 +346,14 @@ def selftest(root):
             if want not in got:
                 failed.append(f"it cannot fail: the planted files lack {want!r} -> [{got[:160]}]")
         version = plugin_version(root)
-        for what, change in (("a run.sh that falls back to uvx", lambda s: s.replace('line="NO-GO: lights-out', UVX + 'line="NO-GO: lights-out', 1)),
+        c = os.path.join(t, "owner")
+        shutil.copytree(os.path.join(root, PLUGIN), c)
+        if UVX in open(os.path.join(c, "scripts/run.sh"), encoding="utf-8").read():
+            edit(os.path.join(c, "scripts/run.sh"), without_uvx)
+            got = resolver_flaws(c, version)
+            if got:
+                failed.append(f"the owner's one commit, run.sh without uvx, fails: {got[0]}")
+        for what, change in (("a run.sh whose uvx pins no version", lambda s: s.replace('"lights-out-gates==$version"', "lights-out-gates", 1)),
                              ("a run.sh that drops CLAUDE_PROJECT_DIR", lambda s: s.replace('  set -- mcp --repo "$CLAUDE_PROJECT_DIR"\n', "  :\n", 1))):
             c = os.path.join(t, re.sub(r"\W+", "-", what))
             shutil.copytree(os.path.join(root, PLUGIN), c)

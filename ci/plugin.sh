@@ -34,11 +34,11 @@
 #       twice, drops a hook, prints two lines or writes nothing.
 #   (e) docs/adr/0155, the catalogs, in ci/checks/catalogs.py (this file is
 #       at its shell debt, docs/adr/0136): the plugin against Anthropic's
-#       directory checklist, run.sh on PATH shims (no uvx; a bare `mcp`
-#       takes CLAUDE_PROJECT_DIR), the Gemini manifest against the
-#       wrapper's version=, the release asset package/gemini-extension.sh
-#       builds, and package.yml attaching it as the release's one asset;
-#       each rule shown to fail on a planted copy.
+#       directory checklist, run.sh on PATH shims (a uvx it runs pins the
+#       plugin's version; a bare `mcp` takes CLAUDE_PROJECT_DIR), the Gemini
+#       manifest against the wrapper's version=, the release asset
+#       package/gemini-extension.sh builds, and package.yml attaching it as
+#       the release's one asset; each rule shown to fail on a planted copy.
 set -eu
 name=plugin
 . ci/lib.sh

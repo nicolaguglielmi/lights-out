@@ -491,10 +491,9 @@ again the day you list.
   `plugins/lights-out-codex/.codex-plugin/plugin.json` and
   `plugins/lights-out-gemini/gemini-extension.json` (`ci/plugin.sh` checks
   they are equal) and the wrapper's `version=` together; upload to PyPI right after the tag (section "The Python
-  package on PyPI"). Until the upload, a plugin install from `main` with
-  no package at that version on PATH answers `NO-GO: lights-out —
-  lights-out-gates <version> not found` (the plugin runs no `uvx` since
-  ADR 0155).
+  package on PyPI"). Until the upload, a plugin install from `main` that
+  falls back to `uvx` answers `NO-GO: lights-out — lights-out-gates
+  <version> not found`.
 - [ ] **Your own marketplace: this repository.** After the merge,
   `.claude-plugin/marketplace.json` on `main` is the listing; there is no
   form. Check it once on a clean machine:
@@ -517,15 +516,25 @@ again the day you list.
   server from an organization that is not Verified, and this one has both.
   In the portal, `claude.ai/directory/manage`, **Submissions**, **Help and
   appeals**, **Request verified** (a paid plan and a proven domain; a
-  person at Anthropic decides). Then: connect GitHub to claude.ai in the
+  person at Anthropic decides). **Second, drop the `uvx` fallback**: the
+  checklist blocks it ("Can't confirm which Python code runs": a launcher
+  with a PyPI version), and the plugin keeps it until you submit, because
+  it spares every user an install step. One commit: in
+  `plugins/lights-out/scripts/run.sh`, delete the three lines of the
+  `if command -v uvx` block, copy the file over
+  `plugins/lights-out-gemini/scripts/run.sh` (`ci/plugin.sh` wants a byte
+  copy), and say so in the plugin's `README.md`, `docs/use-on-your-repo.md`'s
+  plugin section and `docs/reference.md`'s resolver bullet; `ci/plugin.sh` passes either way
+  (ADR 0155 §2). Then: connect GitHub to claude.ai in the
   organization you submit from; **Submit new**, **Plugin bundle**;
   repository `nicolaguglielmi/lights-out`, plugin path
   `plugins/lights-out`, tracked branch `main` (or a tag, to list releases
   only); **Validate** and fix anything marked **Blocking**; answer the
   data-handling step (the plugin's README says what it does: it runs on
   the user's machine, reads the repository, sends nothing anywhere and
-  keeps nothing) and the compliance step yourself; submit. Expect a reviewer hold, not a refusal: the scripts use shell
-  variables and call each other ("Scripts the validator couldn't follow").
+  keeps nothing) and the compliance step yourself; submit. Expect a
+  reviewer hold, not a refusal: the scripts use shell variables and call
+  each other ("Scripts the validator couldn't follow").
 - [ ] **The official marketplace, `claude-plugins-official`**: it takes no
   submissions through the portal, only through an Anthropic partner
   contact (Claude Code's publish page, 2026-11-10). The roadmap's "its
