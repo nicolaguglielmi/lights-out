@@ -3,7 +3,7 @@
   "selected_at": "2026-12-30",
   "judged_by": {
     "package": "lights-out-gates==1.2.0",
-    "image": "ghcr.io/nicolaguglielmi/lights-out-gates@sha256:f92312dfde2ec156229546a03fcbe39debce49001d77645aae39fa4a9a5247fe"
+    "image": "ghcr.io/nicolaguglielmi/lights-out@sha256:a4ee6d3700e13313263bbde1cfd966a589b84659f390f40c739f57ea13dda02e"
   },
   "rule": {
     "agents": [

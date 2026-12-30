@@ -89,7 +89,8 @@ class CorpusRuleTest(unittest.TestCase):
 
     def test_the_judge_is_pinned(self) -> None:
         self.assertEqual(CORPUS["judged_by"]["package"], "lights-out-gates==1.2.0")
-        self.assertRegex(CORPUS["judged_by"]["image"], r"^ghcr\.io/nicolaguglielmi/lights-out-gates@sha256:[0-9a-f]{64}$")
+        # init --engine and the gates --engine run the full image (the wrapper's rule).
+        self.assertRegex(CORPUS["judged_by"]["image"], r"^ghcr\.io/nicolaguglielmi/lights-out@sha256:[0-9a-f]{64}$")
 
     def test_every_pull_request_obeys_the_rule(self) -> None:
         pulls = CORPUS["pulls"]

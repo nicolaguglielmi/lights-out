@@ -72,7 +72,7 @@ jobs:
           sudo apt-get update -q >/dev/null
           sudo apt-get install -y -q podman
           systemctl --user enable --now podman.socket
-      - name: The published lights-out, the wheel and the gates image the corpus pins
+      - name: The published lights-out, the wheel and the image the corpus pins
         run: |
           set -eu
           pipx install "$(python3 .github/agent_prs.py pin package)"

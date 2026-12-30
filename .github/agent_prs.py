@@ -305,8 +305,9 @@ def select(gh, today: str) -> dict:
         "selected_at": today,
         "judged_by": {
             "package": "lights-out-gates==1.2.0",
-            "image": "ghcr.io/nicolaguglielmi/lights-out-gates@sha256:"
-                     "f92312dfde2ec156229546a03fcbe39debce49001d77645aae39fa4a9a5247fe",
+            # --engine runs the full image, not the gates image (lights-out, the wrapper).
+            "image": "ghcr.io/nicolaguglielmi/lights-out@sha256:"
+                     "a4ee6d3700e13313263bbde1cfd966a589b84659f390f40c739f57ea13dda02e",
         },
         "rule": {
             "agents": list(AGENTS),
@@ -683,7 +684,7 @@ def render(board: dict) -> str:
         "",
         board["scope"],
         "",
-        f"Measured {board['measured_at']} with lights-out {lo['version']} (the published gates image, "
+        f"Measured {board['measured_at']} with lights-out {lo['version']} (the published image, "
         f"`{lo['image'].rsplit('@', 1)[-1][:19]}`), in [this run]({board['run']}). The corpus, "
         f"[.github/agent-prs.json](../../.github/agent-prs.json), was selected on {board['selected_at']} by the "
         "rule of [ADR 0153](../adr/0153-what-the-gates-say-about-agent-pull-requests.md); every base and head "
