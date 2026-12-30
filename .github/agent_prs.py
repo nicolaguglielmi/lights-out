@@ -368,7 +368,7 @@ def command_gates(answer, lines: list[str], gates: tuple[str, ...]) -> dict:
         elif answer.timed_out:
             out[gate] = not_run("budget", f"stopped after {GATES_BUDGET} s, the budget of the gates")
         elif stopped:
-            out[gate] = not_run("stopped-earlier", f"not run: {stopped} said NO-GO first")
+            out[gate] = not_run("stopped-earlier", f"{stopped} said NO-GO first")
         else:
             said = next((ln for ln in answer.out.splitlines() if ln.startswith(("GO: ", "NO-GO: "))), "")
             out[gate] = not_run("could-not-judge", said or f"exit {answer.rc}, and no line of lights-out's own")
@@ -663,12 +663,19 @@ def headline(s: dict) -> str:
             f"{', '.join(parts)}; risk sent {s['review']}/{ran(s, 'risk')} to review")
 
 
+def reason_of(line: str) -> str:
+    """A line without its `GO: <gate> — ` or `NO-GO: <gate> — `."""
+    return re.sub(r"^(?:NO-)?GO: [a-z-]+(?: — )?", "", line)
+
+
 def cell(g: dict) -> str:
-    reason = re.sub(r"^(?:NO-)?GO: [a-z-]+(?: — )?", "", g["line"])
+    reason = reason_of(g["line"])
     if g["verdict"] == "GO":
         return "GO" + (f": {rr.text(reason)}" if reason else "")
     if g["verdict"] == "NO-GO":
         return f"**NO-GO**: {rr.text(reason)}"
+    if g["why"] == "init":  # the Init column says why, once
+        return "not run: init"
     return f"not run: {rr.text(reason)}"
 
 
@@ -692,7 +699,7 @@ def render(board: dict) -> str:
         "",
         "## Gate by gate",
         "",
-        "| Gate | Judged | GO | NO-GO | Not run |",
+        "| Gate | Said GO or NO-GO | GO | NO-GO | Not run |",
         "|---|---|---|---|---|",
     ]
     for g in GATES:
@@ -721,7 +728,7 @@ def render(board: dict) -> str:
         init = {"passed": "passed", "no-baseline": "**no baseline**", "stopped": "**failed**",
                 "over-budget": "**out of time**"}[r["init"]["result"]]
         if r["init"]["line"]:
-            init += f": {rr.text(r['init']['line'])}"
+            init += f": {rr.text(reason_of(r['init']['line']))}"
         name = f"{rr.text(r['repository'])}&#35;{r['number']}"
         cells = [cell(r["gates"][g]) for g in ("test", "test-proof", "test-weakening", "mutation", "risk")]
         out.append(f"| [{name}]({r['url']}) ({r['stack']}) | {rr.text(r['agent'])} | {init} | {' | '.join(cells)} |")
@@ -732,9 +739,11 @@ def render(board: dict) -> str:
         "- **test** runs the suite on the head; **test-proof** takes the tests the pull request added or changed "
         "onto its base and runs them there: they should fail without the change. Its NO-GO says the changed "
         "tests pass on the base too, so they do not prove the change. A refactor can do that on purpose.",
-        "- **test-weakening** reads the diff for removed or loosened tests. **mutation** mutates the changed lines "
-        "and needs the suite to kill enough mutants, against the baseline init measured. **risk** classifies "
-        "the diff by path and size and routes it.",
+        "- **test-weakening** reads the diff for removed or loosened tests. These pull requests have no "
+        "lights-out ticket, so nothing declares a removal under `## Removes tests`: every removed or skipped "
+        "test counts. **mutation** mutates the changed lines inside the contract's mutation scope and needs "
+        "the suite to kill enough mutants, against the baseline init measured; with no changed line in the "
+        "scope, nothing runs. **risk** classifies the diff by path and size and routes it.",
         "- **Not run** says why: init did not draft a contract, the gate ran out of time, an earlier gate of "
         "the same command said NO-GO first, or the gate could not judge (ADR 0153 §3 lists the lines that "
         "mean so). A pull request whose suite does not pass on its head here is counted as not built or run, "

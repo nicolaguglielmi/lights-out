@@ -444,7 +444,7 @@ class MeasureTest(MeasureCase):
             self.lines("NO-GO: test — in workbench: the test command failed (exit 1), see stderr"), ans(1, "NO-GO: test-proof — test: ...\n"))[1])
         self.assertEqual(row["gates"]["test"]["verdict"], "NO-GO")
         self.assertEqual(row["gates"]["test-proof"], {"verdict": "not-run", "why": "stopped-earlier",
-                                                      "line": "not run: test said NO-GO first"})
+                                                      "line": "test said NO-GO first"})
         self.assertFalse(ap.is_judged(row))
         self.assertEqual(ap.stopped_at(row), "the suite failed on the head")
 
@@ -628,6 +628,14 @@ class BoardTest(BoardCase):
         page = (self.out / "agent-prs.md").read_text()
         self.assertIn("[o/r1&#35;1](https://github.com/o/r1/pull/1)", page)
         self.assertIn("**NO-GO**: found", page)
+        # init's reason is said once, in its own column, without the gate's prefix
+        self.assertIn("| **failed**: no lockfile | not run: init | not run: init |", page)
+        self.assertNotIn("NO-GO: init", page)
+        self.assertIn("| Gate | Said GO or NO-GO | GO | NO-GO | Not run |", page)
+
+    def test_a_gate_stopped_by_an_earlier_one_says_so_once(self) -> None:
+        g = ap.not_run("stopped-earlier", "test said NO-GO first")
+        self.assertEqual(ap.cell(g), "not run: test said NO-GO first")
 
     def test_a_missing_row_is_no_go_and_writes_nothing(self) -> None:
         self.standard()
