@@ -37,6 +37,7 @@
 #   ./go migration-safety  check database expand/contract migration safety: [BASE=<ref> HEAD=<ref>] [TICKET_FILE=] (ADR 0123)
 #   ./go agents         what the contract gives the agents: role files for the reviewers, MCP servers for the dev-worker (ADR 0073)
 #   ./go demo-init      prove attach, init and gates on the two example repositories, without the plane
+#   ./go demo-first-suite prove a first suite proposed as a ticket: init writes it, the tower judges its PR, the person merges it (ADR 0154)
 #   ./go corpus         verify the unknown-repository corpus (init, light gates, contracts): [CORPUS_FULL=1] (ADR 0106)
 #   ./go detach         drop the attached repository; the workload is app/ again
 #   ./go demo-network   prove a network of members on one ticket, governed end to end (ADR 0036)
@@ -458,7 +459,7 @@ if [ "$cmd" = harness-conformance ]; then
   case "${AGENT_HARNESS:-}" in outside/*) socket_optional=1 ;; esac
 fi
 case "$cmd" in
-  up|down|test|demo|release|demo-rollback|demo-hold|demo-dast|demo-seam|demo-seam-plain|demo-network|e2e|resume|shell|gates|demo-gates|mutation-baseline|assign|demo-crew|record|demo-launch|review|demo-review|record-review|delivery-conformance|argo-conformance|flagger-conformance|flagger-proof|harness-conformance|codehost-conformance|gitlab-conformance|registry-conformance|unsigned-refused|board|demo-rework|demo-mainline|init|try|demo-init|console|logbook|network|dora|demo-console|request|answer|unpause|watch|cli)
+  up|down|test|demo|release|demo-rollback|demo-hold|demo-dast|demo-seam|demo-seam-plain|demo-network|e2e|resume|shell|gates|demo-gates|mutation-baseline|assign|demo-crew|record|demo-launch|review|demo-review|record-review|delivery-conformance|argo-conformance|flagger-conformance|flagger-proof|harness-conformance|codehost-conformance|gitlab-conformance|registry-conformance|unsigned-refused|board|demo-rework|demo-mainline|init|try|demo-init|demo-first-suite|console|logbook|network|dora|demo-console|request|answer|unpause|watch|cli)
     sock=""
     if [ "$engine" = podman ]; then
       sock=$(podman info --format '{{.Host.RemoteSocket.Path}}'); sock=${sock#unix://}

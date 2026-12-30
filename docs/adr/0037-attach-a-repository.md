@@ -1,6 +1,7 @@
 # ADR 0037 — Attach: `./go attach <path>` clones a repository of the user's into `.attached/`, which becomes the workload; an attached workload's contract lives in its `.lights-out/` and nowhere else, its thresholds in `.lights-out/policy.env`, and its brief for the dev-worker in `.lights-out/worker.md`
 
 - Status: accepted (amends ADR 0030 §1 [a workload may be a repository of its own], §3 [the port gains `worker.md`, an optional `policy.env` and, attached, `tickets/`], §4 [`.lights-out/*`, `*policy.env` and `*worker.md` are platform-risk], §5 [`app-free` scans `roles/dev-worker` and bans the attach location], §7 [`demo-seam` attaches `workloads/minimal`]; ADR 0033 §1 [the judges of an attached PR]; ADR 0017 §4 and §5 [crew hands the harness ticket plus brief; Gitea mirrors the workload's repository]; ADR 0016 §6 [platform defaults in one file, workload paths out of it]; ADR 0013 §5 [the SLO deltas move to `policy/merge.env`]; takes ADR 0031 §1–§2's `worker.md` and leaves the rest of that draft open)
+- Amended by [ADR 0154](0154-a-first-suite-proposed-as-a-ticket.md) (2026-12-30): §8, at L0 the crew replays a recording an attached repository carries in its own contract (`.lights-out/fixtures/<ticket>/<role>/`); none of this checkout's
 - Date: 2026-11-03
 - Milestone: M13
 

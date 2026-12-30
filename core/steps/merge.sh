@@ -25,6 +25,10 @@ set -eu
 judged=$(jq -r '.ci.head_sha // empty' "$DOC_FILE")
 [ -n "$judged" ] || { printf 'step-merge: %s has no ci.head_sha; nothing was judged\n' "$DOC_FILE" >&2; exit 1; }
 
+# A first suite is merged by the person, never by the tower (docs/adr/0154
+# §5): until the code host says the PR is merged, the ticket waits here.
+python3 core/first_suite.py merge-check "$TICKET" "$PR_NUMBER" "$judged" || exit 1
+
 rejudged=$(python3 core/mainline.py rejudge) || exit 1
 [ -z "$rejudged" ] || { printf '%s\n' "$rejudged"; exit 0; }
 shas=$(sh "adapters/$CODE_HOST/merge.sh" "$PR_NUMBER" "$judged") \

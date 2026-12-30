@@ -396,6 +396,23 @@ jobs:
         env:
           CONTAINER_ENGINE: docker
 
+  # M108's acceptance (docs/adr/0154 §7): a repository whose suite runs no
+  # test, attached; init proposes a first suite as ticket 0001, the tower
+  # takes the hand-written recording the repository carries to a judged PR,
+  # the person merges it, and init measures the baseline. L0, no key; the
+  # code host is the one plane service it starts.
+  first-suite:
+    runs-on: ubuntu-latest
+    needs: plan
+    if: github.server_url == 'https://github.com' && needs.plan.outputs.run == 'true' && needs.plan.outputs.full == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: ./go demo-first-suite
+        env:
+          CONTAINER_ENGINE: docker
+
   # The go stack's mutation runner, run for real (docs/adr/0147): generated
   # files, the sample, the shards. It needs go, which the workbench has
   # not; the hosted runner's own go is enough for a module with no
