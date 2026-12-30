@@ -58,8 +58,8 @@ class CorpusCatalogTest(unittest.TestCase):
         self.assertIn("unittest", positives["python-plain-http"].expected_test_cmd_substr or "")
 
         for req_neg in (
-            "neg-unpinned-requirements",
-            "neg-pyproject-no-uv-lock",
+            "neg-pipfile-no-lock",
+            "neg-pyproject-no-project",
             "neg-unknown-language",
         ):
             self.assertIn(req_neg, negatives)
@@ -106,9 +106,9 @@ class CorpusCatalogTest(unittest.TestCase):
             self.assertEqual(by_name[req_neg].kind, "negative")
             self.assertTrue(by_name[req_neg].expected_error_tokens)
 
-    def test_catalog_covers_thirty_six_shapes_across_polyglot_enterprise_stacks(self) -> None:
+    def test_catalog_covers_forty_shapes_across_polyglot_enterprise_stacks(self) -> None:
         shapes = corpus.default_shapes()
-        self.assertEqual(len(shapes), 36)
+        self.assertEqual(len(shapes), 40)
         by_name = {s.name: s for s in shapes}
 
         for req_pos in (
@@ -145,6 +145,73 @@ class CorpusCatalogTest(unittest.TestCase):
             self.assertIn(req_neg, by_name)
             self.assertEqual(by_name[req_neg].kind, "negative")
             self.assertTrue(by_name[req_neg].expected_error_tokens)
+
+
+    def test_catalog_covers_python_without_a_repository_lock(self) -> None:
+        """ADR 0156 §5: the two old Python refusals are positive shapes, pdm and
+        Pipenv locks have one each, and what still refuses has a negative."""
+        by_name = {s.name: s for s in corpus.default_shapes()}
+        for gone in ("neg-unpinned-requirements", "neg-pyproject-no-uv-lock"):
+            self.assertNotIn(gone, by_name)
+
+        self.assertEqual(by_name["python-requirements-unpinned"].kind, "positive")
+        self.assertEqual(by_name["python-requirements-unpinned"].expected_resolved_from, "requirements.txt")
+        self.assertEqual(by_name["python-pyproject-no-lock"].kind, "positive")
+        self.assertEqual(by_name["python-pyproject-no-lock"].expected_resolved_from, "pyproject.toml")
+        self.assertNotIn("uv.lock", by_name["python-pyproject-no-lock"].files)
+        self.assertEqual(by_name["python-pdm-lib"].expected_lockfiles, "pdm.lock")
+        self.assertIn("pdm.lock", by_name["python-pdm-lib"].files)
+        self.assertEqual(by_name["python-pipenv-lib"].expected_lockfiles, "Pipfile.lock")
+        self.assertIn("Pipfile.lock", by_name["python-pipenv-lib"].files)
+        for name in ("python-pdm-lib", "python-pipenv-lib", "python-requirements"):
+            self.assertIsNone(by_name[name].expected_resolved_from, name)
+
+        self.assertEqual(by_name["neg-pipfile-no-lock"].kind, "negative")
+        self.assertIn("pipenv lock", by_name["neg-pipfile-no-lock"].expected_error_tokens)
+        self.assertEqual(by_name["neg-pyproject-no-project"].kind, "negative")
+
+    def test_resolved_lock_shapes_draft_a_declared_lock_in_the_contract(self) -> None:
+        """ADR 0156 §2: a draft for a repository with no lock names a lock in
+        the contract, says it was resolved, and leaves the repository's tree alone."""
+        shapes = [s for s in corpus.default_shapes() if s.expected_resolved_from]
+        def on_draft(shape, repo_dir: Path, contract_dir: Path, draft_info: dict) -> str | None:
+            if not (contract_dir / "resolved-requirements.txt").is_file():
+                return "no resolved lock in the contract"
+            if (repo_dir / "resolved-requirements.txt").exists():
+                return "the resolved lock landed in the repository's own tree"
+            return None
+
+        passed, total, details = corpus.run(
+            contract_rel=".contract",
+            stacks_dir=STACKS_DIR,
+            report_path=None,
+            verify_light=False,
+            on_draft=on_draft,
+            shapes=shapes,
+        )
+        self.assertEqual((passed, total), (2, 2), details)
+        for d in details:
+            # The contract's own directory, one level under the repository's root.
+            self.assertRegex(d["lockfiles"], r"^\.[^/]+/resolved-requirements\.txt$", d)
+
+    def test_detects_a_resolved_lock_where_none_was_expected(self) -> None:
+        unpinned = next(s for s in corpus.default_shapes() if s.name == "python-requirements-unpinned")
+        broken = corpus.Shape(
+            name="broken-expects-a-repository-lock",
+            kind="positive",
+            expected_stack="python",
+            expected_has_plane=False,
+            files=unpinned.files,
+        )
+        passed, total, details = corpus.run(
+            contract_rel=".contract",
+            stacks_dir=STACKS_DIR,
+            report_path=None,
+            verify_light=False,
+            shapes=[broken],
+        )
+        self.assertEqual((passed, total), (0, 1))
+        self.assertTrue(any("resolved-requirements.txt" in err for err in details[0]["errors"]), details)
 
 
 class CorpusRunTest(unittest.TestCase):

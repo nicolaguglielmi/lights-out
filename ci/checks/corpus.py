@@ -58,8 +58,8 @@ def self_test(root: Path | None = None) -> str | None:
     repo_root = root or Path(__file__).resolve().parents[2]
     stacks = repo_root / "stacks"
     shapes = core_corpus.default_shapes()
-    if len(shapes) != 36:
-        return f"expected 36 canonical corpus shapes (ADR 0129), got {len(shapes)}"
+    if len(shapes) != 40:
+        return f"expected 40 canonical corpus shapes (ADR 0129, ADR 0156), got {len(shapes)}"
 
     dotnet_shape = next(s for s in shapes if s.name == "dotnet-sdk-http")
     broken_stack = core_corpus.Shape(

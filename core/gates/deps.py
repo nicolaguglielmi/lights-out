@@ -15,12 +15,19 @@ is NO-GO with the tool's own error on stderr, except 128 with "No package
 sources found" (osv-scanner 2.6.0 on a lockfile that lists no package, seen
 2026-11-03), which is nothing to judge. $GATES_OUT/deps.json records the
 lockfiles, the two counts and the verdict.
+
+A lockfile whose header says lights-out resolved it (docs/adr/0156) is
+judged the same way, after one check: the manifest it was resolved from,
+read at HEAD, must still declare what it declared then. Otherwise NO-GO,
+since the lock no longer describes the change and only init resolves it
+again. The GO line then says the lock is lights-out's, not the repository's.
 """
 
 import json
 import os
 import tempfile
 
+from .. import resolved_lock
 from . import PIPE, NoGo, main, proc, say
 
 
@@ -94,6 +101,26 @@ def judge(argv, env=None, scanner=osv):
     for e, path in zip(entries, paths):
         if git(workload, "cat-file", "-e", f"{head}:./{e}").returncode != 0:
             raise NoGo(f"{path} is not tracked at {head} (from WORKLOAD_LOCKFILES)")
+    resolved = []
+    for e in entries:
+        got = resolved_lock.declared(git(workload, "show", f"{head}:./{e}").stdout.decode("utf-8", "replace"))
+        if got is None:
+            continue
+        manifest, fp = got
+        m = git(workload, "show", f"{head}:./{manifest}")
+        if m.returncode != 0:
+            raise NoGo(
+                f"{e} is a lock lights-out resolved from {manifest}, which is not at {head}; "
+                "lights-out init resolves it again (docs/adr/0156 §3)"
+            )
+        if resolved_lock.fingerprint(manifest, m.stdout) != fp:
+            raise NoGo(
+                f"{manifest} declares other dependencies than lights-out resolved {e} from, so the lock does not "
+                "describe this change; lights-out init resolves it again, the contract is not the change's to edit "
+                "(docs/adr/0156 §3)"
+            )
+        say(f"deps: {e} is a lock lights-out resolved from {manifest}, not one the repository pins (docs/adr/0156)")
+        resolved.append(e)
     say(f"deps: scanning {len(entries)} lockfile(s) at {head} and at the base {base}: {' '.join(paths)}")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -122,10 +149,14 @@ def judge(argv, env=None, scanner=osv):
         for t in new:
             say(f"  {t}")
     record = {"lockfiles": paths, "new": len(new), "inherited": len(inherited), "verdict": "NO-GO" if new else "GO"}
+    if resolved:
+        record["resolved"] = resolved
     with open(os.path.join(gates_out, "deps.json"), "w") as fh:
         fh.write(json.dumps(record, separators=(",", ":")) + "\n")
     if new:
         raise NoGo(f"this diff introduces {len(new)} advisory finding(s); list on stderr")
+    if resolved:
+        return f"on {' '.join(resolved)}, a lock lights-out resolved; the repository pins none"
     return None
 
 

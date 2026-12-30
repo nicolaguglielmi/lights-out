@@ -1,4 +1,4 @@
-"""End-to-end tests for M89 (ADR 0129): polyglot stacks, 36-shape corpus, outside EventBus, and CNCF hygiene."""
+"""End-to-end tests for M89 (ADR 0129): polyglot stacks, the shape corpus (40 since ADR 0156), outside EventBus, and CNCF hygiene."""
 
 from __future__ import annotations
 
@@ -74,10 +74,10 @@ class PolyglotHygieneAndRunnersContractTest(unittest.TestCase):
             self.assertEqual(sc.returncode, 0, sc.stdout + sc.stderr)
 
 
-class PolyglotThirtySixCorpusE2ETest(unittest.TestCase):
-    def test_ci_corpus_verifies_all_36_shapes_cold(self) -> None:
+class PolyglotCorpusE2ETest(unittest.TestCase):
+    def test_ci_corpus_verifies_all_40_shapes_cold(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            report_path = Path(tmp) / "corpus-36.json"
+            report_path = Path(tmp) / "corpus-40.json"
             env = {
                 **os.environ,
                 "WORKBENCH_IMAGE": os.environ.get("WORKBENCH_IMAGE") or "localhost/lights-out-workbench:test",
@@ -93,11 +93,11 @@ class PolyglotThirtySixCorpusE2ETest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertEqual(proc.stdout.strip(), "GO: corpus — 36/36 repository shapes verified")
+            self.assertEqual(proc.stdout.strip(), "GO: corpus — 40/40 repository shapes verified")
 
             report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["total"], 36)
-            self.assertEqual(report["passed"], 36)
+            self.assertEqual(report["total"], 40)
+            self.assertEqual(report["passed"], 40)
             self.assertEqual(report["failed"], 0)
             by_name = {item["name"]: item for item in report["shapes"]}
             for name in (
@@ -113,6 +113,12 @@ class PolyglotThirtySixCorpusE2ETest(unittest.TestCase):
                 "neg-swift-no-resolved",
                 "neg-php-no-lock",
                 "neg-ruby-no-lock",
+                "python-requirements-unpinned",
+                "python-pyproject-no-lock",
+                "python-pdm-lib",
+                "python-pipenv-lib",
+                "neg-pipfile-no-lock",
+                "neg-pyproject-no-project",
             ):
                 self.assertIn(name, by_name)
                 self.assertEqual(by_name[name]["status"], "PASS", by_name[name])
