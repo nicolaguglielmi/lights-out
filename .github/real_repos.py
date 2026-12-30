@@ -41,6 +41,7 @@ CONTROL = "workloads/plain"
 STAGES = ("init", "up", "smoke", "bad-commit", "rollback")
 INIT_RESULTS = ("passed", "no-baseline", "stopped", "over-budget")
 OUTCOMES = ("rolled-back", "stopped", "over-budget")
+FIRST_SUITE = ("proposed", "merged")
 # The owner's decision, 2026-12-10 (docs/adr/0142 §9).
 INIT_BUDGET = 1800
 PLANE_BUDGET = 1800
@@ -310,10 +311,37 @@ def find_draft(state: Path) -> Path | None:
     return None
 
 
+def first_suite_ticket(tickets: Path) -> str | None:
+    """The `.lights-out/tickets/<id>.md` of the first-suite ticket in TICKETS,
+    the one with ADR 0154 §1's `## First suite` section, or None."""
+    for path in sorted(tickets.glob("[0-9][0-9][0-9][0-9].md")):
+        try:
+            if "## First suite" in path.read_text(encoding="utf-8").splitlines():
+                return f".lights-out/tickets/{path.name}"
+        except OSError:
+            continue
+    return None
+
+
+def first_suite(row: dict, committed: str | None, state: Path) -> dict | None:
+    """The row's first suite (ADR 0154 §8): `merged` when the pinned commit
+    carries a first-suite ticket and init measured a baseline, which may be
+    that suite's; `proposed` when one waits, in the commit or in what init
+    wrote on this run; None otherwise."""
+    if committed and row["init"]["result"] == "passed":
+        return {"status": "merged", "ticket": committed}
+    drafted = next((t for t in (first_suite_ticket(state / d / "tickets") for d in (
+        ".lights-out", "platform/.gates-attached/.lights-out")) if t), None)
+    ticket = committed or drafted
+    return {"status": "proposed", "ticket": ticket} if ticket else None
+
+
 def measure(entry: dict | None, repo: Path, state: Path, host) -> dict:
     """Run the five stages; the row, or Unmeasured."""
     row = dict(entry or {"repository": CONTROL, "commit": "", "licence": "Apache-2.0", "stack": "python"})
-    row.update(init={"result": "passed", "line": ""}, outcome="rolled-back", stage=None, line="", port=None, seconds={})
+    row.update(init={"result": "passed", "line": ""}, outcome="rolled-back", stage=None, line="", port=None, seconds={},
+               first_suite=None)
+    committed = first_suite_ticket(repo / ".lights-out/tickets")
     left = float(PLANE_BUDGET)
 
     def spent(stage: str, answer: Answer) -> None:
@@ -354,6 +382,7 @@ def measure(entry: dict | None, repo: Path, state: Path, host) -> dict:
         if outage:
             raise Unmeasured(outage)
         row["init"] = {"result": "no-baseline", "line": baseline_reason(answer.out)}
+    row["first_suite"] = first_suite(row, committed, state)
     if draft is None:
         if row["init"]["result"] == "passed":
             return stop("up", "init passed and drafted no plane half")
@@ -426,14 +455,26 @@ def row_flaw(row: object, entry: dict) -> str:
     if not isinstance(row, dict):
         return "not an object"
     want = {"repository", "commit", "licence", "stack", "init", "outcome", "stage", "line", "port", "seconds"}
-    if set(row) != want:
-        return f"fields {sorted(set(row) ^ want)} are missing or unknown"
+    # A row measured before ADR 0154 has no first_suite.
+    if set(row) - {"first_suite"} != want:
+        return f"fields {sorted((set(row) - {'first_suite'}) ^ want)} are missing or unknown"
     for k in ("repository", "commit", "licence", "stack"):
         if row[k] != entry[k]:
             return f"{k} is not the list's"
     init = row["init"]
     if not isinstance(init, dict) or set(init) != {"result", "line"} or init["result"] not in INIT_RESULTS:
         return "init is malformed"
+    first = row.get("first_suite")
+    if first is not None and (
+        not isinstance(first, dict)
+        or set(first) != {"status", "ticket"}
+        or first["status"] not in FIRST_SUITE
+        or not isinstance(first["ticket"], str)
+        or re.fullmatch(r"\.lights-out/tickets/[0-9]{4}\.md", first["ticket"]) is None
+    ):
+        return "first_suite is malformed"
+    if first is not None and first["status"] == "merged" and init["result"] != "passed":
+        return "first_suite is merged, and init did not pass"
     if row["outcome"] not in OUTCOMES:
         return "outcome is unknown"
     if (row["outcome"] == "rolled-back") != (row["stage"] is None):
@@ -456,6 +497,12 @@ def row_flaw(row: object, entry: dict) -> str:
 
 def passed_all(row: dict) -> bool:
     return row["outcome"] == "rolled-back" and row["init"]["result"] == "passed"
+
+
+def own_baseline(row: dict) -> bool:
+    """An init that passed on the repository's own suite: never one whose
+    baseline may be a first suite lights-out proposed (ADR 0154 §8)."""
+    return row["init"]["result"] == "passed" and (row.get("first_suite") or {}).get("status") != "merged"
 
 
 def regressions(rows: list[dict], committed: dict | None) -> list[str]:
@@ -484,7 +531,7 @@ def text(s: str) -> str:
 def render(board: dict) -> str:
     rows = board["rows"]
     back = [r for r in rows if r["outcome"] == "rolled-back"]
-    clean_path = sum(passed_all(r) for r in rows)
+    clean_path = sum(passed_all(r) and own_baseline(r) for r in rows)
     lo = board["lights_out"]
     out = [
         "# Real repositories: where lights-out stops",
@@ -500,8 +547,8 @@ def render(board: dict) -> str:
         f"({'built from' if lo['source'] == 'build' else 'published,'} commit {lo['commit'][:12]}), "
         f"in [this run]({board['run']}).",
         "",
-        "| Repository | Stack | Init | After init | Port drafted | Minutes |",
-        "|---|---|---|---|---|---|",
+        "| Repository | Stack | Init | After init | First suite | Port drafted | Minutes |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         init = {"passed": "passed", "no-baseline": "**no baseline**", "stopped": "**failed**",
@@ -516,9 +563,11 @@ def render(board: dict) -> str:
             how = "stopped" if r["outcome"] == "stopped" else "out of time"
             after = f"**{how} at {r['stage']}**: {text(r['line'])}"
         url = f"https://github.com/{r['repository']}"
+        first = r.get("first_suite")
+        suite = f"{first['status']}: {text(first['ticket'])}" if first else ""
         out.append(
             f"| [{text(r['repository'])}]({url}/tree/{r['commit']}) | {r['stack']} | {init} | {after} "
-            f"| {r['port'] or ''} | {sum(r['seconds'].values()) / 60:.1f} |"
+            f"| {suite} | {r['port'] or ''} | {sum(r['seconds'].values()) / 60:.1f} |"
         )
     out += [
         "",
@@ -532,6 +581,11 @@ def render(board: dict) -> str:
         "- **No baseline:** init drafted the contract but could not measure a mutation baseline, so the mutation "
         "gate refuses every change under its scope until one is measured (ADR 0143). It is not counted as an init "
         "that passed.",
+        "- **First suite:** when the suite runs no test, init proposes a first suite as a ticket in the draft "
+        "(ADR 0154). *proposed* names that ticket; no run here opens it. *merged* means the repository carries a "
+        "first-suite ticket and init measured a baseline: that baseline may be the suite lights-out proposed, so the "
+        "row is not counted as an init that passed. An empty cell: nothing was proposed, or the row was measured "
+        "before ADR 0154.",
         "- **The bad commit** is the same for every repository: a last stage on the repository's own Dockerfile that "
         "answers 500. It proves that a changed commit is built, signed, deployed and rolled back. It does not prove "
         "that a bug in the application's own code is caught.",
@@ -587,8 +641,9 @@ def make_board(rows_dir: Path, out: Path, entries: list[dict], committed: dict |
     if problems:
         return 1, f"NO-GO: real-repos — {'; '.join(problems)}"
     back = sum(r["outcome"] == "rolled-back" for r in rows)
-    # docs/adr/0147 §4: a no-baseline is not an init that passed (ADR 0143 §10).
-    clean = sum(r["init"]["result"] == "passed" for r in rows)
+    # docs/adr/0147 §4: a no-baseline is not an init that passed (ADR 0143 §10),
+    # nor is a baseline a first suite may have given (ADR 0154 §8).
+    clean = sum(own_baseline(r) for r in rows)
     return 0, (f"GO: real-repos — {len(rows)}/{len(entries)} measured, control rolled back, {back} rolled back, "
                f"{clean} inits passed")
 

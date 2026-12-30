@@ -131,6 +131,7 @@ On macOS, podman runs inside `podman machine`, a VM. The docker CLI is compatibl
 ./go init [<path>]   # draft the gates half of .lights-out/ in .attached/ (attaches <path> first); the baseline is measured (ADR 0042 §6)
 ./go gates           # judge a range: BASE=<ref> HEAD=<ref>, default the last commit; no plane, no engine socket on the workbench toolchain (ADR 0042 §4-§5)
 ./go demo-init       # prove attach, init and gates on workloads/minimal and workloads/minimal-js without the plane, timed against 300 s (ADR 0042 §10)
+./go demo-first-suite # prove a first suite proposed as a ticket on workloads/untested: init writes it, the tower judges its PR to ci-passed, the person merges it, init measures the baseline; L0, no key (ADR 0154)
 ./go demo-hold       # release the same version with kill switch on and prove it holds at 25%
 ./go demo-dast       # prove the passive DAST scan at staging both ways: the stable against itself GO, a leaky canary rolled back; pulls a 1.2 GB scanner (ADR 0072 §3)
 ./go demo-gates      # run all six PR gate fixtures and prove both verdicts

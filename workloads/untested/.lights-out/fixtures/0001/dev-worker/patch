@@ -1,0 +1,72 @@
+From e0eacd09d53f8a9f7dc7f81f253576ecd2110fe4 Mon Sep 17 00:00:00 2001
+From: lights-out-fixtures <fixtures@lights-out.invalid>
+Date: Wed, 30 Dec 2026 01:00:00 +0100
+Subject: [PATCH] A first test suite: characterize untested/text.py
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+slugify and reading_minutes, as the code behaves today: twelve
+assertions over the two public functions, nothing changed outside the
+new test file.
+
+Hand-written L0 fixture for the first-suite ticket (docs/adr/0154 §6):
+no model wrote this change.
+---
+ test_untested.py | 44 ++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 44 insertions(+)
+ create mode 100644 test_untested.py
+
+diff --git a/test_untested.py b/test_untested.py
+new file mode 100644
+index 0000000..a6fbd8d
+--- /dev/null
++++ b/test_untested.py
+@@ -0,0 +1,44 @@
++"""A first suite for untested/text.py: what the code does today, written
++by hand for ./go demo-first-suite (docs/adr/0154 §6). No model wrote it."""
++
++import unittest
++
++from untested.text import reading_minutes, slugify
++
++
++class SlugifyTest(unittest.TestCase):
++    def test_lowercase_words_joined_by_hyphens(self):
++        self.assertEqual(slugify("Hello World"), "hello-world")
++
++    def test_only_letters_and_digits_are_kept(self):
++        self.assertEqual(slugify("C'est la vie, 2026!"), "cest-la-vie-2026")
++
++    def test_a_word_with_nothing_kept_adds_no_hyphen(self):
++        self.assertEqual(slugify("a - b"), "a-b")
++
++    def test_cut_at_forty_characters_by_default(self):
++        self.assertEqual(slugify("x" * 50), "x" * 40)
++
++    def test_cut_never_ends_on_a_hyphen(self):
++        self.assertEqual(slugify("abcd efgh", max_length=5), "abcd")
++
++    def test_nothing_left_is_untitled(self):
++        self.assertEqual(slugify("!!! ???"), "untitled")
++        self.assertEqual(slugify(""), "untitled")
++
++
++class ReadingMinutesTest(unittest.TestCase):
++    def test_no_text_is_one_minute(self):
++        self.assertEqual(reading_minutes(""), 1)
++
++    def test_two_hundred_words_a_minute_by_default(self):
++        self.assertEqual(reading_minutes("word " * 200), 1)
++        self.assertEqual(reading_minutes("word " * 201), 2)
++
++    def test_rounded_up_at_the_given_pace(self):
++        self.assertEqual(reading_minutes("word " * 30, words_per_minute=10), 3)
++        self.assertEqual(reading_minutes("word " * 31, words_per_minute=10), 4)
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.54.0 (Apple Git-157)
+

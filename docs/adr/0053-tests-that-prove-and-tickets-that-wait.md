@@ -1,6 +1,7 @@
 # ADR 0053 — Tests that prove something, and tickets that wait: a test the PR adds must fail on the base, the diff may not weaken tests, two open tickets never hold the same file, and an attached repository's base is green before its first ticket
 
 - Status: accepted (amends ADR 0015 §2 [two gates join `GATES`]; ADR 0021 §5 [one gate reads the ticket when it is given, to excuse a declared removal]; ADR 0030 §2 and ADR 0042 §1 [twelve keys: `WORKLOAD_TEST_PATHS`]; ADR 0019 §1 [the `assign` step has two preconditions of its own])
+- Amended by [ADR 0154](0154-a-first-suite-proposed-as-a-ticket.md) (2026-12-30): §2, test-proof says GO, nothing ran, for a first suite on a base whose committed contract records a suite that runs no test; §6, the base check does not judge that base for that ticket
 - Date: 2026-11-07
 - Milestone: M27
 - Amended 2026-12-30 by [ADR 0151](0151-two-disjoint-tickets-that-break-main-measured-first.md)'s amendment: §5's hold starts when `assign` admits a ticket (a claim count beside its globs), not at `pr-opened`, and `perimeters/held` is read and written under a lock, so two assigns of ADR 0120's fleet never miss each other

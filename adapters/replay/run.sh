@@ -27,7 +27,11 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 rel="$TICKET/$ROLE"
 [ "$ATTEMPT" -le 1 ] || rel="$rel/attempt-$ATTEMPT"
-fixture="$here/fixtures/$rel"
+# An attached repository's own recordings, when core/crew.sh found them in
+# its contract (docs/adr/0154 §6); this checkout's fixtures/ otherwise.
+fixtures=${REPLAY_FIXTURES:-$here/fixtures}
+source_dir=${REPLAY_SOURCE:-fixtures}
+fixture="$fixtures/$rel"
 
 mkdir -p "$OUT"
 
@@ -52,16 +56,16 @@ elif [ -s "$fixture/patch" ] && [ -f "$fixture/pr.json" ]; then
   if ! git -C "$WORKSPACE" -c user.name=lights-out-crew -c user.email=crew@lights-out.invalid \
       am "$fixture/patch" >&2; then
     git -C "$WORKSPACE" am --abort >&2 || true
-    printf 'harness-replay: fixtures/%s/patch does not apply to this workspace\n' "$rel" >&2
+    printf 'harness-replay: %s/%s/patch does not apply to this workspace\n' "$source_dir" "$rel" >&2
     exit 1
   fi
 else
-  printf 'harness-replay: no recorded fixture at fixtures/%s; record one with ./go record TICKET=%s PROFILE=l1\n' \
+  printf 'harness-replay: no recorded fixture at %s/%s; record one with ./go record TICKET=%s PROFILE=l1\n' "$source_dir" \
     "$rel" "$TICKET" >&2
   exit 1
 fi
 
 recorded='{}'
 [ -f "$fixture/run.json" ] && recorded=$(cat "$fixture/run.json")
-jq -n --argjson recorded "$recorded" --arg source "fixtures/$rel" \
+jq -n --argjson recorded "$recorded" --arg source "$source_dir/$rel" \
   '{harness: "replay", model: null, source: $source, recorded: $recorded}' > "$OUT/run.json"

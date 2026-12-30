@@ -1807,6 +1807,95 @@ demo-init: ## Prove attach, init and gates without the plane on workloads/minima
 	done; \
 	printf 'GO: demo-init — %s\n' "$$report"
 
+# The M108 acceptance (docs/adr/0154 §7), outside `./go demo` (ADR 0003):
+# workloads/untested, whose suite runs no test, copied into a repository
+# of its own and attached; init ends with no baseline and proposes ticket
+# 0001; the draft committed, as a user would. first-suite-run then takes
+# the ticket through the tower, with WORKLOAD on the clone so make reads
+# the contract. L0, no key: the suite is the hand-written recording the
+# repository carries in its contract (§6).
+.PHONY: demo-first-suite
+demo-first-suite: ## Prove a first suite proposed as a ticket: init on workloads/untested writes ticket 0001, the tower judges its PR, the person merges it, init measures the baseline (docs/adr/0154)
+	@if [ -e "$(ATTACHED)" ]; then \
+		printf 'NO-GO: demo-first-suite — %s is attached at %s; ./go detach first\n' \
+			"$$(git -C "$(ATTACHED)" remote get-url origin 2>/dev/null || echo 'a repository')" "$(ATTACHED)"; \
+		exit 1; \
+	fi
+	@src=$$(mktemp -d); \
+	trap 'rm -rf "$$src" "$(ATTACHED)" .crew/remote.env' EXIT; \
+	trap 'exit 130' INT TERM; \
+	cp -R workloads/untested/. "$$src/" && \
+	git -C "$$src" init -q -b main && git -C "$$src" add -A && \
+	git -C "$$src" -c user.name=lights-out-demo -c user.email=demo@lights-out.invalid -c commit.gpgsign=false \
+		commit -q -m 'workloads/untested, as a repository of its own' || { printf 'NO-GO: demo-first-suite — could not make a repository of workloads/untested\n'; exit 1; }; \
+	printf '[demo-first-suite] workloads/untested is now the repository %s, outside this checkout\n' "$$src" >&2; \
+	sh core/attach.sh "$$src" "$(ATTACHED)" || { printf 'NO-GO: demo-first-suite — attach refused %s\n' "$$src"; exit 1; }; \
+	out=$$($(MAKE) --no-print-directory init WORKLOAD="$(ATTACHED)") || { printf 'NO-GO: demo-first-suite — init: %s\n' "$$out"; exit 1; }; \
+	printf '[demo-first-suite] init: %s\n' "$$out" >&2; \
+	case "$$out" in \
+		*"no mutation baseline: the suite runs no test: "*", or start ticket 0001, the first suite lights-out proposes in "*) : ;; \
+		*) printf 'NO-GO: demo-first-suite — init did not propose ticket 0001: %s\n' "$$out"; exit 1 ;; \
+	esac; \
+	git -C "$(ATTACHED)" add .lights-out && \
+	git -C "$(ATTACHED)" -c user.name=lights-out-demo -c user.email=demo@lights-out.invalid -c commit.gpgsign=false \
+		commit -q -m 'lights-out: the contract init drafted, and the first suite it proposes' \
+		|| { printf 'NO-GO: demo-first-suite — could not commit the draft\n'; exit 1; }; \
+	$(MAKE) --no-print-directory first-suite-run WORKLOAD="$(ATTACHED)"
+
+# demo-first-suite's tower half. The code host alone: the contract has the
+# gates half only, and spool and sqlite are files. Ticket 0001 from open
+# to ci-passed, where the merge step leaves the merge to the person
+# (§5); a person's merge through the code host's own verb; resume to
+# merged; then init again on the merged main, which measures the baseline
+# the suite gives, or leaves it empty (§3).
+.PHONY: first-suite-run
+first-suite-run:
+	@[ -n "$(WORKLOAD_ATTACHED)" ] || { printf 'NO-GO: demo-first-suite — WORKLOAD=%s is not an attached repository\n' "$(WORKLOAD)"; exit 1; }
+	@$(COMPOSE) up -d $(CODE_HOST) >&2 && sh "adapters/$(CODE_HOST)/ready.sh" \
+		|| { printf 'NO-GO: demo-first-suite — %s did not come up\n' "$(CODE_HOST)"; exit 1; }
+	@sh adapters/$(STATE_STORE)/delete.sh tickets 0001 && sh core/tower.sh open 0001 \
+		|| { printf 'NO-GO: demo-first-suite — could not open ticket 0001\n'; exit 1; }
+	@drain() { \
+		while msg=$$(sh adapters/$(EVENT_BUS)/pull.sh) && [ -n "$$msg" ]; do \
+			ackid=$${msg%% *}; data=$${msg#* }; \
+			[ "$$(printf '%s' "$$data" | jq -r .ticket)" = 0001 ] || continue; \
+			s=$$(printf '%s' "$$data" | jq -r .step); \
+			case "$$s" in assign|ci|merge) sh core/tower.sh step 0001 "$$s" || : ;; \
+				*) printf '[demo-first-suite] %s requested and left to its own demo\n' "$$s" >&2 ;; esac; \
+			sh adapters/$(EVENT_BUS)/ack.sh "$$ackid" || return 1; \
+		done; }; \
+	get() { sh adapters/$(STATE_STORE)/get.sh tickets 0001; }; \
+	drain || { printf 'NO-GO: demo-first-suite — the bus failed\n'; exit 1; }; \
+	doc=$$(get) || { printf 'NO-GO: demo-first-suite — ticket 0001 has no document\n'; exit 1; }; \
+	st=$$(printf '%s' "$$doc" | jq -r .state); \
+	[ "$$st" = ci-passed ] || { printf 'NO-GO: demo-first-suite — ticket 0001 is at %s after its gates, want ci-passed: %s\n' "$$st" "$$(printf '%s' "$$doc" | jq -r '.history[-1].error // .ci.line // empty')"; exit 1; }; \
+	run=.crew/0001/out/run.json; \
+	[ "$$(jq -r '"\(.source) \(.recorded.hand_written)"' "$$run")" = ".lights-out/fixtures/0001/dev-worker true" ] \
+		|| { printf 'NO-GO: demo-first-suite — the PR is not the recording the repository carries: %s\n' "$$(jq -c '{source, recorded}' "$$run")"; exit 1; }; \
+	proof=$$(printf '%s' "$$doc" | jq -r '.ci.lines[]? | select(startswith("GO: test-proof"))'); \
+	case "$$proof" in *"nothing ran: a first suite, whose subject is the base itself"*) : ;; \
+		*) printf 'NO-GO: demo-first-suite — test-proof did not take the first suite'"'"'s exception: %s\n' "$${proof:-no line}"; exit 1 ;; esac; \
+	why=$$(printf '%s' "$$doc" | jq -r '.history[-1].error // empty'); \
+	case "$$why" in *"ticket 0001 is a first suite: the merge is yours"*) : ;; \
+		*) printf 'NO-GO: demo-first-suite — the merge step did not leave the merge to the person: %s\n' "$${why:-no error}"; exit 1 ;; esac; \
+	printf '[demo-first-suite] %s\n[demo-first-suite] merge: %s\n' "$$proof" "$$why" >&2; \
+	pr=$$(printf '%s' "$$doc" | jq -r .pr.number); head=$$(printf '%s' "$$doc" | jq -r .ci.head_sha); \
+	shas=$$(sh adapters/$(CODE_HOST)/merge.sh "$$pr" "$$head") \
+		|| { printf 'NO-GO: demo-first-suite — the person'"'"'s merge of PR #%s did not land\n' "$$pr"; exit 1; }; \
+	printf '[demo-first-suite] a person reviewed PR #%s and merged it through %s as %s\n' "$$pr" "$(CODE_HOST)" "$${shas%% *}" >&2; \
+	sh core/tower.sh resume 0001 && drain || { printf 'NO-GO: demo-first-suite — ticket 0001 was not resumed\n'; exit 1; }; \
+	doc=$$(get); st=$$(printf '%s' "$$doc" | jq -r .state); merged=$$(printf '%s' "$$doc" | jq -r '.merge.sha // empty'); \
+	[ "$$st" = merged ] && [ "$$merged" = "$${shas%% *}" ] \
+		|| { printf 'NO-GO: demo-first-suite — ticket 0001 is at %s (merge %s), want merged as %s\n' "$$st" "$${merged:-none}" "$${shas%% *}"; exit 1; }; \
+	git -C "$(WORKLOAD)" pull -q --ff-only "$$(sh adapters/$(CODE_HOST)/clone-url.sh)" main >&2 \
+		|| { printf 'NO-GO: demo-first-suite — could not bring the clone to the merged main\n'; exit 1; }; \
+	out=$$($(MAKE) --no-print-directory init) || { printf 'NO-GO: demo-first-suite — init on the merged main: %s\n' "$$out"; exit 1; }; \
+	printf '[demo-first-suite] init on the merged main: %s\n' "$$out" >&2; \
+	score=$$(sed -n 's/^MUTATION_BASELINE=//p' "$(WORKLOAD_CONTRACT)/workload.env"); \
+	[ -n "$$score" ] || { printf 'NO-GO: demo-first-suite — the first suite left MUTATION_BASELINE empty: %s\n' "$$out"; exit 1; }; \
+	$(MAKE) --no-print-directory down >&2 || exit 1; \
+	printf 'GO: demo-first-suite — ticket 0001 proposed by init, judged to ci-passed without a merge, merged by the person as %s; MUTATION_BASELINE %s on the merged main\n' "$${shas%% *}" "$$score"
+
 # What `./go init [<path>]` runs once the clone exists (docs/adr/0042 §6):
 # the gates half of .lights-out/ drafted into the clone, every value with
 # its provenance, MUTATION_BASELINE measured, then the contract check.
