@@ -848,9 +848,20 @@ def cmd_measure(ns: argparse.Namespace) -> int:
         print(f"NO-GO: measure — {ns.id} was not measured: {outage}")
         return 1
     (ns.out / "row.json").write_text(dump(row), encoding="utf-8")
+    rc, line = measured(ns.id, row)
+    print(line)
+    return rc
+
+
+def measured(id_: str, row: dict) -> tuple[int, str]:
+    """measure's one line. A pull request is measured whatever its gates
+    said; the control must pass (§4), so that a push that runs it alone
+    proves the harness without a board."""
+    flaw = control_flaw(row) if id_ == "control" else ""
+    if flaw:
+        return 1, f"NO-GO: measure — control: {' '.join(flaw.split())}"
     said = ", ".join(f"{g} {row['gates'][g]['verdict']}" for g in GATES)
-    print(f"GO: measure — {ns.id}: init {row['init']['result']}; {said}")
-    return 0
+    return 0, f"GO: measure — {id_}: init {row['init']['result']}; {said}"
 
 
 def main(argv: list[str] | None = None) -> int:
