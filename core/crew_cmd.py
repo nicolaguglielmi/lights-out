@@ -25,6 +25,17 @@ def _git_output(repo: Path, *args: str, env: dict[str, str]) -> str:
     return proc.stdout.rstrip("\r\n")
 
 
+def own_recordings(env: dict[str, str], ticket: str, role: str) -> Path | None:
+    """The fixtures directory an attached repository carries in its own
+    contract, when it holds a recording of TICKET by ROLE (docs/adr/0154
+    §6); None otherwise. lights-out's own fixtures/ are never replayed
+    onto an attached repository (docs/adr/0037 §8)."""
+    if not env.get("WORKLOAD_ATTACHED") or not env.get("WORKLOAD_CONTRACT"):
+        return None
+    fixtures = Path(env["WORKLOAD_CONTRACT"]) / "fixtures"
+    return fixtures if (fixtures / ticket / role).is_dir() else None
+
+
 def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -> int:
     """Bootstrap host/tracker, run agent harness in cloned workspace, verify, push, and open PR."""
     _ = argv
@@ -70,7 +81,8 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     role_env = cmd_util.load_role_env(role, cur_env, gate=_GATE)
     harness = cur_env.get("CREW_HARNESS") or role_env.get("HARNESS") or agent_harness
 
-    if cur_env.get("WORKLOAD_ATTACHED") and harness == "replay":
+    own_fixtures = own_recordings(cur_env, ticket, role) if harness == "replay" else None
+    if cur_env.get("WORKLOAD_ATTACHED") and harness == "replay" and own_fixtures is None:
         remote = cmd_util.git_cmd(
             workload, "remote", "get-url", "origin", capture_stdout=True, suppress_stderr=True
         )
@@ -243,6 +255,12 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     run_env["BASE"] = start
     run_env["OUT"] = str(crew_dir / "out")
     run_env["TOKEN_BUDGET"] = budget_proc.stdout.rstrip("\r\n")
+    if own_fixtures is not None:
+        run_env["REPLAY_FIXTURES"] = str(own_fixtures.resolve())
+        run_env["REPLAY_SOURCE"] = os.path.relpath(own_fixtures, workload)
+    else:
+        run_env.pop("REPLAY_FIXTURES", None)
+        run_env.pop("REPLAY_SOURCE", None)
     if crew_mcp:
         run_env["CREW_MCP"] = crew_mcp
     else:

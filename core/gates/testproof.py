@@ -13,14 +13,17 @@ GO, its line counting the changed test files (docs/adr/0152 §1); exit 0 is
 NO-GO, the tests pass without the change, listed as details;
 exit 125 the toolchain failing. GO by absence of subject, nothing run and no
 toolchain checked: the base is the empty tree, no test changed, or only
-tests changed.
+tests changed; or a first suite (docs/adr/0154 §3): GATES_TICKET has a
+`## First suite` section, the contract committed at the base records a suite
+that runs no test, and only tests and the test command's files it names
+changed. Its subject is the base itself.
 """
 
 import os
 import shutil
 import tempfile
 
-from .. import testdiff
+from .. import first_suite, testdiff
 from . import PIPE, NoGo, main, proc
 
 RUN = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(__file__)), "toolchain-run.sh"))
@@ -48,6 +51,29 @@ def prefix_of(path):
     return got.stdout.strip()
 
 
+def first_suite_of(env, workload, base, contract, prefix, names):
+    """docs/adr/0154 §3: the evidence when GATES_TICKET is a first suite, the
+    contract committed at the base records a suite that runs no test, and
+    every changed file is a test or a test command file the ticket names."""
+    try:
+        with open(env.get("GATES_TICKET") or "", encoding="utf-8") as fh:
+            ticket = fh.read()
+    except OSError:
+        return None
+    if not first_suite.marked(ticket):
+        return None
+    evidence = first_suite.exempt(ticket, first_suite.committed(workload, base, f"{contract}workload.env"))
+    if evidence is None:
+        return None
+    globs = testdiff.globs_of(env["WORKLOAD_TEST_PATHS"])
+    named = first_suite.command_files(ticket)
+    for name in (n for n in names if n):
+        rel = testdiff.in_workload(name, prefix)
+        if not (testdiff.is_test(name, globs, prefix) or rel in named):
+            return None
+    return evidence
+
+
 def judge(argv, env=None, check=preflight, run=toolchain):
     env = os.environ if env is None else env
     base, head = argv
@@ -64,6 +90,9 @@ def judge(argv, env=None, check=preflight, run=toolchain):
     names = git("-C", workload, "diff", "--no-renames", "--name-only", base, head)
     if names.returncode != 0:
         raise NoGo(f"could not list the changed tests: {names.stderr.strip()}")
+    first = first_suite_of(env, workload, base, contract, prefix, names.stdout.splitlines())
+    if first:
+        return f"nothing ran: a first suite, whose subject is the base itself ({first}; docs/adr/0154 §3)"
     tests, why = testdiff.subject(names.stdout.splitlines(), env["WORKLOAD_TEST_PATHS"], prefix)
     if why:
         return f"nothing ran: {why}"

@@ -1794,3 +1794,66 @@ class ASuiteThatRunsNoTestTest(InitWithoutABaselineBase):
         self.assertEqual(len(r.out.splitlines()), 1, r.out)
         self.assertNotIn("no mutation baseline", r.out)
         self.assertNotIn("add a first test", r.out)
+
+
+# --- docs/adr/0154: a first suite, proposed as a ticket ----------------------
+
+PROPOSED = ", or start ticket 0001, the first suite lights-out proposes in "
+
+
+class AFirstSuiteProposedTest(InitWithoutABaselineBase):
+    """docs/adr/0154 §1, §2. On `no-tests` init writes one ticket into the
+    contract's tickets directory and its line keeps ADR 0150's next step,
+    then names the ticket, before "; copy "; it starts nothing. Every other
+    reason proposes nothing."""
+
+    def ticket(self, r):
+        return os.path.join(r.contract, "tickets", "0001.md")
+
+    def assert_proposed(self, r):
+        self.assertEqual(r.rc, 0, r.out + r.err)
+        self.assertEqual(len(r.out.splitlines()), 1, r.out)
+        self.assertIn(NEXT_STEP + PROPOSED + self.ticket(r), r.out)
+        if "; copy " in r.out:
+            self.assertLess(r.out.index(PROPOSED), r.out.index("; copy "), r.out)
+        with open(self.ticket(r), encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("## First suite", text)
+        self.assertIn("- Status: proposed", text)
+        return text
+
+    def test_no_tests_writes_ticket_0001_and_the_line_names_it(self):
+        r = self.drive(baseline=_said("no-tests", NO_TEST_EVIDENCE))
+        text = self.assert_proposed(r)
+        self.assertIn(NO_TEST_EVIDENCE, text)
+        self.assertIn(r.repo.git("rev-parse", "HEAD"), text)
+        self.assertEqual(len(r.host.baseline_envs), 1, "init runs the baseline once and starts nothing else")
+
+    def test_npms_placeholder_proposes_a_suite_that_may_change_package_json(self):
+        r = self.drive(baseline=_failed(), repo=_node_repo(self, NPM_PLACEHOLDER))
+        text = self.assert_proposed(r)
+        self.assertIn("- `package.json`", text)
+        self.assertNotIn("package-lock.json", text)
+
+    def test_the_proposal_is_committed_with_an_applied_contract(self):
+        r = self.drive(["--apply", "--branch", "lo/init", "--commit"],
+                       baseline=_said("no-tests", NO_TEST_EVIDENCE), apply=True)
+        self.assert_proposed(r)
+        self.assertIn(".lights-out/tickets/0001.md", r.repo.git("ls-files", ".lights-out/tickets").splitlines())
+
+    def test_every_other_reason_proposes_nothing(self):
+        margin = _margin()
+        cases = {
+            "the run failed": (_failed(), _python_repo),
+            "out of time": (_said("timeout", "exit 124", rc=124), _python_repo),
+            "no mutants": (_said("no-mutants", "0 mutants in demo/"), _python_repo),
+            "a score under the margin": (_scored(round(margin / 2, 3)), _python_repo),
+            "a score above it": (_scored(0.5), _python_repo),
+            "a test script that fails": (_failed(), lambda t: _node_repo(t, "node --test")),
+        }
+        for label, (baseline, repo) in cases.items():
+            with self.subTest(label):
+                r = self.drive(baseline=baseline, repo=repo(self))
+                self.assertEqual(r.rc, 0, r.out + r.err)
+                self.assertNotIn("first suite", r.out)
+                self.assertFalse(os.path.exists(os.path.join(r.contract, "tickets")), label)

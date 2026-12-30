@@ -327,8 +327,16 @@ NO-GO that names the socket. It never falls back to the workbench.
   tools exit 0 and write no report when no test runs, and so does Gradle 8
   for Java and Kotlin. On those stacks a score of 0.0 does not prove that
   tests ran. With "runs no test" the line ends with the next
-  step: add a first test that `TEST_CMD` runs, then run init again; lights-out
-  writes no test for you. With scope `.`,
+  step: add a first test that `TEST_CMD` runs, then run init again, or
+  start the ticket init wrote into the draft's `tickets/`. That ticket
+  proposes a first suite, new test files plus the test command's file
+  (`package.json`, `pom.xml` or the Gradle file), and nothing starts it.
+  Started, the six roles and the eight gates take it to a pull request, and
+  the merge is yours: the tower waits at `ci-passed` until you merge it,
+  then `./go resume TICKET=<id>`. The baseline init measures after the merge
+  is what proves the suite
+  ([ADR 0154](adr/0154-a-first-suite-proposed-as-a-ticket.md),
+  `./go demo-first-suite`). lights-out never writes a test on its own. With scope `.`,
   even a change to the README is refused. The gate's own line says
   `MUTATION_BASELINE is empty: no baseline was measured; run init again once
   the suite runs`. To get one: run init again once the suite runs; use
