@@ -9,5 +9,6 @@
   "homepage": "https://github.com/nicolaguglielmi/lights-out/blob/main/docs/use-on-your-repo.md",
   "repository": "https://github.com/nicolaguglielmi/lights-out",
   "license": "Apache-2.0",
-  "keywords": ["gates", "pre-commit", "governance", "mcp", "testing"]
+  "keywords": ["gates", "pre-commit", "governance", "mcp", "testing"],
+  "icon": "./assets/icon.png"
 }

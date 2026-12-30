@@ -7,7 +7,8 @@
 # ghcr.io, signed keyless and verified), pypi (trusted publishing, no
 # token), actions (the two Action repositories synced and tagged, their
 # releases drafted), release (this repository's release drafted with the
-# digests) and wiki (the wiki rendered from the tag and pushed). A manual
+# digests, the Gemini CLI extension its one asset, docs/adr/0155) and wiki
+# (the wiki rendered from the tag and pushed). A manual
 # dispatch is a dry run unless dry_run is false: every job shows what it
 # would do and nothing leaves the runner. GitHub-only, every job: the L0
 # Gitea runner reads this directory too and holds the engine socket
@@ -588,9 +589,12 @@ jobs:
 
   # docs/adr/0075 §4: this repository's release drafted with both digests,
   # a cosign verify per image, the PyPI line and the two Actions; the prose
-  # from docs/releases/v<version>.md when the release commit wrote it. A
-  # draft that exists is left alone. Publishing it, and the Marketplace, are
-  # the owner's (passkey).
+  # from docs/releases/v<version>.md when the release commit wrote it. Its
+  # one asset is the Gemini CLI extension, lights-out-gemini.tar.gz (docs/adr/
+  # 0155 §1): Gemini CLI installs a release's single asset, and the gallery
+  # reads its root. A draft that exists is left alone but for that asset,
+  # attached when it lacks it. Publishing it, and the Marketplace, are the
+  # owner's (passkey).
   release:
     runs-on: ubuntu-latest
     needs: [publish, actions]
@@ -608,10 +612,19 @@ jobs:
           set -eu
           sh package/release-notes.sh lights-out "$VERSION" "$GATES" "$FULL" > "$RUNNER_TEMP/notes.md"
           { echo "### release v$VERSION (draft)"; echo; cat "$RUNNER_TEMP/notes.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The Gemini CLI extension, the release's one asset
+        run: |
+          set -eu
+          sh package/gemini-extension.sh "$RUNNER_TEMP/lights-out-gemini.tar.gz"
+          mkdir -p "$RUNNER_TEMP/gemini"
+          tar -xzf "$RUNNER_TEMP/lights-out-gemini.tar.gz" -C "$RUNNER_TEMP/gemini"
+          v=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$RUNNER_TEMP/gemini/gemini-extension.json")
+          [ "$v" = "$VERSION" ] || { echo "the archive's gemini-extension.json says $v, the release is $VERSION"; exit 1; }
+          { echo "### lights-out-gemini.tar.gz, the release's one asset"; echo '```'; tar -tzf "$RUNNER_TEMP/lights-out-gemini.tar.gz"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: "A dry run: the draft the tag makes"
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
-          echo "at the tag: gh release create v$VERSION --draft --verify-tag --title \"lights-out $VERSION\" --notes-file notes.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "at the tag: gh release create v$VERSION --draft --verify-tag --title \"lights-out $VERSION\" --notes-file notes.md lights-out-gemini.tar.gz" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/notes.md"
       - name: Draft the release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -620,9 +633,14 @@ jobs:
         run: |
           set -eu
           if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "a release v$VERSION exists, left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            if gh release view "v$VERSION" --json assets --jq '.assets[].name' | awk '$0 == "lights-out-gemini.tar.gz" { found = 1 } END { exit !found }'; then
+              echo "a release v$VERSION exists, left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              gh release upload "v$VERSION" "$RUNNER_TEMP/lights-out-gemini.tar.gz"
+              echo "a release v$VERSION exists: lights-out-gemini.tar.gz attached, the rest left as it is" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
           else
-            gh release create "v$VERSION" --draft --verify-tag --title "lights-out $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "v$VERSION" --draft --verify-tag --title "lights-out $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/lights-out-gemini.tar.gz"
             echo "draft release v$VERSION created; publish it, with the Marketplace box ticked, by hand" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 

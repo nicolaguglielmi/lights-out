@@ -988,6 +988,23 @@ passing. GitHub's own workflow badge,
 shows the job instead: green on an advisory run. lights-out runs no badge
 service ([ADR 0152](adr/0152-the-action-people-adopt.md) §4).
 
+### From a catalog
+
+Each coding CLI installs the same gates from its own catalog
+([ADR 0155](adr/0155-the-catalogs.md)):
+
+| CLI | Install | Catalog listing |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add nicolaguglielmi/lights-out`, then `claude plugin install lights-out@lights-out` | Anthropic's directory ([claude.ai/directory](https://claude.ai/directory)) once the owner submits it; a plugin added there loads in Claude Code as `lights-out@synced` |
+| Codex | `codex plugin marketplace add nicolaguglielmi/lights-out`, then `codex plugin add lights-out@lights-out` | this repository's marketplace |
+| Gemini CLI | `gemini extensions install https://github.com/nicolaguglielmi/lights-out`, from the release after 1.2.0; until then from a clone (below) | the gallery ([geminicli.com/extensions](https://geminicli.com/extensions/browse/)) indexes it once a release carries the extension and the repository has the topic `gemini-cli-extension` |
+
+Each needs the package on your PATH, at the plugin's version:
+
+```bash
+uv tool install lights-out-gates
+```
+
 ### The Claude Code plugin
 
 The plugin puts the gates in a Claude Code session (ADR 0069). This
@@ -1033,13 +1050,14 @@ settings:
   and the command, never read. The server needs no engine, no plane and
   no key, and never writes.
 
-Every command runs `lights-out-gates` at the plugin's version: from your
-PATH when `lights-out-gates version` names it, else through `uvx`. With
-neither, the command answers `NO-GO: lights-out — lights-out-gates <version>
-not found…`, and in a repository with a contract the hook stops the commit
-with that line: a judge you asked for is never skipped. The published
-package has the `spec`, `map` and `mcp` commands since 0.4.0, and its
-version is the plugin's:
+Every command runs `lights-out-gates` at the plugin's version, from your
+PATH when `lights-out-gates version` names it; the plugin downloads nothing
+(ADR 0155 §2). Without it, the command answers `NO-GO: lights-out —
+lights-out-gates <version> not found: uv tool install
+lights-out-gates==<version>`, and in a repository with a contract the hook
+stops the commit with that line: a judge you asked for is never skipped.
+The published package has the `spec`, `map` and `mcp` commands since 0.4.0,
+and its version is the plugin's:
 
 ```bash
 uv tool install lights-out-gates
@@ -1116,8 +1134,16 @@ skipped. `/hooks` itself was not run.
 ### The Gemini CLI extension
 
 The same gates in Gemini CLI, as the extension `lights-out-gemini` (its
-name must be its directory's). Until it has a repository of its own,
-install it from a clone of this one:
+name must be its directory's). From the release after 1.2.0, every release
+carries it as its one asset, `lights-out-gemini.tar.gz`, and Gemini CLI
+installs it from this repository's URL (ADR 0155 §1):
+
+```bash
+gemini extensions install https://github.com/nicolaguglielmi/lights-out
+```
+
+Until that release, and for a commit that is not released, install it from
+a clone of this repository:
 
 ```bash
 gemini extensions install ./plugins/lights-out-gemini

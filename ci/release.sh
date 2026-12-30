@@ -19,7 +19,11 @@
 #             identity and GitHub's issuer, and outputs version, gates and
 #             full; elsewhere every step that pushes, uploads or creates a
 #             release runs only on a v* tag; dist runs uv build, the wheel's
-#             version, uploads dist/ at the Action's pin of upload-artifact.
+#             version, uploads dist/ at the Action's pin of upload-artifact;
+#             release builds the Gemini CLI extension with
+#             package/gemini-extension.sh and `gh release create` attaches
+#             exactly one asset, lights-out-gemini.tar.gz (docs/adr/0155 §1:
+#             Gemini CLI takes a release's single asset).
 #   sync      package/sync-action.sh against local bare repositories, for
 #             test-proof: without --push the remote is untouched and the
 #             local clone holds the tag v<version> with action.yml, README.md
@@ -148,6 +152,14 @@ def flaws(d):
             r = live(s.get("run"))
             if re.search(r"--push\b|gh release create|\buv publish\b", r) and not (tag_only(cond(s.get("if"))) or (n == "pypi" and tag_only(c))):
                 yield "job %s: the step %r pushes, uploads or creates a release outside a v* tag (ADR 0075 §5)" % (n, s.get("name", r[:40]))
+    rr = [live(s.get("run")) for s in jobs["release"].get("steps") or []]
+    if not any("sh package/gemini-extension.sh" in r for r in rr):
+        yield "job release does not build the Gemini CLI extension with package/gemini-extension.sh (ADR 0155 §1)"
+    made = [l for r in rr for l in r.splitlines() if "gh release create" in l]
+    for l in made or [""]:
+        assets = re.findall(r"\S+\.(?:tar\.gz|tgz|zip|whl)\b", l)
+        if len(assets) != 1 or not assets[0].strip('"').endswith("/lights-out-gemini.tar.gz"):
+            yield "job release: gh release create attaches %s, want exactly one asset, lights-out-gemini.tar.gz (ADR 0155 §1)" % (assets or "nothing")
     dr = "\n".join(live(s.get("run")) for s in jobs["dist"].get("steps") or [])
     if "uv build" not in dr or "lights-out-gates version" not in dr:
         yield "job dist does not run uv build and the wheel's lights-out-gates version (ADR 0075 §1)"
@@ -160,6 +172,8 @@ def flaws(d):
 
 
 J = lambda d: d["jobs"]
+NOTES = '--notes-file "$RUNNER_TEMP/notes.md"'
+GEM = NOTES + ' "$RUNNER_TEMP/lights-out-gemini.tar.gz"'
 
 
 def step(d, job, needle):
@@ -204,6 +218,9 @@ CASES = [
     ("publish's dry run pushes for real", lambda d: next(s for s in J(d)["publish"]["steps"] if cond(s.get("if")) == "inputs.dry_run").update(run="docker push x --push"), "without if: !inputs.dry_run"),
     ("a dry run of actions pushes", lambda d: next(s for s in J(d)["actions"]["steps"] if cond(s.get("if")) == "!" + TAG).update(run='sh package/sync-action.sh a 1 d --push'), "outside a v* tag"),
     ("dist uploads at another pin", lambda d: step(d, "dist", "actions/upload-artifact@").update(uses="actions/upload-artifact@v4"), "does not upload dist/"),
+    ("release does not build the Gemini extension", lambda d: step(d, "release", "package/gemini-extension.sh").update(run="true"), "package/gemini-extension.sh"),
+    ("release attaches no asset", lambda d: step(d, "release", "gh release create").update(run=step(d, "release", "gh release create")["run"].replace(GEM, NOTES)), "want exactly one asset"),
+    ("release attaches a second asset", lambda d: step(d, "release", "gh release create").update(run=step(d, "release", "gh release create")["run"].replace(GEM, GEM + " dist/extra.whl")), "want exactly one asset"),
 ]
 if mode == "check":
     print("\n".join(flaws(d0)))

@@ -32,6 +32,27 @@
 #       key and directory, an implicit skill, a Gemini timeout of 30, a
 #       wrong name and versions, {{args}} in gates, a hook.sh that appends
 #       twice, drops a hook, prints two lines or writes nothing.
+#   (e) docs/adr/0155: the Claude plugin against Anthropic's directory
+#       pre-submission checklist (a name of at most 64 characters,
+#       description, version, license, no email in author or owner, a
+#       square 512-2048 px PNG icon under 2 MB, a README of at least 40
+#       words outside code blocks, at most 512 files, text or images only,
+#       each under 256 KiB, no system file or link, hook and MCP commands
+#       with no variable but ${CLAUDE_PLUGIN_ROOT}, no command substitution,
+#       wildcard, .. or inline program, and scripts that run no package
+#       launcher or install); run.sh on PATH shims (a uvx and no
+#       lights-out-gates: the NO-GO line, uvx never runs; a bare `mcp` with
+#       CLAUDE_PROJECT_DIR reaches lights-out-gates as `mcp --repo <dir>`);
+#       the Gemini manifest's name (letters, digits, dashes), semver version
+#       equal to the wrapper's version=; the release asset
+#       package/gemini-extension.sh builds: gemini-extension.json at its
+#       root, valid, at the wrapper's version, and exactly the files of
+#       plugins/lights-out-gemini at HEAD. Planted: an author email, a short
+#       README, a non-square icon, CLAUDE_PROJECT_DIR in the server's args,
+#       a uvx line in run.sh, a .DS_Store; a run.sh that falls back to uvx,
+#       one that drops CLAUDE_PROJECT_DIR; another wrapper version, an
+#       underscore in the Gemini name; an archive under a directory, one
+#       that lacks a file.
 set -eu
 name=plugin
 . ci/lib.sh
@@ -197,9 +218,9 @@ if isinstance(mcp, dict):
         flaw(".mcp.json: mcpServers is not one server")
     else:
         (server,) = servers.values()
-        want = ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "mcp", "--repo", "${CLAUDE_PROJECT_DIR}"]
+        want = ["${CLAUDE_PLUGIN_ROOT}/scripts/run.sh", "mcp"]
         if not isinstance(server, dict) or server.get("command") != "sh" or server.get("args") != want:
-            flaw(".mcp.json: the server is not sh with the args of ADR 0069 §7")
+            flaw(".mcp.json: the server is not sh with the args of ADR 0155 §2 (run.sh mcp, no other variable)")
 
 # the two skills
 referenced = []
@@ -259,6 +280,118 @@ for text in referenced:
     for rel in PLUGIN_VAR.findall(text):
         if not os.path.exists(os.path.join(root, plugin_dir, rel)):
             flaw(f"{plugin_dir}/{rel} does not exist")
+
+# --- Anthropic's directory: the pre-submission checklist (docs/adr/0155 §3) ---
+DIR = "directory"
+if isinstance(manifest, dict):
+    name = manifest.get("name")
+    if isinstance(name, str) and len(name) > 64:
+        flaw(f"{DIR}: plugin.json name is {len(name)} characters, the directory takes 64")
+    for key in ("description", "version", "license"):
+        if not (isinstance(manifest.get(key), str) and manifest[key].strip()):
+            flaw(f"{DIR}: plugin.json has no {key}")
+    author = manifest.get("author")
+    if isinstance(author, dict) and "email" in author:
+        flaw(f"{DIR}: plugin.json author has an email: the listing shows a name only")
+if isinstance(market, dict) and isinstance(market.get("owner"), dict) and "email" in market["owner"]:
+    flaw(f"{DIR}: marketplace.json owner has an email: the listing shows a name only")
+
+
+def png_size(data):
+    # (width, height) of a complete PNG, else None: signature, IHDR first, IEND last
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR" or data[-8:-4] != b"IEND":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+icon = manifest.get("icon") if isinstance(manifest, dict) else None
+if not (isinstance(icon, str) and icon.startswith("./") and ".." not in icon.split("/")):
+    flaw(f"{DIR}: plugin.json has no icon, a ./ path inside the plugin (ICON_MISSING)")
+else:
+    path = os.path.join(root, plugin_dir, icon[2:])
+    data = open(path, "rb").read() if os.path.isfile(path) else b""
+    size = png_size(data)
+    if size is None:
+        flaw(f"{DIR}: the icon {icon} is not a complete PNG")
+    elif size[0] != size[1] or not 512 <= size[0] <= 2048:
+        flaw(f"{DIR}: the icon {icon} is {size[0]}x{size[1]}, want square, 512 to 2048 px")
+    elif len(data) >= 2_000_000:
+        flaw(f"{DIR}: the icon {icon} is {len(data)} bytes, want under 2 MB")
+
+readme = os.path.join(root, plugin_dir, "README.md")
+if not os.path.isfile(readme):
+    flaw(f"{DIR}: {plugin_dir}/README.md is missing")
+else:
+    words, fenced = 0, False
+    for line in open(readme, encoding="utf-8").read().splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced and not line.startswith(("    ", "\t")):
+            words += len(line.split())
+    if words < 40:
+        flaw(f"{DIR}: {plugin_dir}/README.md has {words} words outside code blocks, want at least 40")
+
+SYSTEM = (".DS_Store", "Thumbs.db", "desktop.ini", "__MACOSX")
+IMAGE = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")
+count = 0
+for dirpath, dirnames, filenames in os.walk(os.path.join(root, plugin_dir)):
+    for n in dirnames + filenames:
+        rel = os.path.relpath(os.path.join(dirpath, n), root)
+        if n in SYSTEM:
+            flaw(f"{DIR}: {rel} is a macOS or Windows system file")
+        if os.path.islink(os.path.join(dirpath, n)):
+            flaw(f"{DIR}: {rel} is a symbolic link")
+    for n in filenames:
+        count += 1
+        full = os.path.join(dirpath, n)
+        rel = os.path.relpath(full, root)
+        data = open(full, "rb").read()
+        if data.startswith(IMAGE):
+            continue
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            flaw(f"{DIR}: {rel} is neither text nor a PNG, JPEG, GIF or WebP image")
+        if len(data) >= 256 * 1024:
+            flaw(f"{DIR}: {rel} is {len(data)} bytes, want under 256 KiB")
+if count > 512:
+    flaw(f"{DIR}: the plugin holds {count} files, want 512 or fewer")
+
+# The command of a hook or an MCP server: each path in full from
+# ${CLAUDE_PLUGIN_ROOT}, no other variable, command substitution, wildcard,
+# .. or inline program.
+commands = []
+if isinstance(hooks, dict) and isinstance(hooks.get("hooks"), dict):
+    for groups in hooks["hooks"].values():
+        for g in groups if isinstance(groups, list) else []:
+            for h in (g.get("hooks") or []) if isinstance(g, dict) else []:
+                if isinstance(h, dict):
+                    commands.append(("hooks.json", [h.get("command")] + list(h.get("args") or [])))
+if isinstance(mcp, dict) and isinstance(mcp.get("mcpServers"), dict):
+    for sname, srv in mcp["mcpServers"].items():
+        if isinstance(srv, dict):
+            commands.append((f".mcp.json {sname}", [srv.get("command")] + list(srv.get("args") or [])))
+for where, words in commands:
+    for w in words:
+        w = str(w)
+        other = [v for v in re.findall(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)", w) if v != "CLAUDE_PLUGIN_ROOT"]
+        if other:
+            flaw(f"{DIR}: {where}: the command names {', '.join(sorted(set(other)))}, want no variable but CLAUDE_PLUGIN_ROOT")
+        if re.search(r"\$\(|`|[*?]", w) or ".." in w.split("/") or w in ("-c", "-e"):
+            flaw(f"{DIR}: {where}: {w!r} is a command substitution, a wildcard, a .. or an inline program")
+
+# The scripts run no package launcher and install nothing (their commands,
+# not the text they print).
+LAUNCH = re.compile(r"(^|[\s;&|(])(npx|bunx|uvx|pipx\s+run|pnpm\s+dlx|yarn\s+dlx|uv\s+run|uv\s+tool\s+(run|install)|uv\s+pip|pip3?\s+install|npm\s+(install|i)|brew\s+install|git\s+clone)\b")
+sdir = os.path.join(root, plugin_dir, "scripts")
+for n in sorted(os.listdir(sdir)) if os.path.isdir(sdir) else []:
+    for i, line in enumerate(open(os.path.join(sdir, n), encoding="utf-8").read().splitlines(), 1):
+        code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', line)
+        code = re.sub(r"'[^']*'", "''", code)
+        code = re.sub(r"(^|\s)#.*$", "", code)
+        m = LAUNCH.search(code)
+        if m:
+            flaw(f"{DIR}: scripts/{n}:{i} runs {m.group(2)}: the directory refuses a package launcher or install")
 
 print("\n".join(sorted(set(flaws))))
 PY
@@ -326,6 +459,18 @@ def project_version():
 
 def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$")
+
+
+def wrapper_version():
+    for line in (text_of("lights-out") or "").splitlines():
+        m = re.match(r"version=(\S+)$", line)
+        if m:
+            return m.group(1)
+    flaw("lights-out has no version= line")
+    return None
 
 
 want = project_version()
@@ -446,6 +591,14 @@ if isinstance(manifest, dict):
         flaw("gemini-extension.json: no description")
     if want is not None and manifest.get("version") != want:
         flaw(f"gemini-extension.json: version is {manifest.get('version')!r}, pyproject.toml has {want}")
+    gname, gver = manifest.get("name"), manifest.get("version")
+    if not (isinstance(gname, str) and re.match(r"^[a-zA-Z0-9-]+$", gname)):
+        flaw(f"gemini-extension.json: name {gname!r} is not letters, digits and dashes (Gemini CLI refuses it)")
+    if not (isinstance(gver, str) and SEMVER.match(gver)):
+        flaw(f"gemini-extension.json: version {gver!r} is not semver (gemini extensions validate warns)")
+    wrapper = wrapper_version()
+    if wrapper is not None and gver != wrapper:
+        flaw(f"gemini-extension.json: version is {gver!r}, the wrapper's version= is {wrapper} (docs/adr/0155 §1)")
 
 # --- Gemini: the two commands ---
 try:
@@ -677,6 +830,110 @@ skill_flaw() {
   done
 }
 
+# --- the resolver and the Gemini release asset (docs/adr/0155 §1, §2) ---
+
+# resolver_flaw PLUGIN: what is wrong with PLUGIN's run.sh, or nothing. On a
+# PATH with a uvx and no lights-out-gates: exit 1, the NO-GO line, and uvx
+# never runs (the directory refuses a launcher). A bare `mcp` with
+# CLAUDE_PROJECT_DIR set reaches lights-out-gates as `mcp --repo <dir>`.
+spy=$t/spy
+mkdir -p "$spy/uvx-only" "$spy/echo"
+printf '#!/bin/sh\necho ran > "%s/uvx.ran"\nexit 0\n' "$spy" > "$spy/uvx-only/uvx"
+cat > "$spy/echo/lights-out-gates" <<SPY
+#!/bin/sh
+if [ "\${1:-}" = version ]; then echo "lights-out-gates $version (a spy)"; exit 0; fi
+printf '%s\n' "\$*"
+SPY
+chmod +x "$spy/uvx-only/uvx" "$spy/echo/lights-out-gates"
+resolver_flaw() {
+  rm -f "$spy/uvx.ran"
+  rc=0
+  out=$(env PATH="$spy/uvx-only:$bare" sh "$1/scripts/run.sh" --light STAGED=1 2>&1 </dev/null) || rc=$?
+  [ ! -e "$spy/uvx.ran" ] || { printf 'with a uvx on PATH and no lights-out-gates, run.sh ran uvx'; return; }
+  [ "$rc" -eq 1 ] || { printf 'no lights-out-gates: exit %s, want 1' "$rc"; return; }
+  [ "$out" = "NO-GO: lights-out — lights-out-gates $version not found: uv tool install lights-out-gates==$version" ] \
+    || { printf 'no lights-out-gates: the line is %s' "$out"; return; }
+  out=$(env PATH="$spy/echo:$bare" CLAUDE_PROJECT_DIR="$t/the project" sh "$1/scripts/run.sh" mcp 2>&1 </dev/null) || :
+  [ "$out" = "mcp --repo $t/the project" ] \
+    || { printf 'a bare mcp with CLAUDE_PROJECT_DIR set reached lights-out-gates as: %s' "$out"; return; }
+}
+
+# archive_flaw ARCHIVE: what is wrong with the Gemini release asset, one per
+# line, or nothing: gemini-extension.json at its root, a name Gemini CLI
+# takes, a semver version equal to the wrapper's version=, and exactly the
+# files of plugins/lights-out-gemini at HEAD, byte for byte.
+cat > "$t/archive.py" <<'PY'
+import json, re, subprocess, sys, tarfile
+
+archive, root = sys.argv[1], sys.argv[2]
+G = "plugins/lights-out-gemini"
+flaws = []
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, check=True).stdout
+
+
+try:
+    tf = tarfile.open(archive, "r:gz")
+    members = tf.getmembers()
+except (OSError, tarfile.TarError) as error:
+    print(f"it does not open as a .tar.gz: {error}")
+    sys.exit(0)
+files = {}
+for m in members:
+    n = m.name[2:] if m.name.startswith("./") else m.name
+    if m.isfile():
+        files[n] = tf.extractfile(m).read()
+    elif not m.isdir() and m.type not in (tarfile.XGLTYPE, tarfile.XHDTYPE):
+        flaws.append(f"{n} is neither a file nor a directory")
+want = {w[len(G) + 1:] for w in git("ls-tree", "-r", "--name-only", "HEAD", G).decode().split()}
+if "gemini-extension.json" not in files:
+    flaws.append("gemini-extension.json is not at its root")
+else:
+    try:
+        manifest = json.loads(files["gemini-extension.json"])
+    except ValueError as error:
+        manifest = {}
+        flaws.append(f"its gemini-extension.json is not JSON: {error}")
+    wrapper = next((m.group(1) for m in map(re.compile(r"version=(\S+)$").match, open(f"{root}/lights-out", encoding="utf-8").read().splitlines()) if m), None)
+    name, version = manifest.get("name"), manifest.get("version")
+    if not (isinstance(name, str) and re.match(r"^[a-zA-Z0-9-]+$", name)):
+        flaws.append(f"its gemini-extension.json has the name {name!r}, which Gemini CLI refuses")
+    if not (isinstance(version, str) and re.match(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$", version)):
+        flaws.append(f"its gemini-extension.json has the version {version!r}, not semver")
+    elif version != wrapper:
+        flaws.append(f"its gemini-extension.json has the version {version}, the wrapper's version= is {wrapper}")
+for n in sorted(want - set(files)):
+    flaws.append(f"{G}/{n} is not at its root")
+for n in sorted(set(files) - want):
+    flaws.append(f"it holds {n}, which {G} at HEAD does not")
+for n in sorted(want & set(files)):
+    if files[n] != git("show", f"HEAD:{G}/{n}"):
+        flaws.append(f"its {n} differs from {G}/{n} at HEAD")
+print("\n".join(flaws))
+PY
+archive_flaw() { python3 "$t/archive.py" "$1" "$root"; }
+
+# plant_archive.py MODE OUT ROOT: HEAD's plugins/lights-out-gemini as a
+# .tar.gz under a directory (nested) or without scripts/run.sh (short).
+cat > "$t/plant_archive.py" <<'PY'
+import io, subprocess, sys, tarfile
+
+mode, out, root = sys.argv[1:4]
+G = "plugins/lights-out-gemini"
+names = subprocess.run(["git", "-C", root, "ls-tree", "-r", "--name-only", "HEAD", G], capture_output=True, check=True, text=True).stdout.split()
+with tarfile.open(out, "w:gz") as tf:
+    for full in names:
+        n = full[len(G) + 1:]
+        if mode == "short" and n == "scripts/run.sh":
+            continue
+        data = subprocess.run(["git", "-C", root, "show", f"HEAD:{full}"], capture_output=True, check=True).stdout
+        info = tarfile.TarInfo(("lights-out-gemini/" if mode == "nested" else "") + n)
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+PY
+
 # --- Codex's hook.sh (amendment §3, §9) ---
 
 # cj.py MODE FILE [ORIG]: judges a .codex/hooks.json. The recipe is the one
@@ -833,6 +1090,12 @@ flaw=$(hook_flaw "$root/$PLUGIN")
 [ -z "$flaw" ] || nogo "pre-commit.sh: $flaw" "$(cat "$t/hook.err" 2>/dev/null)"
 flaw=$(skill_flaw "$root/$PLUGIN")
 [ -z "$flaw" ] || nogo "skill.sh: $flaw" "$(cat "$t/skill.err" 2>/dev/null)"
+flaw=$(resolver_flaw "$root/$PLUGIN")
+[ -z "$flaw" ] || nogo "run.sh: $flaw"
+(cd "$root" && sh package/gemini-extension.sh "$t/lights-out-gemini.tar.gz") 2>"$t/garchive.err" \
+  || nogo "package/gemini-extension.sh failed" "$(cat "$t/garchive.err")"
+flaw=$(archive_flaw "$t/lights-out-gemini.tar.gz" | head -n 1) || :
+[ -z "$flaw" ] || nogo "lights-out-gemini.tar.gz: $flaw" "$(archive_flaw "$t/lights-out-gemini.tar.gz")"
 flaw=$(ext_flaw "$root" | head -n 1) || :
 [ -z "$flaw" ] || nogo "$flaw" "$(ext_flaw "$root")"
 flaw=$(hook_flaw "$root/$GEMINI" gemini)
@@ -889,6 +1152,31 @@ must_flag skill "disable-model-invocation"
 plant_tree missing
 rm "$t/plant-missing/$PLUGIN/scripts/run.sh"
 must_flag missing "run.sh"
+plant_tree email
+mutate "$t/plant-email/$PLUGIN/.claude-plugin/plugin.json" 'd["author"]["email"] = "someone@example.invalid"'
+must_flag email "author has an email"
+plant_tree readme
+printf '# lights-out\n\nGates in the session.\n\n    /plugin install lights-out --marketplace nicolaguglielmi/lights-out\n' > "$t/plant-readme/$PLUGIN/README.md"
+must_flag readme "words outside code blocks"
+plant_tree icon
+python3 - "$t/plant-icon/$PLUGIN/assets/icon.png" <<'PY'
+import struct, sys, zlib
+w, h = 512, 256
+raw = b"".join(b"\0" + b"\0\0\0\xff" * w for _ in range(h))
+c = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d) & 0xFFFFFFFF)
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b""))
+PY
+must_flag icon "want square"
+plant_tree projectdir
+# shellcheck disable=SC2016 # the variable is the planted argument's text
+mutate "$t/plant-projectdir/$PLUGIN/.mcp.json" 'd["mcpServers"]["lights-out"]["args"] += ["--repo", "${CLAUDE_PROJECT_DIR}"]'
+must_flag projectdir "CLAUDE_PROJECT_DIR"
+plant_tree launcher
+printf 'exec uvx --from "lights-out-gates==1" lights-out-gates "$@"\n' >> "$t/plant-launcher/$PLUGIN/scripts/run.sh"
+must_flag launcher "runs uvx"
+plant_tree dsstore
+: > "$t/plant-dsstore/$PLUGIN/.DS_Store"
+must_flag dsstore "system file"
 
 plant_scripts() {  # NAME: a copy of the plugin directory in $PLANTS/NAME
   rm -rf "${PLANTS:?}/$1"
@@ -910,13 +1198,33 @@ printf 'echo "GO: spec"\nexit 0\n' > "$PLANTS/always-go/scripts/skill.sh"
 plant_scripts exit-1
 printf 'echo "NO-GO: spec — planted"\nexit 1\n' > "$PLANTS/exit-1/scripts/skill.sh"
 [ -n "$(skill_flaw "$PLANTS/exit-1")" ] || nogo "the skill check accepted a skill.sh that exits 1"
+plant_scripts uvx
+python3 - "$PLANTS/uvx/scripts/run.sh" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = 'line="NO-GO: lights-out'
+assert a in s
+open(p, "w").write(s.replace(a, 'if command -v uvx >/dev/null 2>&1; then\n  exec uvx --quiet --from "lights-out-gates==$version" lights-out-gates "$@"\nfi\n' + a, 1))
+PY
+[ -n "$(resolver_flaw "$PLANTS/uvx")" ] || nogo "the resolver check accepted a run.sh that falls back to uvx"
+plant_scripts noproject
+python3 - "$PLANTS/noproject/scripts/run.sh" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = '  set -- mcp --repo "$CLAUDE_PROJECT_DIR"\n'
+assert a in s
+open(p, "w").write(s.replace(a, '  :\n', 1))
+PY
+[ -n "$(resolver_flaw "$PLANTS/noproject")" ] || nogo "the resolver check accepted a run.sh that drops CLAUDE_PROJECT_DIR"
 
 # --- (c) again: the Codex plugin, the Gemini extension, Codex's hook.sh ---
 
 plant_ext() {  # NAME: a copy of what ext.py reads
   rm -rf "${t:?}/xplant-$1"
   mkdir -p "$t/xplant-$1"
-  cp -R .agents plugins pyproject.toml "$t/xplant-$1/"
+  cp -R .agents plugins pyproject.toml lights-out "$t/xplant-$1/"
 }
 ext_must_flag() {  # NAME WORD: ext_flaw rejects the planted tree, naming WORD
   got=$(ext_flaw "$t/xplant-$1")
@@ -954,6 +1262,18 @@ plant_ext gemini-args
 sed 's/lights-out-gates --light STAGED=1/lights-out-gates --light {{args}} STAGED=1/' "$t/xplant-gemini-args/$GEMINI/commands/lights-out/gates.toml" > "$t/gates.new"
 cp "$t/gates.new" "$t/xplant-gemini-args/$GEMINI/commands/lights-out/gates.toml"
 ext_must_flag gemini-args "gates.toml"
+plant_ext wrapper
+sed 's/^version=.*/version=0.0.0-planted/' "$t/xplant-wrapper/lights-out" > "$t/wrapper.new"
+cp "$t/wrapper.new" "$t/xplant-wrapper/lights-out"
+ext_must_flag wrapper "the wrapper's version="
+plant_ext gemini-underscore
+mutate "$t/xplant-gemini-underscore/$GEMINI/gemini-extension.json" 'd["name"] = "lights_out_gemini"'
+ext_must_flag gemini-underscore "letters, digits and dashes"
+for mode in nested short; do
+  python3 "$t/plant_archive.py" "$mode" "$t/garchive-$mode.tar.gz" "$root"
+  got=$(archive_flaw "$t/garchive-$mode.tar.gz")
+  [ -n "$got" ] || nogo "the archive check accepted an archive that is '$mode'"
+done
 
 # The Gemini hook check must fail on a hook that never denies.
 rm -rf "${PLANTS:?}/gemini-allow"

@@ -1,22 +1,54 @@
-# The lights-out plugin for Claude Code
+# lights-out for Claude Code
 
-The gates of [lights-out](https://github.com/nicolaguglielmi/lights-out) in
-the session (ADR 0069):
+Numeric gates for the code your agent writes, in the session. Each answer
+is one line, `GO` or `NO-GO` with the reason, from the light tier of
+[lights-out](https://github.com/nicolaguglielmi/lights-out): the gates that
+need only git and Python. Risk and test-weakening always run; perimeter
+and spec with a ticket; your tests and test-proof (a new test must fail
+without the change) with `TEST_ON_HOST=1`. The line names the gates that
+did not run.
 
-    /plugin install lights-out --marketplace nicolaguglielmi/lights-out
+Install from this repository's marketplace:
 
-Use it and remove it as `docs/use-on-your-repo.md` says, section "The
-Claude Code plugin".
+    claude plugin marketplace add nicolaguglielmi/lights-out
+    claude plugin install lights-out@lights-out
 
-- `/lights-out:gates [KEY=VALUE ...]`: the light gates (`lights-out-gates
-  --light`), on the staged changes when no key is given. One line.
+The plugin runs the `lights-out-gates` package, which you install once at
+the plugin's version (the NO-GO line names it if it is missing):
+
+    uv tool install lights-out-gates
+
+## What it adds
+
+- `/lights-out:gates [KEY=VALUE ...]`: the light gates on the staged
+  changes, or on the keys you give. One line, which Claude reports as it
+  is. You type it; Claude never runs it on its own.
 - `/lights-out:spec <file>`: the spec gate on a draft. One line.
-- A `PreToolUse` hook on Bash: before `git commit`, in a repository whose
-  HEAD has `.lights-out/workload.env`, the light gates on the staged changes;
-  a NO-GO stops the commit.
-- An MCP server, `lights-out-gates mcp`, read-only: which ADRs govern a
-  path, which tests cover it, which tickets touched it, and the spec gate on
-  a draft, over the project map `lights-out-gates map` builds.
+- A `PreToolUse` hook on Bash. Before Claude runs `git commit`, in a
+  repository whose last commit has `.lights-out/workload.env`, the light
+  gates judge the staged changes and a NO-GO stops the commit. In any other
+  repository, and for any other command, it does nothing.
+- A read-only MCP server, `lights-out-gates mcp`, with four tools: which
+  ADRs govern a path, which tests cover it, which tickets touched it, and
+  the spec gate on a draft's text. It reads the project map that
+  `lights-out-gates map` writes inside `.git`.
 
-Every command runs `lights-out-gates` at this plugin's version: from PATH
-when it is that version, else through `uvx`.
+## What it runs, reads and sends
+
+Everything runs on your machine, through the plugin's three shell scripts
+in `scripts/`. They run `lights-out-gates` from your PATH, and only when its
+version is the plugin's; they run `git` in the repository you are in. They
+read the repository and the staged changes, and with `TEST_ON_HOST=1` the
+gates run your repository's own test command (`TEST_CMD` in
+`.lights-out/workload.env`). They write nothing into your
+repository or your settings. The plugin itself downloads nothing, opens no
+network connection and sends no data anywhere; your test command does what
+it does. It needs no account and no key.
+
+To remove it, uninstall it; its hook and server go with it:
+
+    claude plugin uninstall lights-out@lights-out
+
+The full guide is
+[Use lights-out on your repository](https://github.com/nicolaguglielmi/lights-out/blob/main/docs/use-on-your-repo.md),
+section "The Claude Code plugin". Licensed under Apache-2.0.
