@@ -1,0 +1,1 @@
+{"hand_written": true, "model": null, "attempt": 1, "note": "Written by hand to prove a first suite at L0 (docs/adr/0154 §6): ticket 0001, which ./go init proposes for this repository, taken to a pull request with no key. No model produced this patch."}
