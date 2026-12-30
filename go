@@ -22,7 +22,7 @@
 #   ./go demo-seam-plain prove attach and proxy SLO rollback on uninstrumented workloads/plain
 #   ./go attach <path>  make a repository of yours the workload (its .lights-out/ is the contract, if it has one)
 #   ./go try <path>     your repository in one command: its contract drafted, the eight gates on its last commit, how to keep the draft (ADR 0093)
-#   ./go init [<path>] [--apply] [--branch <name>] [--commit] [--force] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>]  draft .lights-out/ in the clone (or zero-copy into <path> with --apply), baseline measured (ADR 0042, 0113)
+#   ./go init [<path>] [--apply] [--branch <name>] [--commit] [--force] [--ci github] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>]  draft .lights-out/ in the clone (or zero-copy into <path> with --apply), baseline measured (ADR 0042, 0113)
 #   ./go genesis        scaffold a greenfield repository from a brief with ADR 0001, starter tickets, tests and .lights-out/ (ADR 0118)
 #   ./go epics          manage multi-ticket epic DAGs (create|status|unblock) and monorepo workspaces (workspace) (ADR 0119)
 #   ./go spec-split     plan or validate autonomous ## Network spec-split for a ticket (ADR 0120)
@@ -181,7 +181,7 @@ case "$cmd" in
       exit 0
     fi ;;
   init)
-    init_usage="usage: ./go init [<path>] [--apply] [--branch <name>] [--commit] [--force] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [--service <subdir>]"
+    init_usage="usage: ./go init [<path>] [--apply] [--branch <name>] [--commit] [--force] [--ci github] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [--service <subdir>]"
     init_path=""
     init_sep=$(printf '\037')
     while [ $# -gt 0 ]; do
@@ -206,10 +206,10 @@ case "$cmd" in
         --commit|--force|--workspace)
           init_cli_args="$init_cli_args${init_cli_args:+$init_sep}$1"
           shift ;;
-        --branch=*|--baseline-mode=*|--baseline-max-files=*|--service=*)
+        --branch=*|--baseline-mode=*|--baseline-max-files=*|--service=*|--ci=*)
           init_cli_args="$init_cli_args${init_cli_args:+$init_sep}$1"
           shift ;;
-        --branch|--baseline-mode|--baseline-max-files|--service)
+        --branch|--baseline-mode|--baseline-max-files|--service|--ci)
           [ $# -ge 2 ] || die "$init_usage"
           init_cli_args="$init_cli_args${init_cli_args:+$init_sep}$1${init_sep}$2"
           shift 2 ;;

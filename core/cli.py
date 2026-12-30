@@ -59,7 +59,7 @@ START_NATIVE = (
 INIT_NATIVE = (
     ("--apply", False), ("--branch", True), ("--commit", False),
     ("--force", False), ("--workspace", False),
-    ("--baseline-mode", True), ("--baseline-max-files", True),
+    ("--baseline-mode", True), ("--baseline-max-files", True), ("--ci", True),
 )
 GENESIS_NATIVE = (
     ("--repo", True), ("--brief", True), ("--brief-file", True),
@@ -122,7 +122,7 @@ NATIVE_FLAGS = (
     "--json", "--jsonl", "--help", "--engine", "--non-interactive", "--mode", "--preset", "--provider",
     "--harness", "--delivery", "--profile", "--ticket-budget-usd", "--day-budget-usd", "--level",
     "--staged", "--once", "--apply", "--branch", "--commit", "--force", "--workspace", "--baseline-mode",
-    "--baseline-max-files", "--check", "--repo", "--brief", "--brief-file", "--stack", "--name", "--port",
+    "--baseline-max-files", "--ci", "--check", "--repo", "--brief", "--brief-file", "--stack", "--name", "--port",
     "--tickets-count", "--no-commit", "--today", "--stacks", "--id", "--title", "--tickets", "--tickets-dir",
     "--state-dir", "--no-publish", "--out", "--manifest", "--changed", "--in-place", "--data", "--logbook",
     "--logbooks", "--min-providers", "--allow-incomplete", "--handoff", "--scope", "--repository",

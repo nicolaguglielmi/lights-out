@@ -176,6 +176,10 @@ class FlagTranslationTests(unittest.TestCase):
             cli.parse(["repo", "gates", "--apply"])
         with self.assertRaises(cli.UsageError):
             cli.parse(["repo", "init", "--apply=1"])
+        # docs/adr/0152 §5: --ci takes a value and passes through as itself.
+        self.assertEqual(cli.parse(["repo", "init", "--apply", "--ci", "a-ci"]).tail, ["--apply", "--ci", "a-ci"])
+        with self.assertRaises(cli.UsageError):
+            cli.parse(["repo", "gates", "--ci", "a-ci"])
 
         prov = cli.parse(["release", "provenance", "--version", "0.8.1", "--ticket", "0001", "--provenance-dir", ".crew/p"])
         self.assertEqual(prov.tail, ["VERSION=0.8.1", "TICKET=0001", "PROVENANCE_DIR=.crew/p"])

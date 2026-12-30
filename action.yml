@@ -17,6 +17,18 @@
 #         fetch-depth: 0
 #     - uses: nicolaguglielmi/lights-out@v1.2.0
 #
+# A whole workflow, advisory and with the sticky comment, is
+# surfaces/github-actions/lights-out.yml; `lights-out init --apply --ci github`
+# writes it (docs/adr/0152 §5).
+#
+# `fail-on: never` makes a run advisory: a NO-GO posts a neutral check and
+# leaves the job green, and the summary opens saying so (docs/adr/0152 §2).
+# `comment: true` keeps one comment on the pull request up to date, found by
+# its first line, and needs `pull-requests: write`; with no pull request in
+# the event it posts nothing and leaves the body in `comment_file` (§3). The
+# check summary, the job summary and the comment end with a footer naming
+# lights-out's version, what each gate means and the badge (§3).
+#
 # `gates: test-proof` or `gates: test-integrity` runs only those gates, as
 # the two standalone Actions in actions/ do. Up to v0.2.0 the path was
 # nicolaguglielmi/lights-out/action@<tag>; those tags keep it.
@@ -29,8 +41,9 @@
 # commands that commit it. No permission beyond the two above.
 #
 # The token is used only after the container has exited, never passed into
-# it. On a pull request from a fork the token cannot write checks: the post
-# is skipped with a warning, and the job's own status carries the verdict.
+# it. On a pull request from a fork the token cannot write checks or
+# comments: each post is skipped with a warning, and the job's own status
+# carries the verdict.
 name: lights-out gates
 description: Judge a pull request with the lights-out gates and post the GO/NO-GO line as a check, one line per gate
 author: nicolaguglielmi
@@ -71,8 +84,16 @@ inputs:
     description: The check run's name. Default "lights-out gates", or "lights-out test-proof" and "lights-out test-integrity".
     required: false
     default: ""
+  fail-on:
+    description: no-go (default) fails the job and the check on a NO-GO; never makes the run advisory, a NO-GO posted as a neutral check and the job left green, and the summary says so.
+    required: false
+    default: no-go
+  comment:
+    description: true keeps one comment on the pull request up to date with the line, the gate lines and the footer (needs pull-requests permission write). Default false. With no pull request in the event, nothing is posted and the body is left in the comment_file output.
+    required: false
+    default: "false"
   token:
-    description: The token that posts the check run.
+    description: The token that posts the check run, and the comment when comment is true.
     required: false
     default: ${{ github.token }}
 
@@ -86,6 +107,12 @@ outputs:
   check_url:
     description: The check run's URL, when it was posted
     value: ${{ steps.check.outputs.check_url }}
+  comment_url:
+    description: The comment's URL, when comment is true and it was posted or edited
+    value: ${{ steps.comment.outputs.comment_url }}
+  comment_file:
+    description: The rendered comment's path on the runner, when comment is true
+    value: ${{ steps.comment.outputs.comment_file }}
 
 runs:
   using: composite
@@ -102,6 +129,7 @@ runs:
         LO_PATH: ${{ inputs.path }}
         LO_OUT: ${{ runner.temp }}/lights-out
         LO_DRAFT: ${{ runner.temp }}/lights-out-draft
+        LO_FAIL_ON: ${{ inputs.fail-on }}
       run: |
         set -u
         [ -n "$LIGHTS_OUT_IMAGE" ] || unset LIGHTS_OUT_IMAGE
@@ -128,6 +156,8 @@ runs:
         rm -f "$LO_OUT/gates/summary.md"
         if [ -z "$cmd" ]; then
           line="NO-GO: gates — gates: $LO_GATES is not all, test-proof or test-integrity"
+        elif [ "$LO_FAIL_ON" != no-go ] && [ "$LO_FAIL_ON" != never ]; then
+          line="NO-GO: $cmd — fail-on: $LO_FAIL_ON is not no-go or never"
         elif [ -n "$LO_BASE" ] && ! git cat-file -e "$LO_BASE^{commit}" 2>/dev/null; then
           line="NO-GO: $cmd — the base $LO_BASE is not in the checkout; check out with fetch-depth: 0"
         else
@@ -167,7 +197,6 @@ runs:
               fi ;;
           esac
         fi
-        cat "$summary" >> "$GITHUB_STEP_SUMMARY"
         printf 'summary=%s\n' "$summary" >> "$GITHUB_OUTPUT"
 
     # The draft, whole: its runners' lockfiles do not fit a check's summary.
@@ -202,7 +231,26 @@ runs:
           printf '\nThe draft could not be uploaded as an artifact (see the log); `lights-out init` drafts the same on a machine with podman or docker.\n' > "$LO_SUMMARY.commands"
         fi
         cat "$LO_SUMMARY.commands" >> "$LO_SUMMARY"
-        cat "$LO_SUMMARY.commands" >> "$GITHUB_STEP_SUMMARY"
+
+    # docs/adr/0152 §2-§3: the summary as posted, opened by the advisory note
+    # on an advisory run and closed by the footer; then the job summary.
+    - id: report
+      shell: sh
+      env:
+        LO_SUMMARY: ${{ steps.gates.outputs.summary }}
+        LO_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -u
+        r="$GITHUB_ACTION_PATH/package/report.sh"
+        version=$(sed -n 's/^version=//p' "$GITHUB_ACTION_PATH/lights-out")
+        {
+          if [ "$LO_FAIL_ON" = never ]; then sh "$r" advisory; printf '\n'; fi
+          cat "$LO_SUMMARY"
+          printf '\n'
+          sh "$r" footer "${version:-unknown}"
+        } > "$LO_SUMMARY.posted"
+        cat "$LO_SUMMARY.posted" >> "$GITHUB_STEP_SUMMARY"
+        printf 'summary=%s\n' "$LO_SUMMARY.posted" >> "$GITHUB_OUTPUT"
 
     - id: check
       shell: sh
@@ -212,11 +260,14 @@ runs:
         LO_NAME: ${{ inputs.name || steps.gates.outputs.name }}
         LO_LINE: ${{ steps.gates.outputs.line }}
         LO_VERDICT: ${{ steps.gates.outputs.verdict }}
-        LO_SUMMARY: ${{ steps.gates.outputs.summary }}
+        LO_SUMMARY: ${{ steps.report.outputs.summary }}
         LO_RANGE: ${{ steps.gates.outputs.range }}
+        LO_FAIL_ON: ${{ inputs.fail-on }}
       run: |
         set -u
+        # An advisory NO-GO is neutral: grey, never red (docs/adr/0152 §2).
         conclusion=failure
+        [ "$LO_FAIL_ON" != never ] || conclusion=neutral
         [ "$LO_VERDICT" != GO ] || conclusion=success
         # The checks API takes up to 65535 characters of summary.
         summary=$(head -c 65000 "$LO_SUMMARY" 2>/dev/null) || summary=$LO_LINE
@@ -239,10 +290,45 @@ runs:
           cat "$resp" >&2 || true
         fi
 
+    # docs/adr/0152 §3: one comment per check name, edited on every run, never
+    # a new one; with no pull request in the event, only rendered (print mode).
+    - id: comment
+      if: inputs.comment == 'true'
+      shell: sh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        LO_NAME: ${{ inputs.name || steps.gates.outputs.name }}
+        LO_SUMMARY: ${{ steps.report.outputs.summary }}
+        LO_PR: ${{ github.event.pull_request.number }}
+      run: |
+        set -u
+        r="$GITHUB_ACTION_PATH/package/report.sh"
+        body=$(mktemp "$RUNNER_TEMP/lights-out-comment.XXXXXX")
+        sh "$r" comment "$LO_NAME" "$LO_SUMMARY" > "$body"
+        printf 'comment_file=%s\n' "$body" >> "$GITHUB_OUTPUT"
+        if [ -z "$LO_PR" ]; then
+          printf '%s: no pull request in this event; the comment is not posted, and its body follows\n' "$LO_NAME"
+          cat "$body"
+          exit 0
+        fi
+        if url=$(sh "$r" upsert "$body" "$LO_PR"); then
+          printf '%s: the comment on #%s is %s\n' "$LO_NAME" "$LO_PR" "$url"
+          printf 'comment_url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+        else
+          printf '::warning title=%s::the comment was not posted (a fork pull request has a read-only token, or pull-requests: write is missing); the check carries the verdict\n' "$LO_NAME"
+        fi
+
     - shell: sh
       env:
         LO_NAME: ${{ inputs.name || steps.gates.outputs.name }}
         LO_LINE: ${{ steps.gates.outputs.line }}
         LO_VERDICT: ${{ steps.gates.outputs.verdict }}
+        LO_FAIL_ON: ${{ inputs.fail-on }}
       run: |
-        [ "$LO_VERDICT" = GO ] || { printf '::error title=%s::%s\n' "$LO_NAME" "$LO_LINE"; exit 1; }
+        [ "$LO_VERDICT" = GO ] && exit 0
+        if [ "$LO_FAIL_ON" = never ]; then
+          printf '::warning title=%s (advisory, fail-on: never)::%s\n' "$LO_NAME" "$LO_LINE"
+          exit 0
+        fi
+        printf '::error title=%s::%s\n' "$LO_NAME" "$LO_LINE"
+        exit 1

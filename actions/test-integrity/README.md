@@ -25,6 +25,8 @@ That repository holds a copy of this Action at the same version, for its Marketp
 
 `fetch-depth: 0` is needed: the Action judges the range from the pull request's base, and a shallow checkout does not hold it. The Action prints one `GO` or `NO-GO` line and posts it as a check run on the pull request's head commit. Linux runners only: it needs docker.
 
+The line carries its evidence, for example `GO: test-integrity — 1 test file changed, none weakened; 6/7 mutants on changed lines killed (0.857 >= 0.800)`; the check's summary has each gate's own line, with where it ran, and ends with a footer naming the lights-out version that judged. `fail-on: never` makes the run advisory: a NO-GO is posted as a neutral check and the job stays green. GitHub counts a neutral check as passing, so make the check required only with the default, `no-go`. `comment: true`, with `pull-requests: write`, keeps one comment on the pull request up to date: each run edits it, none adds another. Both inputs come with the lights-out release after 1.2.0 ([ADR 0152](https://github.com/nicolaguglielmi/lights-out/blob/main/docs/adr/0152-the-action-people-adopt.md)).
+
 ## Inputs
 
 | Input | Default | What it is |
@@ -35,7 +37,9 @@ That repository holds a copy of this Action at the same version, for its Marketp
 | `path` | `.` | The repository's directory, relative to the workspace. |
 | `image` | empty | The lights-out gates image. Default the one the pinned lights-out version names. |
 | `name` | `lights-out test-integrity` | The check run's name. |
-| `token` | `github.token` | The token that posts the check run. |
+| `fail-on` | `no-go` | `no-go` fails the job and the check on a NO-GO; `never` makes the run advisory: a NO-GO is a neutral check and the job stays green. |
+| `comment` | `false` | `true` keeps one comment on the pull request up to date with the line and the footer. Needs `pull-requests: write`. |
+| `token` | `github.token` | The token that posts the check run, and the comment when `comment` is `true`. |
 
 ## Outputs
 
@@ -44,6 +48,7 @@ That repository holds a copy of this Action at the same version, for its Marketp
 | `line` | The one GO/NO-GO line. |
 | `verdict` | `GO` or `NO-GO`. |
 | `check_url` | The check run's URL, when it was posted. |
+| `comment_url` | The comment's URL, when `comment` is `true` and it was posted or edited. |
 
 ## What it needs
 

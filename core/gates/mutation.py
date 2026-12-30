@@ -22,7 +22,10 @@ written to mutation.json as read: GO when it has no mutant (total 0) or its
 score is at least MUTATION_BASELINE - MUTATION_MARGIN (the effective policy,
 docs/adr/0037 §5); otherwise NO-GO with the "SURVIVOR file:line operator"
 lines of the command's stderr as details. Exit 125 is the toolchain failing,
-any other non-zero exit a run that failed before scoring.
+any other non-zero exit a run that failed before scoring. A GO after a run
+carries its numbers, as the NO-GO does (docs/adr/0152 §1): "in <where>,
+<killed>/<total> mutants on changed lines killed (<score> >= <threshold>)",
+and mutation.json records the threshold the score was held to.
 """
 
 import json
@@ -113,6 +116,15 @@ def score(line, baseline, margin):
     shown = "none" if value is None else f"{value:.3f}"
     return False, data, (f"{data.get('killed', 0)}/{total} mutants on changed lines killed "
                          f"({shown} < {threshold:.3f}); survivors on stderr")
+
+
+def evidence(data, threshold):
+    """A GO's numbers (docs/adr/0152 §1): what was killed, against what."""
+    total = data.get("total", 0)
+    if total == 0:
+        return "no mutant scored on the changed lines"
+    return (f"{data.get('killed', 0)}/{total} mutants on changed lines killed "
+            f"({data.get('score'):.3f} >= {threshold:.3f})")
 
 
 def effective_policy(env, out):
@@ -219,16 +231,17 @@ def judge(argv, env=None, run=toolchain, policy=effective_policy):
     result = ([ln for ln in out.splitlines() if ln.strip()] or [""])[-1]
     survivors = [ln[len("SURVIVOR "):] for ln in noise.splitlines() if ln.startswith("SURVIVOR ")]
     ok, data, reason = score(result, baseline_f, margin_f)
+    threshold = baseline_f - margin_f
     if data is not None:
         with open(os.path.join(gates_out, "mutation.json"), "w") as fh:
-            json.dump(data, fh)
+            json.dump(dict(data, threshold=round(threshold, 3)), fh)
             fh.write("\n")
         if data.get("total", 0) == 0:
             say(f"mutation: 0 mutants on changed lines in {base}..{head} after running the mutation command; "
                 "GO by absence of subject")
     if not ok:
         raise NoGo(f"in {where}: {reason}", *survivors)
-    return f"in {where}{waived}"
+    return f"in {where}, {evidence(data, threshold)}{waived}"
 
 
 if __name__ == "__main__":

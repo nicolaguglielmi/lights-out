@@ -3,6 +3,7 @@
 - Status: accepted (amends ADR 0030 §2 [eleven keys], §3 [runners are commands, not fixed in-image paths; the plane half is required only to run the plane], §5 [`ci/workloads.sh`]; ADR 0037 §1 [attach without a contract], §3 [an attached range's secret scan is its history only], §7 [checks]; ADR 0015 §2 [`gates` defaults its range and no longer requires the socket], §3–§4 [mutation and SAST read a command's line, never a tool]; ADR 0011 §4, ADR 0015 §2 and CLAUDE.md's output contract [`GO: <name> — <detail>`]; ADR 0017 §3 [the worker image's base]; plan §16 M20 [no semgrep; a `compose:` workload's worker stays on the workbench])
 - Amended by ADR 0143 (2026-12-11): §2's throwaway image gains `python3` when the contract's `runners/` holds a `.py` file; §6's `init` hands over a draft with an empty `MUTATION_BASELINE` and says why, instead of a NO-GO, when the toolchain started but gave no usable baseline.
 - Amended by [ADR 0150](0150-a-suite-that-runs-no-test-says-so.md) (2026-12-26): §1's mutation runner, when it exits non-zero because its clean run found no test, may end stdout with one line `{"error": "no-tests", "reason": "<evidence>"}`
+- Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): §3's "where it ran" stays on each gate's own line and in the check's summary, not on the lines that title a check (`gates`, `test-proof`, `test-integrity`).
 - Date: 2026-11-03
 - Milestone: M20
 

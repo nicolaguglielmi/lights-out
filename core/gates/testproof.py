@@ -9,7 +9,8 @@ only those files are taken from HEAD, and the workload's TEST_CMD runs
 there through `sh core/toolchain-run.sh` (docs/adr/0042 §2), the bundled
 workload from its worktree, an attached one (WORKLOAD_ATTACHED) from this
 checkout with its own paths pointed into the worktree. A non-zero exit is
-GO; exit 0 is NO-GO, the tests pass without the change, listed as details;
+GO, its line counting the changed test files (docs/adr/0152 §1); exit 0 is
+NO-GO, the tests pass without the change, listed as details;
 exit 125 the toolchain failing. GO by absence of subject, nothing run and no
 toolchain checked: the base is the empty tree, no test changed, or only
 tests changed.
@@ -89,7 +90,9 @@ def judge(argv, env=None, check=preflight, run=toolchain):
     if rc == 125:
         raise NoGo(f"in {where}: the toolchain itself failed on the base; see stderr")
     if rc != 0:
-        return f"in {where}, the changed tests fail on the base {short}"
+        # The count is the evidence a title can carry (docs/adr/0152 §1).
+        files = f"{len(tests)} file{'' if len(tests) == 1 else 's'}"
+        return f"in {where}, the changed tests ({files}) fail on the base {short}"
     raise NoGo(f"in {where}: the changed tests pass on the base {short} too, so they do not prove the change", *tests)
 
 

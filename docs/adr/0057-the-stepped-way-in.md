@@ -1,6 +1,7 @@
 # ADR 0057 — The stepped way in: a gates image, the Action at the root, two standalone Actions, doctor per level, a production-readiness gate
 
 - Status: accepted; §6 amended by ADR 0064 (on the first run the Action also posts init's summary and uploads the draft)
+- Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): §6's Action gains the inputs `fail-on` and `comment`, a footer on its summaries, and the pull request's comments as REST paths, behind `comment: true` only.
 - Date: 2026-11-08
 - Milestone: M31
 - Amends ADR 0028 (its split was never built; gcloud and terraform leave

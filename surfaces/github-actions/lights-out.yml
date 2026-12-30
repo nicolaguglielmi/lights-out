@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The lights-out gates on every pull request (docs/adr/0152 §5). Copy to
+# .github/workflows/lights-out.yml, or let `lights-out init --apply --ci github`
+# write it next to the contract it drafts.
+#
+# Advisory first: `fail-on: never` posts a NO-GO as a neutral check and never
+# fails the job, so the first trial cannot turn a pull request red. Once the
+# gates have earned your trust, set `fail-on: no-go` (or drop the line, it is
+# the default) and make the check required. `comment: true` keeps one comment
+# on the pull request up to date with the gate lines; it needs
+# `pull-requests: write`, and a fork's pull request skips it with a warning.
+name: lights-out
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run per pull request: a newer push cancels the older run.
+concurrency:
+  group: lights-out-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: nicolaguglielmi/lights-out@v1.2.0
+        with:
+          fail-on: never
+          comment: true

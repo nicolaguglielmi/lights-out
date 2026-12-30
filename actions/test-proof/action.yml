@@ -39,8 +39,16 @@ inputs:
     description: The check run's name.
     required: false
     default: lights-out test-proof
+  fail-on:
+    description: no-go (default) fails the job and the check on a NO-GO; never makes the run advisory, a NO-GO posted as a neutral check and the job left green.
+    required: false
+    default: no-go
+  comment:
+    description: true keeps one comment on the pull request up to date with the line and the footer (needs pull-requests permission write). Default false.
+    required: false
+    default: "false"
   token:
-    description: The token that posts the check run.
+    description: The token that posts the check run, and the comment when comment is true.
     required: false
     default: ${{ github.token }}
 
@@ -54,6 +62,9 @@ outputs:
   check_url:
     description: The check run's URL, when it was posted
     value: ${{ steps.run.outputs.check_url }}
+  comment_url:
+    description: The comment's URL, when comment is true and it was posted or edited
+    value: ${{ steps.run.outputs.comment_url }}
 
 runs:
   using: composite
@@ -68,4 +79,6 @@ runs:
         path: ${{ inputs.path }}
         image: ${{ inputs.image }}
         name: ${{ inputs.name }}
+        fail-on: ${{ inputs.fail-on }}
+        comment: ${{ inputs.comment }}
         token: ${{ inputs.token }}

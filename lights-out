@@ -16,7 +16,7 @@
 #. Every command: lights-out help --all
 #
 # Read-only & gates (socket-free by default; --engine or LIGHTS_OUT_ENGINE_GATES=1 opts into engine socket for custom/compose toolchains):
-#   lights-out init [--engine] [--apply [--branch <name>] [--commit] [--force]] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [HEAD=]  draft .lights-out/ for this repository (or apply directly with --apply)
+#   lights-out init [--engine] [--apply [--branch <name>] [--commit] [--force] [--ci github]] [--workspace] [--baseline-mode full|incremental] [--baseline-max-files <n>] [HEAD=]  draft .lights-out/ for this repository (or apply directly with --apply; --ci github also writes .github/workflows/lights-out.yml)
 #   lights-out genesis --brief <text> [--stack <stack>] [--port <n>] [--no-commit]  scaffold a greenfield repository (/repo:rw with stderr notice)
 #   lights-out gates [--engine] [BASE= HEAD=]      judge the last commit, or a range; STAGED=1 judges what is staged;
 #                                                  JUDGED="<sha> ..." names trees already judged, whose lines mutation skips (docs/adr/0074)
@@ -44,14 +44,17 @@
 #   lights-out top [LOGBOOK_FILE= URL= ONCE=1 --json]   interactive terminal cockpit over the logbook (ADR 0114)
 #   lights-out epics <create|status|unblock|workspace>  manage multi-ticket epic DAGs and monorepo workspaces (ADR 0119)
 #   lights-out spec-split <check|split|compose> <file>  autonomous ## Network spec-split planner and validator (ADR 0120)
-#   lights-out m24-check [evaluate|ingest-logbook ...]  deterministic M24 benchmark evaluator and logbook ingester (ADR 0120)
-#   lights-out demo-loop [run] [--out DIR] [--budget S] closed deterministic L0 self-healing demo loop (ADR 0132)
-#   lights-out jury <select-env|inspect> [flags]        cross-provider jury reviewer selection and inspection (ADR 0130)
-#   lights-out map-brief-eval [flags]                   measure MAP_BRIEF=off vs MAP_BRIEF=on brief footprint (ADR 0054)
 #   lights-out live-preflight [--strict] [flags]        non-destructive live L1/CodeHost/Cloud readiness audit
 #   lights-out thresholds [JSON=1] [--no-git]           audit effective policy/role thresholds, provenance, and overrides (ADR 0135)
-#   lights-out reviewer-eval [--mode replay|live] [flags] labeled-diff reviewer & gate catch-rate evaluation (ADR 0137)
 #   lights-out portfolio [--repos <p1,p2>] [flags]      read-only multi-repo fleet portfolio overview (ADR 0138)
+#   lights-out help --dev                               developer and research commands: benchmarks, evaluations, the demo loop
+#
+# Developer and research (lights-out help --dev; the state-only tier, kept out of help --all, docs/adr/0152 §6):
+#: lights-out m24-check [evaluate|ingest-logbook ...]  deterministic M24 benchmark evaluator and logbook ingester (ADR 0120)
+#: lights-out demo-loop [run] [--out DIR] [--budget S] closed deterministic L0 self-healing demo loop (ADR 0132)
+#: lights-out jury <select-env|inspect> [flags]        cross-provider jury reviewer selection and inspection (ADR 0130)
+#: lights-out map-brief-eval [flags]                   measure MAP_BRIEF=off vs MAP_BRIEF=on brief footprint (ADR 0054)
+#: lights-out reviewer-eval [--mode replay|live] [flags] labeled-diff reviewer & gate catch-rate evaluation (ADR 0137)
 #
 # Opt-in plane & workflow (mounts engine socket with stderr notice, host-mirrored $LIGHTS_OUT_OUT/platform):
 #   lights-out start [--non-interactive ...]            guided setup wizard or preset plan
@@ -150,7 +153,7 @@ extra_keys_for() {
 # Flags the command owns, which are not translated to KEY=VALUE (docs/adr/0112 §2).
 native_flag() {
   case "$1:$2" in
-    init:--branch|init:--baseline-mode|init:--baseline-max-files|start:--preset|start:--provider|start:--harness|start:--delivery|start:--profile|start:--ticket-budget-usd|start:--day-budget-usd|start:--mode|next:--mode) return 0 ;;
+    init:--branch|init:--baseline-mode|init:--baseline-max-files|init:--ci|start:--preset|start:--provider|start:--harness|start:--delivery|start:--profile|start:--ticket-budget-usd|start:--day-budget-usd|start:--mode|next:--mode) return 0 ;;
     genesis:--repo|genesis:--brief|genesis:--brief-file|genesis:--stack|genesis:--name|genesis:--port|genesis:--tickets-count|genesis:--today|genesis:--stacks) return 0 ;;
     epics:--id|epics:--title|epics:--tickets|epics:--tickets-dir|epics:--state-dir|epics:--repo|epics:--out|epics:--manifest|epics:--stacks|epics:--today|epics:--baseline-mode|epics:--changed) return 0 ;;
     spec-split:--in-place) return 0 ;;
@@ -168,7 +171,7 @@ native_flag() {
 }
 
 flag_words() {
-  fw="--json --jsonl --help --engine --non-interactive --mode --preset --provider --harness --delivery --profile --ticket-budget-usd --day-budget-usd --level --staged --once --apply --branch --commit --force --workspace --baseline-mode --baseline-max-files --check --repo --brief --brief-file --stack --name --port --tickets-count --no-commit --today --stacks --id --title --tickets --tickets-dir --state-dir --no-publish --out --manifest --changed --in-place --data --logbook --logbooks --min-providers --allow-incomplete --handoff --scope --repository --kind --phase --replace --budget --inject-break --author-provider --author-harness --risk --role --run-json --review-run-json --doc --providers --rev --map --exclude --worker-brief --write-map --no-determinism-check --strict --root --contract-dir --no-git --attach --attach-required --required --statement --bundle --sha --out-receipt --key --out-dir --fixtures --model --thinking --record-replay --strict-replay-sha --no-gitleaks --only-cases --compare-manifest --compare-tickets --patches-dir --save-compare-replay --only-compare --repos"
+  fw="--json --jsonl --help --engine --non-interactive --mode --preset --provider --harness --delivery --profile --ticket-budget-usd --day-budget-usd --level --staged --once --apply --branch --commit --force --workspace --baseline-mode --baseline-max-files --ci --check --repo --brief --brief-file --stack --name --port --tickets-count --no-commit --today --stacks --id --title --tickets --tickets-dir --state-dir --no-publish --out --manifest --changed --in-place --data --logbook --logbooks --min-providers --allow-incomplete --handoff --scope --repository --kind --phase --replace --budget --inject-break --author-provider --author-harness --risk --role --run-json --review-run-json --doc --providers --rev --map --exclude --worker-brief --write-map --no-determinism-check --strict --root --contract-dir --no-git --attach --attach-required --required --statement --bundle --sha --out-receipt --key --out-dir --fixtures --model --thinking --record-replay --strict-replay-sha --no-gitleaks --only-cases --compare-manifest --compare-tickets --patches-dir --save-compare-replay --only-compare --repos"
   for k in $all_keys $completion_extra_keys; do
     f="--$(printf '%s' "$k" | tr 'A-Z_' 'a-z-')"
     member "$f" "$fw" || fw="$fw $f"
@@ -204,9 +207,14 @@ emit_completion() {
   esac
 }
 
-# usage [--all]: the first day's lines (#.), or the whole reference (#   ).
+# usage [--all|--dev]: the first day's lines (#.), the whole reference (#   ), or the
+# developer and research commands (#:, docs/adr/0152 §6).
 usage() {
-  if [ "${1:-}" = --all ]; then sed -n 's/^#   //p' "$0" >&2; else sed -n 's/^#\. \{0,1\}//p' "$0" >&2; fi
+  case "${1:-}" in
+    --all) sed -n 's/^#   //p' "$0" >&2 ;;
+    --dev) sed -n 's/^#: //p' "$0" >&2 ;;
+    *) sed -n 's/^#\. \{0,1\}//p' "$0" >&2 ;;
+  esac
 }
 
 # --json / --jsonl may lead (lights-out --json ticket assign ...): they join the arguments below.
@@ -322,9 +330,9 @@ validate_args() {
         [ "$cmd" = start ] || usage_die "'$a' is only valid with start"
         [ $# -gt 0 ] || usage_die "'$a' requires a value"
         shift ;;
-      --apply|--commit|--force|--workspace|--branch=*|--baseline-max-files=*)
+      --apply|--commit|--force|--workspace|--branch=*|--baseline-max-files=*|--ci=*)
         [ "$cmd" = init ] || usage_die "'$a' is only valid with init" ;;
-      --branch|--baseline-max-files)
+      --branch|--baseline-max-files|--ci)
         [ "$cmd" = init ] || usage_die "'$a' is only valid with init"
         [ $# -gt 0 ] || usage_die "'$a' requires a value"
         shift ;;

@@ -83,7 +83,7 @@ class MutationTest(unittest.TestCase):
     def test_new_side_of_hunks_under_scope_only(self):
         head = self.repo.commit({"svc/pkg/a.py": edit(SRC, {2: "x", 3: "y", 7: "z"}),
                                  "svc/other/c.py": edit(SRC, {1: "q"})})
-        self.assertEqual(self.gate(head), ("GO", "in workbench"))
+        self.assertEqual(self.gate(head), ("GO", "in workbench, 4/4 mutants on changed lines killed (1.000 >= 0.400)"))
         self.assertEqual(self.lines(), "pkg/a.py=2-3,7-7")
         self.assertEqual(self.runner.calls[0][0], "run it")
 
@@ -111,7 +111,8 @@ class MutationTest(unittest.TestCase):
     def test_score_at_threshold_is_go_below_is_no_go_with_survivors(self):
         head = self.repo.commit({"svc/pkg/a.py": edit(SRC, {1: "x"})})
         at = Runner(out='{"total": 10, "killed": 4, "survived": 6, "score": 0.4}\n')
-        self.assertEqual(self.gate(head, at, policy("0.5", "0.1")), ("GO", "in workbench"))
+        self.assertEqual(self.gate(head, at, policy("0.5", "0.1")),
+                         ("GO", "in workbench, 4/10 mutants on changed lines killed (0.400 >= 0.400)"))
         below = Runner(out='{"total": 10, "killed": 3, "survived": 7, "score": 0.3}\n',
                        noise="cosmic noise\nSURVIVOR pkg/a.py:1 ReplaceBinaryOperator\nSURVIVOR pkg/a.py:2 X\n")
         got = self.gate(head, below, policy("0.5", "0.1"))
@@ -126,8 +127,18 @@ class MutationTest(unittest.TestCase):
         got = self.gate(head, Runner(out='{"total": 3, "killed": 0, "score": null}\n'))
         self.assertIn("(none < 0.400)", got[1])
         self.assertEqual(self.gate(head, Runner(out='{"total": 0, "killed": 0, "score": null}\n')),
-                         ("GO", "in workbench"))
+                         ("GO", "in workbench, no mutant scored on the changed lines"))
         self.assertIn("after running the mutation command", self.err)
+
+    def test_a_go_carries_its_numbers_and_the_record_its_threshold(self):
+        """docs/adr/0152 §1: a GO says what was killed, out of what, against
+        which threshold, and mutation.json records the threshold."""
+        head = self.repo.commit({"svc/pkg/a.py": edit(SRC, {1: "x"})})
+        run = Runner(out='{"total": 7, "killed": 6, "survived": 1, "score": 0.857142}\n')
+        self.assertEqual(self.gate(head, run, policy("0.85", "0.05")),
+                         ("GO", "in workbench, 6/7 mutants on changed lines killed (0.857 >= 0.800)"))
+        self.assertEqual(self.record()["threshold"], 0.8)
+        self.assertEqual(self.record()["killed"], 6)
 
     def test_the_last_non_empty_line_is_the_score(self):
         head = self.repo.commit({"svc/pkg/a.py": edit(SRC, {1: "x"})})
@@ -169,7 +180,7 @@ class MutationTest(unittest.TestCase):
         head = self.repo.commit({"README.md": "two\n"})
         at_root = dict(WORKLOAD=self.repo.dir, WORKLOAD_MUTATION_SCOPE=".")
         self.assertEqual(self.gate(head, base=base, pol=policy(""), **at_root)[:2], ("NO-GO", NO_BASELINE))
-        self.assertEqual(self.gate(head, base=base, **at_root), ("GO", "in workbench"))
+        self.assertEqual(self.gate(head, base=base, **at_root), ("GO", "in workbench, 4/4 mutants on changed lines killed (1.000 >= 0.400)"))
         self.assertEqual(self.lines(), "README.md=1-1")
 
     def user_repo_env(self):
@@ -193,7 +204,7 @@ class MutationTest(unittest.TestCase):
         base = self.repo.commit({"pkg/a.py": SRC, "the-contract/runners/score.py": SRC})
         head = self.repo.commit({"pkg/a.py": edit(SRC, {2: "x"}),
                                  "the-contract/runners/score.py": edit(SRC, {1: "y", 5: "z"})})
-        self.assertEqual(self.gate(head, base=base, **self.user_repo_env()), ("GO", "in workbench"))
+        self.assertEqual(self.gate(head, base=base, **self.user_repo_env()), ("GO", "in workbench, 4/4 mutants on changed lines killed (1.000 >= 0.400)"))
         self.assertEqual(self.lines(), "pkg/a.py=2-2")
 
     def test_the_change_that_brings_the_baseline_is_not_refused_for_not_having_one(self):
@@ -208,7 +219,8 @@ class MutationTest(unittest.TestCase):
         got = self.gate(head, JUDGED=judged)
         self.assertEqual(self.lines(), "pkg/a.py=8-8")
         short = self.repo.git("rev-parse", "--short", judged)
-        self.assertEqual(got, ("GO", f"in workbench, 2 lines judged at {short}"))
+        self.assertEqual(got, ("GO", f"in workbench, 4/4 mutants on changed lines killed (1.000 >= 0.400), "
+                                     f"2 lines judged at {short}"))
         self.assertIn("2 changed line(s)", self.err)
 
     def test_all_lines_judged_is_nothing_ran(self):

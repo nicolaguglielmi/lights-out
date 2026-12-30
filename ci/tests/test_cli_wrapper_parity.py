@@ -119,6 +119,7 @@ class WrapperGrammarParityTests(WrapperParityBase):
             ["ops", "top", "--json"],
             ["repo", "init", "--apply", "--branch", "lo/init", "--commit", "--force",
              "--baseline-mode", "incremental", "--baseline-max-files", "5"],
+            ["repo", "init", "--apply", "--ci", "github", "--commit"],
             ["release", "provenance", "--version", "0.2.0", "--ticket", "0001", "--provenance-dir", ".crew/prov"],
             ["ticket", "spec-split", "split", "tickets/0001.md", "--in-place"],
             ["ops", "m24-check", "--allow-incomplete", "--data", "d.json", "--logbook", "l.json"],
@@ -250,13 +251,24 @@ class WrapperUsageTests(WrapperParityBase):
                 self.assertNotIn(internal, res.stderr, argv)
             self.assertFalse(self.log.exists(), f"{argv} touched the engine")
 
-    def test_help_all_lists_every_command(self):
-        """ADR 0093, amendment 2026-12-14 §3: `help --all` is the whole reference."""
+    def test_help_all_and_help_dev_list_every_command(self):
+        """ADR 0093, amendment 2026-12-14 §3, amended by docs/adr/0152 §6:
+        `help --all` and `help --dev` together are the whole reference; the
+        five research and benchmark commands are in `help --dev` only, and
+        `help --all` points at it."""
+        research = ("m24-check", "map-brief-eval", "jury", "reviewer-eval", "demo-loop")
         self.fresh()
-        res = self.run_w(["help", "--all"])
-        self.assertEqual(res.returncode, 0)
+        every = self.run_w(["help", "--all"])
+        self.assertEqual(every.returncode, 0)
+        dev = self.run_w(["help", "--dev"])
+        self.assertEqual(dev.returncode, 0)
         for command in image_commands():
-            self.assertRegex(res.stderr, rf"lights-out {command.flat}\b")
+            self.assertRegex(every.stderr + dev.stderr, rf"lights-out {command.flat}\b")
+        for command in research:
+            self.assertNotRegex(every.stderr, rf"lights-out {command}\b")
+            self.assertRegex(dev.stderr, rf"lights-out {command}\b")
+        self.assertEqual(len(dev.stderr.strip().splitlines()), len(research), dev.stderr)
+        self.assertIn("help --dev", every.stderr)
         self.assertFalse(self.log.exists())
 
     def test_the_first_pull_is_announced_once_with_its_size(self):
@@ -594,7 +606,7 @@ class EntrypointParityTests(unittest.TestCase):
 
         res_apply = self.run_e(
             ["repo", "init", "--apply", "--branch", "lo/init", "--commit", "--baseline-mode", "incremental",
-             "--baseline-max-files", "4"],
+             "--baseline-max-files", "4", "--ci", "github"],
             plane=False,
             extra={"LIGHTS_OUT_CONTAINER_OUT": str(self.tmp / "out2")},
         )
@@ -603,7 +615,8 @@ class EntrypointParityTests(unittest.TestCase):
         self.assertEqual(len(calls), 2, calls)
         self.assertIn(f"W={self.tmp}/attached A={self.tmp}/attached CLI=", calls[0])
         self.assertIn(f"W={self.repo} A={self.repo}", calls[1])
-        self.assertIn("--apply\x1f--branch\x1flo/init\x1f--commit\x1f--baseline-mode\x1fincremental\x1f--baseline-max-files\x1f4", calls[1])
+        self.assertIn("--apply\x1f--branch\x1flo/init\x1f--commit\x1f--baseline-mode\x1fincremental\x1f--baseline-max-files\x1f4"
+                      "\x1f--ci\x1fgithub", calls[1])
 
         res_prov = self.run_e(["release", "provenance", "--provenance-dir", ".crew/prov", "--version", "0.8.1", "--json"])
         self.assertEqual(res_prov.returncode, 0, res_prov.stdout + res_prov.stderr)
