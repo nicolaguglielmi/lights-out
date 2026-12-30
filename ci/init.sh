@@ -18,7 +18,9 @@
 #   (c) a javascript repository (§6): the same, from package.json and
 #       package-lock.json, with engines.node in place of requires-python.
 #   (d) a repository init cannot draft (§6): exit 1 and one stdout line
-#       naming what was looked for, for no stack and for a lockfile missing.
+#       naming what was looked for, for no stack and for a lockfile missing
+#       (a Pipfile without Pipfile.lock, docs/adr/0156 §1; a pyproject.toml
+#       with no lock drafts since then, core/tests/test_init.py proves it).
 #   (e) the source repository is byte-identical after (ADR 0037 §1): the
 #       draft lands in --out only.
 #   (f) --set-baseline (§6) writes MUTATION_BASELINE with its provenance and
@@ -289,9 +291,9 @@ undraftable() {  # CASE REPO WANT...: exit 1, one stdout line naming each WANT
 mkdir -p "$t/empty"
 printf 'nothing to see\n' > "$t/empty/README.md"
 undraftable d-no-stack "$t/empty" pyproject.toml package.json
-mk_py "$t/nolock-py" '==3.13.*'
-rm -f "$t/nolock-py/uv.lock"
-undraftable d-no-uv-lock "$t/nolock-py" uv.lock
+mkdir -p "$t/nolock-pipenv"
+printf '[packages]\nrequests = "*"\n' > "$t/nolock-pipenv/Pipfile"
+undraftable d-no-pipfile-lock "$t/nolock-pipenv" Pipfile.lock "pipenv lock"
 mk_js "$t/nolock-js"
 rm -f "$t/nolock-js/package-lock.json"
 undraftable d-no-package-lock "$t/nolock-js" package-lock.json

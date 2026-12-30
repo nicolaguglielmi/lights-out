@@ -1,6 +1,7 @@
 # ADR 0146 — The port nobody declared, and the files the Dockerfile copies that git does not hold
 
 - Status: accepted
+- Amended by [ADR 0156](0156-python-without-a-lockfile.md) (2026-12-30): §4 is reversed for every Python repository with no lock, httpbin included: init resolves one into the contract, and the deps gate refuses a lock whose manifest declares something else at HEAD; no rule puts it where a Dockerfile wants `requirements.txt`, so httpbin's image still does not build
 - Date: 2026-12-21
 - Milestone: M103
 - Amends: [ADR 0143](0143-real-repository-fixes.md) §6 (the port) and §8, with its rejected alternative on `target/`; [ADR 0100](0100-init-drafts-the-plane-half.md) (what init drafts)

@@ -1,7 +1,8 @@
 """Additional stack inference & monorepo discovery (ADR 0102, ADR 0110, ADR 0129): stdlib only.
 
 Implements Go, Rust, Java, Kotlin, C#/.NET, Swift, PHP, Ruby, TypeScript/JavaScript
-(npm, pnpm, yarn, bun), Python fallbacks (poetry, pinned requirements.txt), and
+(npm, pnpm, yarn, bun), Python fallbacks (poetry, pdm, Pipenv, pinned requirements.txt,
+or a lock init resolves when the repository pins none, ADR 0156), and
 monorepo sub-service discovery (INIT_SERVICE) without touching vendor, model,
 or contract-directory literals (ci/vendor-free.sh, ci/app-free.sh,
 ci/model-free.sh).
@@ -691,63 +692,163 @@ def _build_python_result(package, evidence, tests, lockfiles, lockfiles_evidence
     }
 
 
-def infer_python_fallback(repo, runners_dir="runners"):
-    """Infer contract metadata for Poetry (poetry.lock) or pinned requirements.txt Python repositories."""
+def _python_of(toolchain):
+    """The X.Y a drafted toolchain runs: the workbench's, or the image's tag."""
+    m = re.search(r":python(\d+\.\d+)-", toolchain)
+    return m.group(1) if m else f"{init.WORKBENCH_PYTHON[0]}.{init.WORKBENCH_PYTHON[1]}"
+
+
+def _locked_venv_result(repo, pyproject, tests, runners_dir, lockfile, lockfile_evidence, install_cmd, via, requires, source_label):
+    """A repository's own lock installed by its own tool into .venv (docs/adr/0102 §1, 0156 §1)."""
+    package, evidence = _find_python_package(repo, pyproject)
+    toolchain, toolchain_evidence = _python_toolchain(requires, source_label)
+    test_target = tests or ""
+    pytest_prefix = "env PYTHONPATH=src " if package.startswith("src" + os.sep) or package.startswith("src/") else ""
+    run_pytest = f"{pytest_prefix}.venv/bin/python -m pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
+    mutant_test_cmd = f"{pytest_prefix}.venv/bin/python -m pytest {test_target} -q -x -p no:cacheprovider".replace("  ", " ")
+    test_evidence = (
+        f"{tests}/ exists; pytest via {via}"
+        if tests
+        else f"no tests/ or test/ directory: pytest's own discovery via {via}"
+    )
+    return _build_python_result(
+        package,
+        evidence,
+        tests,
+        lockfile,
+        lockfile_evidence,
+        toolchain,
+        toolchain_evidence,
+        f"{install_cmd} && {run_pytest}",
+        mutant_test_cmd,
+        test_evidence,
+        runners_dir,
+        mutation_prefix=f"{install_cmd} && ",
+    )
+
+
+def _resolved_result(repo, manifest, pyproject, tests, runners_dir, workspace_root):
+    """No lock: the draft names a lock init resolves into the contract (docs/adr/0156 §2).
+
+    Nothing is resolved here; `resolve` says what init's write_draft gives uv.
+    """
+    try:
+        from . import resolved_lock
+    except ImportError:  # run as a script: core/ is sys.path[0]
+        import resolved_lock
+
+    package, evidence = _find_python_package(repo, pyproject)
+    project = pyproject.get("project", {}) or {}
+    poetry = pyproject.get("tool", {}).get("poetry", {}) or {}
+    requires = project.get("requires-python") or (poetry.get("dependencies", {}) or {}).get("python", "")
+    source_label = "requires-python" if project.get("requires-python") or not requires else "tool.poetry.dependencies.python"
+    toolchain, toolchain_evidence = _python_toolchain(requires, source_label)
+    contract = posixpath.dirname(runners_dir)
+    svc = os.path.relpath(repo, os.fspath(workspace_root)).replace(os.sep, "/") if workspace_root else "."
+    lock_here = posixpath.join(contract, resolved_lock.NAME)
+    lock = posixpath.normpath(posixpath.join(svc, lock_here))
+    recorded = posixpath.normpath(posixpath.join(svc, manifest))
+    test_target = tests or ""
+    pytest_prefix = "env PYTHONPATH=src " if package.startswith("src" + os.sep) or package.startswith("src/") else ""
+    uv_run = f"{pytest_prefix}uv run --no-project --with-requirements {lock_here} --with pytest python -m pytest {test_target}"
+    test_cmd = f"{uv_run} -q -p no:cacheprovider".replace("  ", " ")
+    mutant_test_cmd = f"{uv_run} -q -x -p no:cacheprovider".replace("  ", " ")
+    test_evidence = (
+        f"{tests}/ exists; pytest against the lock init resolved from {manifest}"
+        if tests
+        else f"no tests/ or test/ directory: pytest's own discovery against the lock init resolved from {manifest}"
+    )
+    d = _build_python_result(
+        package,
+        evidence,
+        tests,
+        lock,
+        f"{manifest} pins no lock, so init resolved {lock} with uv: a lock lights-out resolved, "
+        "not one the repository pins (its header says when). The deps gate judges it and refuses a change "
+        f"to what {manifest} declares until init resolves it again (docs/adr/0156)",
+        toolchain,
+        toolchain_evidence,
+        test_cmd,
+        mutant_test_cmd,
+        test_evidence,
+        runners_dir,
+    )
+    d["lockfile_at_workspace_root"] = True
+    d["resolve"] = {
+        "manifest": manifest,
+        "recorded": recorded,
+        "lock": lock,
+        "python": _python_of(toolchain),
+        "groups": sorted(pyproject.get("dependency-groups") or {}) if manifest == "pyproject.toml" else [],
+    }
+    return d
+
+
+def infer_python_fallback(repo, runners_dir="runners", workspace_root=None):
+    """Infer contract metadata for a Python repository without uv.lock (docs/adr/0102 §1, 0156)."""
     repo = os.fspath(repo)
     pyproject_path = os.path.join(repo, "pyproject.toml")
     pyproject = {}
     if os.path.isfile(pyproject_path):
         with open(pyproject_path, "rb") as fh:
             pyproject = tomllib.load(fh)
+    has = lambda name: os.path.isfile(os.path.join(repo, name))  # noqa: E731
+    project = pyproject.get("project", {}) or {}
 
     tests = next((c for c in ("tests", "test") if os.path.isdir(os.path.join(repo, c))), None)
     test_target = tests or ""
 
-    if os.path.isfile(pyproject_path) and os.path.isfile(os.path.join(repo, "poetry.lock")):
-        package, evidence = _find_python_package(repo, pyproject)
-        project = pyproject.get("project", {}) or {}
+    if has("pyproject.toml") and has("poetry.lock"):
         poetry = pyproject.get("tool", {}).get("poetry", {}) or {}
         requires = project.get("requires-python") or (poetry.get("dependencies", {}) or {}).get("python", "")
         source_label = "requires-python" if project.get("requires-python") else "tool.poetry.dependencies.python"
-        toolchain, toolchain_evidence = _python_toolchain(requires, source_label)
-        install_cmd = (
+        return _locked_venv_result(
+            repo, pyproject, tests, runners_dir,
+            "poetry.lock", "poetry.lock at the root (no uv.lock)",
             "uv run --no-project --with poetry env -u VIRTUAL_ENV "
-            "POETRY_VIRTUALENVS_IN_PROJECT=true python -m poetry install --no-interaction"
+            "POETRY_VIRTUALENVS_IN_PROJECT=true python -m poetry install --no-interaction",
+            "poetry lock", requires, source_label,
         )
-        pytest_prefix = "env PYTHONPATH=src " if package.startswith("src" + os.sep) or package.startswith("src/") else ""
-        run_pytest = f"{pytest_prefix}.venv/bin/python -m pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
-        mutant_test_cmd = f"{pytest_prefix}.venv/bin/python -m pytest {test_target} -q -x -p no:cacheprovider".replace("  ", " ")
-        test_cmd = f"{install_cmd} && {run_pytest}"
-        test_evidence = (
-            f"{tests}/ exists; pytest via poetry lock"
-            if tests
-            else "no tests/ or test/ directory: pytest's own discovery via poetry lock"
+
+    if has("pyproject.toml") and has("pdm.lock"):
+        return _locked_venv_result(
+            repo, pyproject, tests, runners_dir,
+            "pdm.lock", "pdm.lock at the root (no uv.lock or poetry.lock); pdm refuses a lock pyproject.toml no longer matches",
+            "uv run --no-project --with pdm env -u VIRTUAL_ENV python -m pdm install --check --frozen-lockfile",
+            "pdm lock", project.get("requires-python", ""), "requires-python",
         )
-        return _build_python_result(
-            package,
-            evidence,
-            tests,
-            "poetry.lock",
-            "poetry.lock at the root (no uv.lock)",
-            toolchain,
-            toolchain_evidence,
-            test_cmd,
-            mutant_test_cmd,
-            test_evidence,
-            runners_dir,
-            mutation_prefix=f"{install_cmd} && ",
+
+    if has("Pipfile") and has("Pipfile.lock"):
+        with open(os.path.join(repo, "Pipfile"), "rb") as fh:
+            pipfile = tomllib.load(fh)
+        pyver = str((pipfile.get("requires") or {}).get("python_version") or "")
+        if pyver:
+            requires = f"=={pyver}.*" if re.fullmatch(r"\d+\.\d+", pyver) else f"=={pyver}"
+            source_label = "Pipfile [requires] python_version"
+        else:
+            requires, source_label = project.get("requires-python", ""), "requires-python"
+        return _locked_venv_result(
+            repo, pyproject, tests, runners_dir,
+            "Pipfile.lock", "Pipfile.lock beside Pipfile (no uv.lock, poetry.lock or pdm.lock); pipenv aborts on a lock the Pipfile no longer matches",
+            "uv run --no-project --with pipenv env -u VIRTUAL_ENV PIPENV_VENV_IN_PROJECT=1 "
+            "python -m pipenv install --deploy --dev",
+            "Pipfile.lock", requires, source_label,
         )
 
     req_path = os.path.join(repo, "requirements.txt")
     if os.path.isfile(req_path):
         unpinned = _parse_pinned_requirements(req_path)
         if unpinned:
-            raise init.Undraftable(
-                f"requirements.txt has unpinned dependencies ({', '.join(unpinned)}): "
-                "pin every dependency with == so the deps gate is reproducible"
-            )
+            includes = [u for u in unpinned if u.startswith(("-r", "--requirement", "-c", "--constraint", "-e", "--editable"))]
+            if includes:
+                raise init.Undraftable(
+                    f"requirements.txt is not pinned and points at other files or an editable install "
+                    f"({', '.join(includes)}): init resolves requirements.txt alone (docs/adr/0156 §2), "
+                    "so pin every dependency with == or commit a lock"
+                )
+            return _resolved_result(repo, "requirements.txt", pyproject, tests, runners_dir, workspace_root)
         package, evidence = _find_python_package(repo, pyproject)
-        requires = (pyproject.get("project", {}) or {}).get("requires-python", "")
+        requires = project.get("requires-python", "")
         toolchain, toolchain_evidence = _python_toolchain(requires, "requires-python")
         test_cmd = (
             f"uv run --no-project --with-requirements requirements.txt --with pytest "
@@ -776,7 +877,22 @@ def infer_python_fallback(repo, runners_dir="runners"):
             runners_dir,
         )
 
-    raise init.Undraftable("no poetry.lock or requirements.txt found at the repository root")
+    if has("Pipfile"):
+        raise init.Undraftable(
+            "Pipfile found but no Pipfile.lock beside it: the deps gate scans a lockfile (docs/adr/0015 §5) "
+            "and uv cannot read a Pipfile; run `pipenv lock` and commit Pipfile.lock"
+        )
+
+    if has("pyproject.toml"):
+        if not project and not pyproject.get("tool", {}).get("poetry"):
+            raise init.Undraftable(
+                "pyproject.toml has no [project] or [tool.poetry] table and the repository has no lock or "
+                "requirements.txt: nothing declares a dependency to resolve (docs/adr/0156 §2); "
+                "declare them under [project], or commit a lock (uv lock, poetry lock, pdm lock)"
+            )
+        return _resolved_result(repo, "pyproject.toml", pyproject, tests, runners_dir, workspace_root)
+
+    raise init.Undraftable("no pyproject.toml, requirements.txt or Pipfile found at the repository root")
 
 
 # --- Polyglot enterprise stacks (ADR 0129) --------------------------------

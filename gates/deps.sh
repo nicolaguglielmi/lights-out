@@ -15,6 +15,9 @@
 # whole. Any osv-scanner exit other than 0 (clean) or 1 (findings), on
 # either scan -- a network failure, most often -- is NO-GO with the tool's
 # own error: a scanner that cannot reach its database has not cleared the PR.
+# A lock lights-out resolved for a repository that pins none says so in its
+# header; a change to what its manifest declares is NO-GO until init
+# resolves it again (docs/adr/0156 §3).
 # The judgement is core/gates/deps.py (docs/adr/0084).
 set -eu
 name=deps

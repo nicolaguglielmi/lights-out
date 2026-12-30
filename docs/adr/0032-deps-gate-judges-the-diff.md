@@ -1,6 +1,7 @@
 # ADR 0032 — The deps gate judges what the diff introduces; advisories already in the base are reported, not gating
 
 - Status: accepted (amends ADR 0015 §5 [the verdict is on the advisories the diff introduces, not on every advisory in the lockfiles at HEAD; the `[[IgnoredVulns]]` escape hatch is no longer the first answer to an overnight advisory]; consistent with ADR 0029 decision 6 and the mutation gate's ratchet [ADR 0015 §3], which already judges the touched lines against a measured baseline)
+- Amended by [ADR 0156](0156-python-without-a-lockfile.md) (2026-12-30): a lock whose header says lights-out resolved it is judged the same way after one check, that its manifest still declares what it was resolved from; its GO line says so
 - Date: 2026-11-02
 - Milestone: before the legacy experiment (plan §14)
 
