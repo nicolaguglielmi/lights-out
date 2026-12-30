@@ -52,7 +52,9 @@ esc=$(printf '\033')
 # rule id, say FINDING-R1; the marker is written as a character class here
 # so that the stub does not flag itself. It scans the current directory and
 # prints items with `file` relative to it; the report goes to stderr. With
-# STUB_LOG set it records where it ran.
+# STUB_LOG set it records where it ran. STUB_LOG goes in the command, in
+# front of the stub: the command gets nothing of the gate's environment but
+# what a toolchain needs (docs/adr/0042, amendment 2026-12-30).
 cat > "$t/stub-new.sh" <<'STUB'
 [ -z "${STUB_LOG:-}" ] || pwd -P >> "$STUB_LOG"
 echo "stub: scanned $(pwd -P)" >&2
@@ -159,7 +161,7 @@ pad > "$r/a.py"
 base=$(commit base)
 printf 'danger FINDING-R1 here\n' > "$r/b.py"
 head=$(commit add)
-run "$base" "$head" "$r" "" "$new" STUB_LOG="$t/log-a"
+run "$base" "$head" "$r" "" "STUB_LOG=$t/log-a $new"
 check a-adds 1 "$(line_new 1)"
 jcheck a-json "$gout/sast.json" '.new | length' 1
 jcheck a-json "$gout/sast.json" '.inherited | length' 0
@@ -227,7 +229,7 @@ base=$(commit base)
 printf 'x = 1\n' > "$r/a.py"
 head=$(commit fix)
 rm -f "$t/log-e"
-run "$base" "$head" "$r" "" "$new" STUB_LOG="$t/log-e"
+run "$base" "$head" "$r" "" "STUB_LOG=$t/log-e $new"
 # The ADR words a GO with nothing new; a clean HEAD is also the whole-tree
 # GO of an old runner. Either line is a GO here.
 check e-clean 0 "$(line_none 0)" "GO: sast — in workbench"
