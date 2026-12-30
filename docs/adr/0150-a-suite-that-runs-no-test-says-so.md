@@ -2,6 +2,7 @@
 
 - Status: accepted (the owner approved the plan and the board target, c = 4, on 2026-12-26)
 - Amended 2026-12-26 (the follow-up §2 names): the seven runners it left unchanged were measured. Kotlin takes the Java rule; Go, .NET, PHP, Ruby, Rust and Swift stay unchanged; the Python runners' `select.py` is renamed `reach.py`. See "Amendment 2026-12-26" at the end.
+- Amended by [ADR 0154](0154-a-first-suite-proposed-as-a-ticket.md) (2026-12-30): §3's next step gains a second way on, the first-suite ticket `init` writes into the contract on `no-tests`
 - Date: 2026-12-26
 - Milestone: M107
 - Amends: [ADR 0143](0143-real-repository-fixes.md) §1 (a fifth reason) and §5 (npm's placeholder has a reason of its own, and is still not fixed); [ADR 0042](0042-gates-anywhere-init-and-the-toolchain-contract.md) §1 (a runner that exits non-zero may end with one error line)
