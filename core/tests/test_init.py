@@ -654,8 +654,9 @@ class PytestWhereTheProjectDeclaresItTest(unittest.TestCase):
 
 class PythonRefusalsThatStayTest(unittest.TestCase):
     def test_a_pyproject_without_uv_lock_is_refused_naming_the_command(self):
-        """docs/adr/0143 §5, no fix: the deps gate needs pinned versions
-        (ADR 0015 §5), and the refusal names the command."""
+        """docs/adr/0143 §5: infer_python itself, the uv.lock path, still
+        refuses and names the command; init sends a pyproject.toml without
+        uv.lock to the fallbacks instead (docs/adr/0156)."""
         root = _pytest_repo(self, 'dependencies = ["requests"]\n')
         os.remove(os.path.join(root, "uv.lock"))
         with self.assertRaises(Undraftable) as ctx:
@@ -726,6 +727,9 @@ class _Host:
 
     def __call__(self, argv, *args, **kwargs):
         if argv[:2] == ["git", "-C"]:
+            return _REAL_RUN(argv, *args, **kwargs)
+        if os.path.basename(argv[0]) == "uv":
+            # init resolving a lock for a repository that pins none (docs/adr/0156 §2)
             return _REAL_RUN(argv, *args, **kwargs)
         if argv[-2:] == ["core.gates.toolchain", "preflight"]:
             if self.real_preflight:
@@ -914,12 +918,14 @@ class InitStillRefusesTest(InitWithoutABaselineBase):
         self.assertEqual(r.host.baseline_envs, [], "no baseline was measured")
         self.assertEqual(r.host.contract_checks, 0)
 
-    def test_a_python_project_with_no_lock_is_still_refused(self):
+    def test_a_python_project_that_declares_nothing_to_resolve_is_still_refused(self):
+        """docs/adr/0156 §2: no lock and no [project] table, nothing to resolve."""
         repo = Repo(self)
-        repo.commit({"pyproject.toml": '[project]\nname = "demo"\n', "demo/__init__.py": ""}, "initial")
+        repo.commit({"pyproject.toml": "[tool.ruff]\nline-length = 100\n", "demo/__init__.py": ""}, "initial")
         r = self.drive(repo=repo)
         self.assertEqual(r.rc, 1)
-        self.assertIn("uv.lock", r.out)
+        self.assertIn("[project]", r.out)
+        self.assertEqual(r.host.baseline_envs, [], "no baseline was measured")
 
     def test_no_engine_socket_is_refused_and_the_refusal_names_engine(self):
         r = self.drive(repo=_go_repo(self), real_preflight=True)
@@ -934,6 +940,93 @@ class InitStillRefusesTest(InitWithoutABaselineBase):
         self.assertEqual(r.rc, 1)
         self.assertNotIn("no mutation baseline", r.out)
         self.assertEqual(len(r.out.splitlines()), 1)
+
+
+# --- docs/adr/0156 §2: a lock resolved for a repository that pins none -----
+
+
+def _no_lock_repo(test, files=None):
+    repo = Repo(test)
+    repo.commit(
+        files
+        or {
+            "pyproject.toml": '[project]\nname = "demo"\nversion = "0.1.0"\nrequires-python = ">=3.13"\ndependencies = []\n',
+            "demo/__init__.py": "def one():\n    return 1\n",
+            "tests/test_demo.py": "def test_ok():\n    assert True\n",
+        },
+        "initial",
+    )
+    return repo
+
+
+class InitResolvesALockTest(InitWithoutABaselineBase):
+    """docs/adr/0156 §2: no uv.lock, poetry.lock, pdm.lock, Pipfile.lock or
+    fully pinned requirements.txt: init resolves the manifest with uv into
+    the contract, never into the repository's tree; the lock's header and
+    WORKLOAD_LOCKFILES's provenance say lights-out resolved it, and so do
+    init's stderr and its one line."""
+
+    def test_the_lock_is_in_the_contract_and_declares_what_it_was_resolved_from(self):
+        from core import resolved_lock
+
+        r = self.drive(repo=_no_lock_repo(self))
+        self.assertEqual(r.rc, 0, r.out + r.err)
+        with open(os.path.join(r.contract, "resolved-requirements.txt"), encoding="utf-8") as fh:
+            text = fh.read()
+        first = text.splitlines()[0]
+        self.assertIn("lights-out resolved", first)
+        self.assertIn("not one this repository pins", first)
+        self.assertIn(r.repo.git("rev-parse", "--short", "HEAD"), text)
+        with open(os.path.join(r.repo.dir, "pyproject.toml"), "rb") as fh:
+            want = ("pyproject.toml", resolved_lock.fingerprint("pyproject.toml", fh.read()))
+        self.assertEqual(resolved_lock.declared(text), want)
+
+    def test_workload_env_names_it_under_a_resolved_provenance(self):
+        r = self.drive(repo=_no_lock_repo(self))
+        values, blocks = parse(r.workload_env)
+        self.assertEqual(values["WORKLOAD_LOCKFILES"], ".lights-out/resolved-requirements.txt")
+        provenance = "\n".join(blocks["WORKLOAD_LOCKFILES"])
+        self.assertIn("# Provenance, resolved:", provenance)
+        self.assertIn("not one the repository pins", provenance)
+        self.assertIn("--with-requirements .lights-out/resolved-requirements.txt", values["TEST_CMD"])
+        self.assertEqual(set(values), KEYS)
+
+    def test_init_says_so_on_stderr_and_in_its_one_line(self):
+        r = self.drive(repo=_no_lock_repo(self))
+        self.assertEqual(len(r.out.splitlines()), 1, r.out)
+        self.assertIn("the deps gate on a lock lights-out resolved, not one the repository pins", r.out)
+        self.assertIn("the dependency gate judges a lock lights-out resolved, not one the repository pins", r.err)
+
+    def test_the_repository_tree_is_left_alone(self):
+        r = self.drive(repo=_no_lock_repo(self))
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual(r.repo.git("status", "--porcelain", "--ignored"), "")
+
+    def test_a_manifest_uv_cannot_resolve_is_refused_with_uv_s_error_and_nothing_is_written(self):
+        repo = _no_lock_repo(self, {"requirements.txt": "flask >=< 2\n", "demo/__init__.py": ""})
+        r = self.drive(repo=repo)
+        self.assertEqual(r.rc, 1)
+        self.assertIn("uv could not resolve requirements.txt", r.out)
+        self.assertEqual(os.listdir(r.contract), [])
+        self.assertEqual(r.host.baseline_envs, [])
+
+    def test_a_repository_with_its_own_lock_gets_no_resolved_lock(self):
+        r = self.drive()
+        self.assertFalse(os.path.exists(os.path.join(r.contract, "resolved-requirements.txt")))
+        self.assertNotIn("lights-out resolved", r.out)
+        self.assertNotIn("init: deps:", r.err)
+
+    def test_a_lock_committed_later_replaces_the_resolved_one_on_the_next_init(self):
+        repo = _no_lock_repo(self)
+        first = self.drive(repo=repo)
+        self.assertTrue(os.path.exists(os.path.join(first.contract, "resolved-requirements.txt")))
+        repo.commit({"requirements.txt": "requests==2.32.5\n"}, "pin")
+        out = io.StringIO()
+        from core import init as init_mod
+
+        with redirect_stderr(out):
+            init_mod.write_draft(repo.dir, first.contract, "stacks", "2026-12-30", "abc1234")
+        self.assertFalse(os.path.exists(os.path.join(first.contract, "resolved-requirements.txt")))
 
 
 # --- docs/adr/0143 §2: the default baseline stops after 900 s ---------------

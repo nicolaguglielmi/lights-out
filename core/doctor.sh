@@ -6,7 +6,9 @@
 # One stderr line per item: the engine (it answers; podman's machine and
 # API socket), git, the workbench image, the plane's host ports (free, or
 # held by the lights-out compose project itself), and the key the chosen
-# profile needs (named, never shown). Then the one stdout line of the gate
+# profile needs (named, never shown), and on an attached repository the
+# lock its deps gate judges when lights-out resolved it (docs/adr/0156).
+# Then the one stdout line of the gate
 # output contract: GO, or NO-GO naming the items that fail. Uses only what
 # the host prerequisites guarantee (an engine, git, a POSIX shell); a port
 # probe uses nc, lsof or ss when the host has one and says when it has none.
@@ -177,6 +179,16 @@ else
       item key "ok, $need set in .env for $profile ($provider, $harness)"
     fi
   fi
+fi
+
+# The lock the attached repository's deps gate judges, when lights-out
+# resolved it because the repository pins none (docs/adr/0156 §2): said,
+# never a failure. ./go passes the contract as WORKLOAD_CONTRACT.
+lock=${WORKLOAD_CONTRACT:-}/resolved-requirements.txt
+if [ -n "${WORKLOAD_CONTRACT:-}" ] && [ -f "$lock" ]; then
+  from=$(sed -n 's/^# lights-out-resolved-from: \([^ ]*\) .*/\1/p' "$lock" | head -n 1)
+  on=$(sed -n 's/^# lights-out init resolved .* on \([0-9][0-9-]*\) at .*/\1/p' "$lock" | head -n 1)
+  item deps "ok, the dependency gate judges resolved-requirements.txt, a lock lights-out resolved${on:+ on $on} from ${from:-the manifest}, not one the repository pins (docs/adr/0156)"
 fi
 
 [ -n "$level" ] || { [ -z "$bad" ] || nogo "${bad# }"; go; }

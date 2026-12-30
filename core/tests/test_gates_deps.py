@@ -170,3 +170,75 @@ class DepsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResolvedLockTest(unittest.TestCase):
+    """docs/adr/0156 §3: a lock whose header says lights-out resolved it is
+    scanned like any other, after one check. The manifest it was resolved
+    from, read at HEAD, must declare what it declared then; a change to it,
+    or its absence, is NO-GO naming init. The GO line and stderr say the
+    lock is lights-out's, not the repository's."""
+
+    LOCK = "contract/resolved-requirements.txt"
+    PYPROJECT = '[project]\nname = "demo"\ndependencies = ["httpx"]\n'
+
+    def setUp(self):
+        self.repo = Repo(self)
+        self.out = tempfile.mkdtemp()
+        self.env = {"WORKLOAD": self.repo.dir, "WORKLOAD_LOCKFILES": self.LOCK, "GATES_OUT": self.out}
+
+    def lock(self, manifest, data, body="httpx==0.28.1\n"):
+        from core import resolved_lock
+
+        fp = resolved_lock.fingerprint(manifest, data.encode())
+        return resolved_lock.header(manifest, fp, "2026-12-30", "abc1234", "uv 0.12.13", "3.13", "") + body
+
+    gate = DepsTest.gate
+
+    def test_a_change_that_leaves_the_manifest_alone_is_judged_and_said_resolved(self):
+        base = self.repo.commit({"pyproject.toml": self.PYPROJECT, self.LOCK: self.lock("pyproject.toml", self.PYPROJECT)})
+        head = self.repo.commit({"demo.py": "x = 1\n"})
+        verdict, detail = self.gate(base, head)
+        self.assertEqual(verdict, "GO")
+        self.assertIn("a lock lights-out resolved", detail)
+        self.assertIn("the repository pins none", detail)
+        self.assertIn(self.LOCK, detail)
+        self.assertIn("not one the repository pins", self.err)
+
+    def test_a_change_elsewhere_in_pyproject_is_not_a_change_to_what_it_declares(self):
+        base = self.repo.commit({"pyproject.toml": self.PYPROJECT, self.LOCK: self.lock("pyproject.toml", self.PYPROJECT)})
+        head = self.repo.commit({"pyproject.toml": self.PYPROJECT + "\n[tool.ruff]\nline-length = 100\n"})
+        self.assertEqual(self.gate(base, head)[0], "GO")
+
+    def test_a_new_dependency_without_a_new_resolution_is_no_go_naming_init(self):
+        base = self.repo.commit({"pyproject.toml": self.PYPROJECT, self.LOCK: self.lock("pyproject.toml", self.PYPROJECT)})
+        head = self.repo.commit({"pyproject.toml": self.PYPROJECT.replace('["httpx"]', '["httpx", "flask"]')})
+        scanner = FakeScanner()
+        verdict, reason = self.gate(base, head, scanner)
+        self.assertEqual(verdict, "NO-GO")
+        self.assertIn("pyproject.toml", reason)
+        self.assertIn("init", reason)
+        self.assertEqual(scanner.calls, [], "a stale lock is not scanned")
+
+    def test_any_byte_of_a_requirements_manifest_counts(self):
+        reqs = "httpx\n"
+        base = self.repo.commit({"requirements.txt": reqs, self.LOCK: self.lock("requirements.txt", reqs)})
+        head = self.repo.commit({"requirements.txt": "httpx>=0.28\n"})
+        self.assertEqual(self.gate(base, head)[0], "NO-GO")
+
+    def test_a_manifest_gone_at_head_is_no_go(self):
+        reqs = "httpx\n"
+        base = self.repo.commit({"requirements.txt": reqs, self.LOCK: self.lock("requirements.txt", reqs)})
+        self.repo.git("rm", "-q", "requirements.txt")
+        self.repo.git("commit", "-q", "-m", "drop")
+        head = self.repo.git("rev-parse", "HEAD")
+        verdict, reason = self.gate(base, head)
+        self.assertEqual(verdict, "NO-GO")
+        self.assertIn("requirements.txt", reason)
+
+    def test_a_repository_lock_says_nothing_about_resolution(self):
+        self.env["WORKLOAD_LOCKFILES"] = "uv.lock"
+        base = self.repo.commit({"uv.lock": "clean\n"})
+        head = self.repo.commit({"uv.lock": "clean too\n"})
+        self.assertEqual(self.gate(base, head), ("GO", None))
+        self.assertNotIn("resolved", self.err)

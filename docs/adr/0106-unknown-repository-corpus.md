@@ -1,6 +1,7 @@
 # ADR 0106 — Unknown-repository verification corpus and nightly workflow
 
 - Status: accepted
+- Amended by [ADR 0156](0156-python-without-a-lockfile.md) (2026-12-30): the two Python negatives become positive shapes, with pdm, Pipenv and two new negatives the corpus has 40 shapes; `full_files` adds what only the full mode can fetch
 - Date: 2026-11-24
 - Milestone: M70
 

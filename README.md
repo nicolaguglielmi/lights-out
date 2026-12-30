@@ -110,7 +110,7 @@ cd lights-out
 ./go cloud-setup     # stage Terraform and OIDC workflows for a cloud Delivery plugin: CLOUD=<provider> [SLO_MODE=proxy|otel]
 ./go registry-conformance  # six-case Registry suite on REGISTRY (zot or oci-registry)
 ./go flags-conformance     # six-case Flags suite on FLAGS (flags-file, flags-http, or flagd)
-./go corpus          # verify 36 synthetic repository shapes across eleven stacks, monorepos and stateful templates
+./go corpus          # verify 40 synthetic repository shapes across eleven stacks, monorepos and stateful templates
 ./go watch           # continuous tower orchestrator draining EVENT_BUS: [ONCE=1] [POLL_S=<sec>]
 ./go alert-webhook   # normalize an alert JSON payload or serve a fail-closed HTTP webhook on localhost:8097: [ALERT_FILE=<json>]
 ./go auto-incident   # generate a deterministic incident JSON from a rolled-back .crew/release.json

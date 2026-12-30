@@ -260,6 +260,9 @@ esac
 # doctor diagnoses the engine itself, so it runs before ./go requires one
 # (docs/adr/0045 §4).
 if [ "$cmd" = doctor ]; then
+  # The attached repository's contract, for the lock its deps gate judges
+  # (docs/adr/0156 §2).
+  [ ! -d "$attached/.git" ] || export WORKLOAD_CONTRACT="$attached/.lights-out"
   exec sh "$here/core/doctor.sh" "$@"
 fi
 

@@ -93,12 +93,24 @@ Known limits today, before you start:
   Otherwise it drafts the gates half only; review and customize `smoke.sh`,
   `load.sh` and any database migrations or app flags before production rollout.
 - **Eleven stacks supported.** Init infers Python (`uv.lock` with `pytest` or
-  stdlib `unittest`, `poetry.lock`, or pinned `requirements.txt`), JavaScript
+  stdlib `unittest`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, or pinned
+  `requirements.txt`; with no lock, a lock lights-out resolves, below), JavaScript
   (`package-lock.json`), TypeScript (`tsconfig.json`), Go (`go.mod` +
   `go.sum`, which a go.mod with no `require` does not need)
   ([ADR 0102](adr/0102-more-stacks-go-typescript-python-fallbacks.md))
   and seven more (`stacks/` lists them: dotnet, java, kotlin, php, ruby, rust,
-  swift), verified on 36 synthetic shapes by `./go corpus` ([ADR 0106](adr/0106-unknown-repository-corpus.md)).
+  swift), verified on 40 synthetic shapes by `./go corpus` ([ADR 0106](adr/0106-unknown-repository-corpus.md)).
+- **Python without a lock.** A `pyproject.toml` with no lock beside it, or a
+  `requirements.txt` that pins nothing, is no longer refused: init resolves it
+  with uv, inside the toolchain, for the toolchain's Python on every platform,
+  into `resolved-requirements.txt` in `.lights-out/`, never into your tree. Its
+  header says lights-out resolved it, when, at which commit and from which
+  manifest; `WORKLOAD_LOCKFILES` names it under `# Provenance, resolved:`, and
+  init's line and `doctor` say the dependency gate judges a lock lights-out
+  resolved, not one the repository pins. A change to what the manifest
+  declares is a `deps` NO-GO until init resolves again: commit a lock of your
+  own (`uv lock`, `poetry lock`, `pdm lock`, `pipenv lock`) to leave this
+  behind ([ADR 0156](adr/0156-python-without-a-lockfile.md)).
   Real repositories are harder: [the board](scoreboard/real-repos.md) shows
   how far eight of them get.
   For any other layout it names what it looked for and stops.
@@ -208,6 +220,7 @@ first.
 | `worker.md` | The dev-worker's brief: `## Scope` (the paths it may change) and `## Tests` (the exact command, and where to run it) |
 | `policy.env` | Your thresholds. A draft overrides none: every threshold is the platform default (section 3) |
 | `runners/` | The stack's runners, copied from `stacks/<stack>/runners/`: cosmic-ray and bandit for python, StrykerJS and eslint-plugin-security for javascript/typescript, and stdlib AST SAST/mutation for go. Each JS/Python set is pinned by its own lockfile |
+| `resolved-requirements.txt` | Python only, when the repository pins no lock: the lock init resolved with uv, its header saying so ([ADR 0156](adr/0156-python-without-a-lockfile.md)) |
 
 Init also lists, on stderr, every secret gitleaks finds in your history,
 each with its fingerprint. The secrets gate judges the whole history: a key
@@ -285,14 +298,14 @@ NO-GO that names the socket. It never falls back to the workbench.
 
 ### What init infers, and from what
 
-- **The stack & monorepo root.** Set `INIT_SERVICE=<subdir>` to target a sub-service inside a monorepo (ambiguous multi-service roots refuse cleanly until `INIT_SERVICE=` is set; [ADR 0110](adr/0110-stateful-monorepo-rust-java-and-js-managers.md)). Under the selected root, `init` infers Python (`uv.lock`, `poetry.lock`, or pinned `requirements.txt`), JavaScript (`package.json` with `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`), TypeScript (`tsconfig.json`), Go (`go.mod` + `go.sum`), Rust (`Cargo.toml` + `Cargo.lock`), or Java (Maven/Gradle with lockfiles/wrappers; `workloads/minimal-rust/`, `workloads/minimal-java/`). Missing lockfiles or binary `bun.lockb` fail closed naming the exact fix.
+- **The stack & monorepo root.** Set `INIT_SERVICE=<subdir>` to target a sub-service inside a monorepo (ambiguous multi-service roots refuse cleanly until `INIT_SERVICE=` is set; [ADR 0110](adr/0110-stateful-monorepo-rust-java-and-js-managers.md)). Under the selected root, `init` infers Python (`uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, or pinned `requirements.txt`, else a lock it resolves, [ADR 0156](adr/0156-python-without-a-lockfile.md)), JavaScript (`package.json` with `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`), TypeScript (`tsconfig.json`), Go (`go.mod` + `go.sum`), Rust (`Cargo.toml` + `Cargo.lock`), or Java (Maven/Gradle with lockfiles/wrappers; `workloads/minimal-rust/`, `workloads/minimal-java/`). Missing lockfiles or binary `bun.lockb` fail closed naming the exact fix.
 - **The scope for Go and JavaScript.** For Go it is `.`: the module, every
   package below `go.mod`. For JavaScript without `src/` or `lib/` it is the
   directory of `package.json`'s `main`, or of `index.js` if that file is
   committed; otherwise init refuses. With scope `.` the runners leave out
   tests, `node_modules` and `.lights-out/`
   ([ADR 0143](adr/0143-real-repository-fixes.md) §5).
-- **`WORKLOAD_LOCKFILES`.** Lockfiles discovered at the root or under `INIT_SERVICE`.
+- **`WORKLOAD_LOCKFILES`.** Lockfiles discovered at the root or under `INIT_SERVICE`; for a Python repository that pins none, `resolved-requirements.txt` in `.lights-out/`, the lock init resolved (ADR 0156).
 - **`WORKLOAD_MUTATION_SCOPE`, `WORKLOAD_TEST_ROOT`, `TEST_CMD`, `TOOLCHAIN_IMAGE`.** Derived from the stack and monorepo sub-service path (`TEST_CMD` supports `pnpm`, `yarn`, `bun`, `cargo test`, `mvn test`, `gradle test`, Go, pytest, unittest, npm, node). Where a runtime range exceeds the workbench's default toolchains, `init` names an image tag to pin by digest before committing.
 - **Plane hints (`core/init_plane.py`).** When `Containerfile` or `Dockerfile` exists (under `INIT_SERVICE` or root), `init` also detects `postgres`, `redis`, and `mysql` hints from non-comment lines in `.env.example` / compose files and emits commented `crew-*`, `x-crew-worker`, and `migrate` snippets in `compose.yaml`, `SMOKE_AUTH_HEADER` support in `smoke.sh` and `load.sh`, and commented `crew-egress.txt.example`.
 - **`SAST_CMD` and `MUTATION_CMD`.** The stack's runners over the scope, read

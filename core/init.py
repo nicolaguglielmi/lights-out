@@ -34,12 +34,13 @@ import tomllib
 from datetime import date, datetime, timezone
 
 try:
-    from . import first_suite, init_apply, init_ci, init_plane
+    from . import first_suite, init_apply, init_ci, init_plane, resolved_lock
 except ImportError:  # run as a script: core/ is sys.path[0]
     import first_suite
     import init_apply
     import init_ci
     import init_plane
+    import resolved_lock
 
 WORKBENCH_PYTHON = (3, 13)
 WORKBENCH_NODE = 24
@@ -391,16 +392,12 @@ def _infer_single_dir(repo, runners_dir, workspace_root=None):
 
     has_pyproject = os.path.isfile(os.path.join(repo, "pyproject.toml"))
     has_uv = os.path.isfile(os.path.join(repo, "uv.lock"))
-    has_poetry = os.path.isfile(os.path.join(repo, "poetry.lock"))
-    has_reqs = os.path.isfile(os.path.join(repo, "requirements.txt"))
-    if has_pyproject:
-        if has_uv:
-            return infer_python(repo, runners_dir=runners_dir)
-        if has_poetry or has_reqs:
-            return stacks.infer_python_fallback(repo, runners_dir=runners_dir)
+    if has_pyproject and has_uv:
         return infer_python(repo, runners_dir=runners_dir)
-    if has_reqs:
-        return stacks.infer_python_fallback(repo, runners_dir=runners_dir)
+    # poetry.lock, pdm.lock, Pipfile.lock, requirements.txt, or a lock init
+    # resolves (docs/adr/0102 §1, 0156).
+    if has_pyproject or any(os.path.isfile(os.path.join(repo, m)) for m in ("requirements.txt", "Pipfile")):
+        return stacks.infer_python_fallback(repo, runners_dir=runners_dir, workspace_root=workspace_root)
     if os.path.isfile(os.path.join(repo, "go.mod")):
         return stacks.infer_go(repo, runners_dir=runners_dir)
     if os.path.isfile(os.path.join(repo, "Cargo.toml")):
@@ -426,7 +423,7 @@ def _infer_single_dir(repo, runners_dir, workspace_root=None):
             return stacks.infer_typescript(repo, runners_dir=runners_dir, workspace_root=workspace_root)
         return stacks.infer_javascript(repo, runners_dir=runners_dir, workspace_root=workspace_root)
     raise Undraftable(
-        "no stack found: looked for pyproject.toml / requirements.txt (python), "
+        "no stack found: looked for pyproject.toml / requirements.txt / Pipfile (python), "
         "go.mod (go), Cargo.toml (rust), pom.xml / build.gradle (java/kotlin), "
         "*.csproj / *.sln (dotnet), Package.swift (swift), composer.json (php), "
         "Gemfile (ruby), and package.json (typescript/javascript) at the root"
@@ -522,7 +519,7 @@ def render_workload_env(d, committed, today, commit, plane=None, incremental_bas
     else:
         baseline_prov = "measurement: not yet measured; ./go init measures it (docs/adr/0042 §6)"
     key("MUTATION_BASELINE", "", baseline_prov)
-    key("WORKLOAD_LOCKFILES", d["lockfiles"], f"inferred: {d['lockfiles_evidence']}")
+    key("WORKLOAD_LOCKFILES", d["lockfiles"], f"{'resolved' if d.get('resolve') else 'inferred'}: {d['lockfiles_evidence']}")
     key("WORKLOAD_MUTATION_SCOPE", d["scope"], f"inferred: {d['scope_evidence']}")
     key("WORKLOAD_TEST_ROOT", d["test_root"], f"inferred: {d['test_root_evidence']}")
     key("WORKLOAD_TEST_PATHS", d["test_paths"], f"default: {d['test_paths_evidence']}")
@@ -575,6 +572,15 @@ def _write_draft_with_info(repo, out, stacks, today, commit, service=None, basel
     if not os.path.isdir(repo):
         raise Undraftable(f"{repo} is not a directory")
     d = infer(repo, service=service)
+    resolved = None
+    if d.get("resolve"):
+        # No lock in the repository: one resolved into the contract, and
+        # declared there (docs/adr/0156 §2).
+        r = d["resolve"]
+        try:
+            resolved = resolved_lock.resolve(repo, r["recorded"], r["python"], today, commit, groups=r["groups"])
+        except (resolved_lock.Unresolvable, OSError) as exc:
+            raise Undraftable(str(exc)) from None
     incremental_baseline = (
         init_apply.select_incremental_scope(repo, d["scope"], max_files=baseline_max_files)
         if baseline_mode == "incremental"
@@ -607,8 +613,21 @@ def _write_draft_with_info(repo, out, stacks, today, commit, service=None, basel
         fh.write(render_worker_md(d, os.path.basename(repo.rstrip("/")), today))
     with open(os.path.join(out, "policy.env"), "w") as fh:
         fh.write(render_policy_env(today))
+    lock_path = os.path.join(out, resolved_lock.NAME)
+    if resolved is not None:
+        with open(lock_path, "w") as fh:
+            fh.write(resolved)
+    elif os.path.isfile(lock_path):
+        os.remove(lock_path)
     for note in d["notes"]:
         print(f"init: {note}", file=sys.stderr)
+    if resolved is not None:
+        print(
+            f"init: deps: {d['resolve']['recorded']} pins no lock, so lights-out resolved {d['resolve']['lock']} "
+            f"with uv for Python {d['resolve']['python']}: the dependency gate judges a lock lights-out resolved, "
+            "not one the repository pins (docs/adr/0156)",
+            file=sys.stderr,
+        )
     if incremental_baseline is not None:
         print(f"init: {incremental_baseline.provenance}", file=sys.stderr)
         if incremental_baseline.mutation_lines:
@@ -1210,16 +1229,22 @@ def run_driver(argv, env):
             target_workload, applied_files, "chore: apply contract files to .lights-out"
         )
 
+    # The lock the deps gate judges, when lights-out resolved it (docs/adr/0156 §2).
+    deps_note = (
+        ", the deps gate on a lock lights-out resolved, not one the repository pins"
+        if os.path.isfile(os.path.join(target_contract, resolved_lock.NAME))
+        else ""
+    )
     if apply_mode:
         meta = [f"{len(applied_files)} file(s)"]
         if active_branch:
             meta.append(f"branch={active_branch}")
         if commit_sha:
             meta.append(f"commit={commit_sha[:7]}")
-        where_line = f"{stack}, applied to {target_contract} ({', '.join(meta)})"
+        where_line = f"{stack}{deps_note}, applied to {target_contract} ({', '.join(meta)})"
         tail = ""
     else:
-        where_line = f"{stack}, draft in {target_contract}"
+        where_line = f"{stack}{deps_note}, draft in {target_contract}"
         tail = "; copy .lights-out/ into your repository and commit it"
         # A .gitignore with ".*" ignores the contract too: say how to commit
         # it rather than leave git's refusal to be found (docs/adr/0143 §5).
