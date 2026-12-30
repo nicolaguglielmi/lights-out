@@ -11,7 +11,12 @@ socket an engine form needs and the plane half a compose form needs, and
 prints where the command will run: the text a gate puts on its GO line
 (docs/adr/0042 §3), also written to $GATES_OUT/toolchain.where for `make
 gates`' own line. `run` runs CMD, one `sh -c` line, with MUTATION_LINES
-carried into CMD's environment and nothing else of the gate's. CMD's stdout
+carried into CMD's environment and nothing of lights-out's (docs/adr/0042,
+amendment 2026-12-30): the engine forms pass the gate's environment to
+docker-compose only, never to the container, and write `$` as `$$` in the
+compose file they generate; the workbench form keeps the names KEEP and
+KEEP_PREFIXES list, never a credential-shaped one, and of git's
+environment-scoped config only its safe.directory entries. CMD's stdout
 is the caller's stdout (a gate captures it: the runner's one JSON line), its
 stderr passes through, and the exit is CMD's -- or 125, with one
 "toolchain:" line on stderr, when the form is malformed or an image build
@@ -24,7 +29,9 @@ Three forms of TOOLCHAIN_IMAGE:
                        under .crew/cache/ of the caller's directory and the
                        repository's venv outside its tree.
                        UV_PYTHON_DOWNLOADS=never: a Python the workbench lacks
-                       fails loudly instead of being downloaded. Under
+                       fails loudly instead of being downloaded. Not a
+                       sandbox: CMD shares the gate's container and files.
+                       Under
                        TOOLCHAIN_ISOLATE=1 (core/steps/ci.sh: the tower never
                        runs a PR's tests in its own container) it is the image
                        form below on the workbench image.
@@ -121,6 +128,66 @@ def preflight(env):
     return where
 
 
+# What the workbench form keeps of the gate's environment (docs/adr/0042,
+# amendment 2026-12-30): exact names, then families by prefix. Where each
+# comes from is in the amendment.
+KEEP = frozenset((
+    # The process: POSIX.1-2017 chapter 8, with USER and LANGUAGE.
+    "PATH", "HOME", "USER", "LOGNAME", "TERM", "TMPDIR", "TZ", "LANG", "LANGUAGE",
+    # The network: what podman passes into a container from the host
+    # (podman-run(1), --http-proxy), and the trust stores of OpenSSL,
+    # requests and curl.
+    "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "ftp_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+    # The CI marker every CI service sets.
+    "CI",
+    # The workbench and gates images' own ENV, lights-out's and git's aside.
+    "DEBIAN_FRONTEND",
+    # The stacks' homes and caches (stacks/).
+    "JAVA_HOME", "MAVEN_OPTS", "GRADLE_USER_HOME", "GOPATH", "GOROOT", "GOCACHE", "GOMODCACHE", "GOFLAGS",
+    "GOPROXY", "CARGO_HOME", "RUSTUP_HOME", "GEM_HOME", "GEM_PATH", "COMPOSER_HOME",
+))
+KEEP_PREFIXES = ("LC_", "PYTHON", "PIP_", "UV_", "NODE_", "npm_config_", "NPM_CONFIG_", "DOTNET_")
+CREDENTIAL = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL")
+
+
+def credential(name):
+    """True for a name that looks like a credential, kept family or not."""
+    upper = name.upper()
+    return bool(CREDENTIAL.search(upper)) or "AUTH" in upper.split("_")
+
+
+def git_safe_directories(env):
+    """The safe.directory entries of git's environment-scoped config
+    (GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>), renumbered
+    from 0; nothing when there are none."""
+    try:
+        count = int(env.get("GIT_CONFIG_COUNT", "0"))
+    except ValueError:
+        count = 0
+    values = [env.get("GIT_CONFIG_VALUE_%d" % i, "") for i in range(count)
+              if env.get("GIT_CONFIG_KEY_%d" % i, "").lower() == "safe.directory"]
+    out = {}
+    for i, value in enumerate(values):
+        out["GIT_CONFIG_KEY_%d" % i] = "safe.directory"
+        out["GIT_CONFIG_VALUE_%d" % i] = value
+    if values:
+        out["GIT_CONFIG_COUNT"] = str(len(values))
+    return out
+
+
+def workbench_env(env, cache):
+    """CMD's environment in the workbench form: the kept names of ENV that
+    do not look like a credential, git's safe.directory entries, then the
+    toolchain's own settings."""
+    run_env = {k: v for k, v in env.items() if (k in KEEP or k.startswith(KEEP_PREFIXES)) and not credential(k)}
+    run_env.update(git_safe_directories(env))
+    run_env.update(MUTATION_LINES=env.get("MUTATION_LINES", ""), UV_PYTHON_DOWNLOADS="never", UV_LINK_MODE="copy",
+                   UV_CACHE_DIR=cache + "/uv", UV_PROJECT_ENVIRONMENT=venv_dir(cache, env["WORKLOAD"]),
+                   npm_config_cache=cache + "/npm", NO_COLOR="1")
+    return run_env
+
+
 def venv_dir(cache, workload):
     """The workload's venv under the cache, one per workload, outside its tree."""
     return "%s/venv/%d" % (cache, zlib.crc32(os.path.realpath(workload).encode()))
@@ -143,9 +210,17 @@ def runners_need_python(contract):
     return any(f.endswith(".py") for _, _, files in os.walk(runners) for f in files)
 
 
+def literal(value):
+    """VALUE as compose reads it literally: every `$` doubled, so compose
+    interpolates nothing of its own environment, the gate's, into it."""
+    return value.replace("$", "$$")
+
+
 def image_files(ref, context, containerfile, test_root, mutation_lines, python3=False):
     """(Containerfile, compose.yaml) of the throwaway image: build context the
     workload's root, nothing of the host mounted, the caches named volumes."""
+    context, containerfile, test_root, mutation_lines = map(literal, (context, containerfile, test_root,
+                                                                      mutation_lines))
     cf = "FROM %s\n%sCOPY . /work\nWORKDIR /work\n" % (ref, PYTHON3_LAYER if python3 else "")
     compose = """services:
   toolchain:
@@ -255,10 +330,7 @@ def run(cmd, env, stdout=None):
     if not os.path.isdir(where):
         say("%s is not a directory: the workload's test root (WORKLOAD_TEST_ROOT)" % where)
         return 125
-    run_env = dict(env, MUTATION_LINES=env.get("MUTATION_LINES", ""), UV_PYTHON_DOWNLOADS="never", UV_LINK_MODE="copy",
-                   UV_CACHE_DIR=cache + "/uv", UV_PROJECT_ENVIRONMENT=venv_dir(cache, env["WORKLOAD"]),
-                   npm_config_cache=cache + "/npm", NO_COLOR="1")
-    return proc(["sh", "-c", cmd], cwd=where, env=run_env, stdout=stdout).returncode
+    return proc(["sh", "-c", cmd], cwd=where, env=workbench_env(env, cache), stdout=stdout).returncode
 
 
 def main(argv):

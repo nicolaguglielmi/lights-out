@@ -9,6 +9,7 @@ docker-compose of the test's own on PATH, which records what it was asked.
 """
 
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -509,3 +510,209 @@ class BuildContext(Tmp):
         self.write("main.go")
         self.assertEqual(toolchain.build_context(self.wl, self.wl + "/.contract", os.path.join(self.dir, "ctx")),
                          os.path.realpath(self.wl))
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# CMD prints the names in its environment, never a value.
+NAMES = "awk 'BEGIN { for (k in ENVIRON) print k }'"
+ASSIGNED = re.compile(r"^(?:export[ \t]+|override[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*(?::{1,3}=|\?=|\+=|!=|=)")
+TARGET_ASSIGNED = re.compile(r"^[^\t#=:]+:[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*(?::{1,3}=|\?=|\+=|=)")
+
+
+def assigned(path, target_specific=False):
+    """The names a make or .env file assigns, at the start of a line."""
+    out = set()
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            m = ASSIGNED.match(line) or (target_specific and TARGET_ASSIGNED.match(line))
+            if m:
+                out.add(m.group(1))
+    return out
+
+
+def image_env(path):
+    """{name: value} of a Containerfile's ENV instructions, continuations joined."""
+    out = {}
+    text = open(path, encoding="utf-8").read().replace("\\\n", " ")
+    for line in text.splitlines():
+        line = line.strip()
+        if line.upper().startswith("ENV "):
+            for pair in line[4:].split():
+                name, _, value = pair.partition("=")
+                out[name] = value
+    return out
+
+
+class WorkbenchEnvironment(Run):
+    """docs/adr/0042, amendment 2026-12-30 (M118): in the workbench form CMD
+    gets the kept names of the gate's environment (the process, the network,
+    CI markers, the image's own ENV, the Python and Node toolchains, the
+    stacks' homes), never a credential-shaped name, only the safe.directory
+    entries of git's environment-scoped config, and the toolchain's own
+    settings; nothing of lights-out's."""
+
+    def names(self, **kw):
+        rc, out = self.run_cmd(NAMES, TOOLCHAIN_IMAGE="workbench", **kw)
+        self.assertEqual(rc, 0, out)
+        return set(out.split())
+
+    def values(self, **kw):
+        rc, out = self.run_cmd("env", TOOLCHAIN_IMAGE="workbench", **kw)
+        self.assertEqual(rc, 0, out)
+        return dict(line.split("=", 1) for line in out.splitlines() if "=" in line), out
+
+    def test_a_planted_key_model_and_app_url_do_not_reach_cmd(self):
+        """The acceptance: a .env-style key, the profile's MODEL (empty at
+        L0) and the Makefile's APP_URL, the last two what the agent-PR
+        study's strix#1976 suite read. .env's own names are read from
+        .env.example below."""
+        planted = {"PLANTED_KEY": "fake-value", "MODEL": "", "MODEL_PROVIDER": "provider",
+                   "APP_URL": "http://host.containers.internal:9000"}
+        got = self.names(**planted)
+        self.assertFalse(set(planted) & got, sorted(set(planted) & got))
+        _, out = self.values(**planted)
+        self.assertNotIn("fake-value", out)
+        self.assertNotIn("host.containers.internal:9000", out)
+
+    def test_what_a_toolchain_needs_still_reaches_cmd(self):
+        kept = {"HOME": self.dir, "USER": "someone", "LOGNAME": "someone", "LANG": "C.UTF-8",
+                "LANGUAGE": "en", "LC_ALL": "C.UTF-8", "LC_CTYPE": "C.UTF-8", "TZ": "UTC", "TERM": "xterm",
+                "TMPDIR": self.dir,
+                "HTTP_PROXY": "http://proxy.invalid:3128", "HTTPS_PROXY": "http://proxy.invalid:3128",
+                "FTP_PROXY": "http://proxy.invalid:3128", "NO_PROXY": "localhost,127.0.0.1",
+                "http_proxy": "http://proxy.invalid:3128", "https_proxy": "http://proxy.invalid:3128",
+                "ftp_proxy": "http://proxy.invalid:3128", "no_proxy": "localhost",
+                "SSL_CERT_FILE": "/etc/ssl/a.pem", "SSL_CERT_DIR": "/etc/ssl/certs",
+                "REQUESTS_CA_BUNDLE": "/etc/ssl/a.pem", "CURL_CA_BUNDLE": "/etc/ssl/a.pem",
+                "CI": "true",
+                "DEBIAN_FRONTEND": "noninteractive",
+                "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "PIP_INDEX_URL": "https://pypi.invalid/simple",
+                "UV_INDEX_URL": "https://pypi.invalid/simple", "NODE_OPTIONS": "--max-old-space-size=4096",
+                "NODE_EXTRA_CA_CERTS": "/etc/ssl/a.pem", "npm_config_registry": "https://npm.invalid/",
+                "NPM_CONFIG_FUND": "false",
+                "JAVA_HOME": "/opt/jdk", "MAVEN_OPTS": "-Xmx1g", "GRADLE_USER_HOME": "/g", "GOPATH": "/go",
+                "GOROOT": "/usr/local/go", "GOCACHE": "/gc", "GOMODCACHE": "/gm", "GOFLAGS": "-mod=mod",
+                "GOPROXY": "https://proxy.golang.org", "CARGO_HOME": "/cargo", "RUSTUP_HOME": "/rustup",
+                "DOTNET_ROOT": "/dotnet", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "GEM_HOME": "/gem",
+                "GEM_PATH": "/gem", "COMPOSER_HOME": "/composer"}
+        env, _ = self.values(MUTATION_LINES="src/a.py=1-3", **kept)
+        for name, value in kept.items():
+            self.assertEqual(env.get(name), value, name)
+        self.assertTrue(env.get("PATH"), "PATH")
+        self.assertEqual(env["MUTATION_LINES"], "src/a.py=1-3")
+        for name, value in (("UV_PYTHON_DOWNLOADS", "never"), ("UV_LINK_MODE", "copy"), ("NO_COLOR", "1")):
+            self.assertEqual(env.get(name), value, name)
+        for name in ("UV_CACHE_DIR", "UV_PROJECT_ENVIRONMENT", "npm_config_cache"):
+            self.assertIn("/.crew/cache/", env.get(name, ""), name)
+
+    def test_a_credential_never_reaches_cmd_even_in_a_kept_family(self):
+        creds = {"NODE_AUTH_TOKEN": "x", "npm_config__auth": "x", "npm_config__authToken": "x",
+                 "npm_config__password": "x", "NPM_CONFIG_KEYFILE": "x", "UV_INDEX_PRIVATE_PASSWORD": "x",
+                 "PIP_PASSWORD": "x", "UV_KEYRING_PROVIDER": "subprocess", "DOTNET_SECRET": "x",
+                 "PYTHON_KEYRING_BACKEND": "x", "REGISTRY_TOKEN": "x", "PROVIDER_KEY": "x", "some_key": "x",
+                 "AWS_SECRET_ACCESS_KEY": "x", "GOOGLE_APPLICATION_CREDENTIALS": "/k.json", "DB_PASSWD": "x",
+                 "METRICS_AUTH_HEADER": "x", "COMPOSER_AUTH": "{}"}
+        got = self.names(**creds)
+        self.assertFalse(set(creds) & got, sorted(set(creds) & got))
+
+    def test_git_config_keeps_its_safe_directory_entries_only(self):
+        """The image's safe.directory=* passes; the credential helper the
+        Makefile adds at index 1 (docs/adr/0043 §2) does not; the rest of
+        git's environment (a hook's GIT_DIR, an askpass) stays with the gate."""
+        env, _ = self.values(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*",
+                             GIT_CONFIG_KEY_1="credential.helper", GIT_CONFIG_VALUE_1="!sh helper.sh",
+                             GIT_DIR="/repo/.git", GIT_WORK_TREE="/repo", GIT_INDEX_FILE="/repo/.git/index",
+                             GIT_ASKPASS="/bin/askpass", GIT_SSH_COMMAND="ssh -i key")
+        got = {k: v for k, v in env.items() if k.startswith("GIT_")}
+        self.assertEqual(got, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory",
+                               "GIT_CONFIG_VALUE_0": "*"})
+        env, _ = self.values(GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_0="credential.helper", GIT_CONFIG_VALUE_0="!x",
+                             GIT_CONFIG_KEY_1="http.extraHeader", GIT_CONFIG_VALUE_1="Authorization: x",
+                             GIT_CONFIG_KEY_2="safe.directory", GIT_CONFIG_VALUE_2="/w")
+        got = {k: v for k, v in env.items() if k.startswith("GIT_")}
+        self.assertEqual(got, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory",
+                               "GIT_CONFIG_VALUE_0": "/w"})
+        env, _ = self.values(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="credential.helper", GIT_CONFIG_VALUE_0="!x")
+        self.assertFalse([k for k in env if k.startswith("GIT_")], env)
+
+    def test_the_runners_knobs_go_in_the_command_line(self):
+        """Only MUTATION_LINES crosses, as in the image forms (docs/adr/0147 §2)."""
+        knobs = {"MUTATION_SHARDS": "3", "MUTATION_SELECT": "off", "MUTATION_SAMPLE": "9", "MUTATION_SEED": "abc"}
+        got = self.names(**knobs)
+        self.assertFalse(set(knobs) & got, sorted(set(knobs) & got))
+        rc, out = self.run_cmd('MUTATION_SELECT=off sh -c \'echo "sel=$MUTATION_SELECT"\'', TOOLCHAIN_IMAGE="workbench")
+        self.assertEqual((rc, out), (0, "sel=off\n"))
+
+    def test_no_name_a_lights_out_file_sets_reaches_cmd(self):
+        """Every name profiles/*.env, .env.example and the Makefile assign,
+        every contract key, and what ./go, the wrapper, make and a session
+        put in the gate's environment."""
+        from core import contract_spec
+        lo = set(contract_spec.ALL_WORKLOAD_KEYS) | assigned(os.path.join(ROOT, "Makefile"), target_specific=True)
+        lo |= assigned(os.path.join(ROOT, ".env.example"))
+        for name in sorted(os.listdir(os.path.join(ROOT, "profiles"))):
+            if name.endswith(".env"):
+                lo |= assigned(os.path.join(ROOT, "profiles", name))
+        lo |= {"PROFILE", "CONTAINER_ENGINE", "WORKBENCH_IMAGE", "LIGHTS_OUT_T0", "LIGHTS_OUT_CI",
+               "LIGHTS_OUT_FIRST_RUN", "LIGHTS_OUT_WORKBENCH", "LIGHTS_OUT_HOST_OUT", "DOCKER_HOST", "ADAPTERS_PATH",
+               "GATES_OUT", "BASE", "HEAD", "JUDGED", "NOGO_DETAILS", "TOOLCHAIN_ISOLATE", "MAKEFLAGS", "MAKELEVEL",
+               "MFLAGS", "SSH_AUTH_SOCK", "KUBECONFIG", "AWS_PROFILE", "CLOUDSDK_CORE_PROJECT", "URL", "MODE",
+               "IMAGE", "JSON", "SHELL", "HOSTNAME"}
+        self.assertIn("COMPOSE_FILE", lo, "the Makefile's own names were not read")
+        self.assertIn("MODEL", lo, "the profiles were not read")
+        # The run itself needs these three with real values; they must not
+        # reach CMD either. MUTATION_LINES is the toolchain's own.
+        lo -= {"PATH", "MUTATION_LINES"}
+        planted = {name: "planted-" + name for name in lo - {"WORKLOAD", "WORKLOAD_TEST_ROOT", "TOOLCHAIN_IMAGE"}}
+        planted["WORKLOAD_TEST_ROOT"] = ""
+        got = self.names(**planted)
+        self.assertFalse(lo & got, sorted(lo & got))
+        _, out = self.values(**planted)
+        self.assertNotIn("planted-", out)
+
+    def test_every_name_the_images_set_reaches_cmd_but_lights_outs(self):
+        """The workbench and gates images' ENV are the toolchain's settings."""
+        env = {}
+        for path in ("workbench/Containerfile", "package/Containerfile.tail"):
+            env.update(image_env(os.path.join(ROOT, path)))
+        self.assertIn("UV_LINK_MODE", env, "the images' ENV were not read")
+        planted = {k: v for k, v in env.items() if k != "PATH"}
+        got = self.names(**planted)
+        want = {k for k in env if not k.startswith("LIGHTS_OUT_")}
+        self.assertEqual(want - got, set())
+        self.assertFalse({k for k in env if k.startswith("LIGHTS_OUT_")} & got)
+
+
+class ImageFormDollar(unittest.TestCase):
+    """docs/adr/0042, amendment 2026-12-30 (M118) §4: what the image form
+    writes into its compose file has every `$` doubled, so compose
+    interpolates nothing from the gate's environment into the container."""
+
+    LINES = "src/a${PLANTED_FAKE_KEY}b.py=1-1 src/$PLANTED_FAKE_KEY.py=2-2"
+
+    def test_dollars_are_doubled(self):
+        _, compose = toolchain.image_files("node:24", "/ctx$X", "/tmp/x/Containerfile", "sub$X", self.LINES)
+        self.assertIn("MUTATION_LINES: src/a$${PLANTED_FAKE_KEY}b.py=1-1 src/$$PLANTED_FAKE_KEY.py=2-2", compose)
+        self.assertIn("working_dir: /work/sub$$X", compose)
+        self.assertIn("context: /ctx$$X", compose)
+        self.assertNotRegex(compose, r"(?<!\$)\$(?!\$)\{?[A-Z]", compose)
+
+    @unittest.skipUnless(shutil.which("docker-compose"), "docker-compose is not on PATH")
+    def test_compose_reads_no_value_of_the_gates_environment(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(d + "/ctx")
+        env = dict(os.environ, PLANTED_FAKE_KEY="fake-value")
+
+        def config(text):
+            with open(d + "/compose.yaml", "w") as fh:
+                fh.write(text)
+            got = subprocess.run(["docker-compose", "-p", "probe", "-f", d + "/compose.yaml", "config"], env=env,
+                                 capture_output=True, text=True, cwd=d)
+            self.assertEqual(got.returncode, 0, got.stderr)
+            return got.stdout
+
+        _, compose = toolchain.image_files("node:24", d + "/ctx", d + "/Containerfile", "", self.LINES)
+        # The control: compose interpolates an unescaped ${...} from its environment.
+        self.assertIn("fake-value", config(compose.replace("$$", "$")))
+        self.assertNotIn("fake-value", config(compose))

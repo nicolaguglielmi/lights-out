@@ -4,6 +4,7 @@
 - Amended by ADR 0143 (2026-12-11): §2's throwaway image gains `python3` when the contract's `runners/` holds a `.py` file; §6's `init` hands over a draft with an empty `MUTATION_BASELINE` and says why, instead of a NO-GO, when the toolchain started but gave no usable baseline.
 - Amended by [ADR 0150](0150-a-suite-that-runs-no-test-says-so.md) (2026-12-26): §1's mutation runner, when it exits non-zero because its clean run found no test, may end stdout with one line `{"error": "no-tests", "reason": "<evidence>"}`
 - Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): §3's "where it ran" stays on each gate's own line and in the check's summary, not on the lines that title a check (`gates`, `test-proof`, `test-integrity`).
+- Amended 2026-12-30 (M118, [below](#amendment-2026-12-30-m118-the-test-command-gets-only-its-own-environment)): §2's workbench form hands the command only kept names, never a credential-shaped one, and of git's config only `safe.directory`; the image form writes `$` as `$$` in the compose file it generates.
 - Date: 2026-11-03
 - Milestone: M20
 
@@ -326,3 +327,126 @@ outcome `normal` (`cosmic_ray/testing.py`, `run_tests`). `cosmic-ray baseline` f
   times and kills (its process group holds the shell), for a case the variable's place already covers.
 - Not changed: a repository whose contract was drafted before this keeps its copy of the scorer until
   it copies the new one; a PR is judged by its base's runners (ADR 0033).
+
+## Amendment 2026-12-30 (M118): the test command gets only its own environment
+
+§2 says the toolchain passes `MUTATION_LINES` into the command's environment, and `core/gates/toolchain.py`
+promised "nothing else of the gate's". The image and compose forms kept that promise. The workbench form did
+not: it ran the command with the gate's whole environment. The Makefile includes the profile, `.crew/*.env`,
+`.env` and the contract's `workload.env`, then exports every variable (`export` with no name). ADR 0001
+called that harmless, "but recipes must not rely on a clean environment". It stops being harmless in a recipe
+that runs someone else's code. So a pull request's tests received the model keys and tokens in `.env`, every variable of lights-out's own, and make's
+`MAKEFLAGS`. The tower was not exposed to this: it runs the image form (`TOOLCHAIN_ISOLATE=1`). A person running
+`./go gates`, `test-proof` or `test-integrity` on a pull request was, and so was the wrapper's gates image, which
+forwards the host's keys and `MODEL` by name (ADR 0045 §2). It is also a correctness bug. In the agent-PR study
+(ADR 0153, run 52655566881), 4 of 2,969 tests of usestrix/strix#1976 failed in the workbench, because a
+case-insensitive settings class read lights-out's `MODEL` (empty at L0) and `APP_URL`.
+
+Reading `image_run` for this amendment found a second leak. `image_files` wrote `MUTATION_LINES` and
+`WORKLOAD_TEST_ROOT` into the compose file unescaped, and compose interpolates `$NAME` and `${NAME}` from its
+own environment, which is the gate's. A changed file named `a${GEMINI_API_KEY}.py` put the key's value into
+the container. That form is also the tower's. Verified on 2026-12-30 with docker-compose v5.0.1 `config`: the
+unescaped line resolves to the planted value, and the escaped line does not.
+
+1. **The workbench form keeps a name, and only a kept one.** CMD's environment is built from the gate's in
+   four steps, in this order:
+   - (a) a name passes when it is on the keep-list (2): an exact name, or a member of a family named by its
+     prefix;
+   - (b) a credential-shaped name never passes, kept or not. That is a name whose upper-cased form contains
+     `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD` or `CREDENTIAL`, or one of whose `_`-separated parts is
+     `AUTH`. Provenance: ADR 0057 §10(c)'s secret suffixes, matched anywhere in the name; `CREDENTIAL` by
+     the owner's decision (M118); `PASSWD` and `AUTH` by mine, for npm's `_auth` and `_password`,
+     `COMPOSER_AUTH` and `METRICS_AUTH_HEADER`;
+   - (c) of git's environment-scoped config (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
+     `GIT_CONFIG_VALUE_<n>`), only the `safe.directory` entries pass, renumbered from 0. The workbench image
+     sets `safe.directory=*` so git works in a clone another user owns. The credential helper the Makefile
+     adds at index 1 (ADR 0043 §2) and an `http.extraHeader` stay with the gate. Every other `GIT_*` name
+     (a hook's `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_ASKPASS`, `GIT_SSH_COMMAND`) is not kept;
+   - (d) the toolchain's own settings, set last: `MUTATION_LINES` (empty when unset),
+     `UV_PYTHON_DOWNLOADS=never`, `UV_LINK_MODE=copy`, `UV_CACHE_DIR`, `UV_PROJECT_ENVIRONMENT`,
+     `npm_config_cache` and `NO_COLOR=1`. `PYTHONPATH` is the caller's, as `main()` already hands it back.
+2. **The keep-list, and where each name comes from.** It is `KEEP` and `KEEP_PREFIXES` in
+   `core/gates/toolchain.py`.
+   - The process: `PATH`, `HOME`, `LOGNAME`, `TERM`, `TMPDIR`, `TZ`, `LANG` and `LC_*`, the variables
+     POSIX.1-2017 chapter 8 gives every process, plus `USER` and gettext's `LANGUAGE`.
+   - The network: `HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY` and `NO_PROXY`, in both cases. These are the
+     names podman passes into every container from the host (podman-run(1), `--http-proxy`, default true;
+     read on 2026-12-30). Also the trust stores of OpenSSL (`SSL_CERT_FILE`, `SSL_CERT_DIR`), requests
+     (`REQUESTS_CA_BUNDLE`) and curl (`CURL_CA_BUNDLE`), which a proxy that inspects TLS needs.
+   - The CI marker `CI`, which GitHub Actions, GitLab CI and most other CI services set to `true`. A
+     vendor's own marker is not kept, because `core/` names no vendor (`ci/vendor-free.sh`). `./go` and the
+     wrapper do not forward `CI`, so it reaches the command only where the gate itself runs with it.
+   - The images' own `ENV`: `PATH`, `DEBIAN_FRONTEND`, `UV_LINK_MODE` and git's `safe.directory` (1c), the
+     workbench and gates images' settings in `workbench/Containerfile`. lights-out's own `LIGHTS_OUT_*`
+     are not kept.
+   - The Python and Node toolchains the workbench ships: `PYTHON*` (the interpreter's own),
+     `PIP_*`, `UV_*`, `NODE_*` (`NODE_OPTIONS`, `NODE_EXTRA_CA_CERTS`), `npm_config_*` and `NPM_CONFIG_*`.
+   - The homes and caches of the other stacks' toolchains (`stacks/`): `JAVA_HOME`, `MAVEN_OPTS`,
+     `GRADLE_USER_HOME`, `GOPATH`, `GOROOT`, `GOCACHE`, `GOMODCACHE`, `GOFLAGS`, `GOPROXY`, `CARGO_HOME`,
+     `RUSTUP_HOME`, `DOTNET_*`, `GEM_HOME`, `GEM_PATH`, `COMPOSER_HOME`. None of these stacks runs in the
+     workbench today, because its image has Python and Node only. They are kept so that the rule does not
+     depend on which toolchain is on `PATH`.
+3. **What does not pass is everything else.** That covers every variable of lights-out's: the profile's and
+   `.env`'s (`MODEL`, `MODEL_PROVIDER`, the ports, the keys), the Makefile's (`WORKLOAD*`, `APP_URL`,
+   `COMPOSE_FILE`, `TICKETS_DIR`), the contract's keys (`TEST_CMD`, `MUTATION_*`, `TOOLCHAIN_IMAGE`), and
+   what `./go` and the wrapper forward (`PROFILE`, `CONTAINER_ENGINE`, `WORKBENCH_IMAGE`, `LIGHTS_OUT_*`,
+   `DOCKER_HOST`). It also covers make's own (`MAKEFLAGS`, `MAKELEVEL`) and a person's sessions
+   (`SSH_AUTH_SOCK`, `KUBECONFIG`, cloud SDK settings). A runner's knobs (`MUTATION_SHARDS`,
+   `MUTATION_SELECT`, `MUTATION_SAMPLE`, `MUTATION_SEED`) go in front of the runner in `MUTATION_CMD`, as in
+   the image forms, where only `MUTATION_LINES` ever crossed (ADR 0147 §2). A kept name passes whichever file
+   set it: a proxy or a locale written in `.env` describes the machine, and the tests behind that proxy need
+   it. No name a shipped lights-out file sets is on the list. `core/tests/test_gates_toolchain.py` checks this
+   for `profiles/*.env`, `.env.example`, the Makefile and the contract's keys.
+   `ci/tests/test_toolchain_env_e2e.py` checks it through the real `make gates GATES=test`, with a control
+   that passes everything and must show every planted name.
+4. **The image form writes `$` as `$$`.** Every value `image_files` writes into the compose file it
+   generates is escaped: the build context, the Containerfile's path, `WORKLOAD_TEST_ROOT` and
+   `MUTATION_LINES`. `$$` is compose's literal dollar. `image_run` gives the gate's environment only to the
+   `docker-compose` process, which reads its own settings and the interpolation values from it. It never
+   gives it to the container: there is no `-e`, no `env_file` and nothing interpolated. So the container's
+   environment is the image's own `ENV`, the three entries of `environment:` (`MUTATION_LINES`,
+   `UV_LINK_MODE`, `NO_COLOR`) and what the engine sets. The compose form is unchanged: it passes
+   `MUTATION_LINES` with `-e` on `run`'s command line, and everything else comes from the contract's own
+   service.
+
+**Alternatives rejected.**
+
+- **A pure deny-list of credential-shaped names.** `MODEL` and `APP_URL` are not credentials, and they broke
+  strix#1976. Neither is `SSH_AUTH_SOCK`, `DOCKER_HOST`, `KUBECONFIG`, a hook's `GIT_DIR` or `MAKEFLAGS`.
+- **Subtract lights-out's names at run time** (read `.env`, the profiles, `.crew/*.env`, the contract and the
+  Makefile, then pass the rest). The Makefile assigns about seventy names (72 matched at the start of a
+  line on 2026-12-30), and `./go` and the wrapper forward dozens more. A list derived by parsing those files is wrong the day a variable is added. It would
+  also still pass the person's sessions.
+- **An allow-list of exact names only** (a fixed list in the style of tox's `pass_env`). Toolchain settings
+  come in open-ended families (`npm_config_*`, `PIP_*`, `UV_*`, `DOTNET_*`, `LC_*`). Exact names would
+  silently drop a person's registry or locale setting. The keep-list takes these families by prefix, with
+  (1b) over them.
+- **`env -i`.** With no `PATH`, no `HOME` and no proxy, every toolchain fails.
+- **Drop the Makefile's bare `export`.** Every recipe and `ci/` check relies on it (ADR 0001). `./go`'s `-e`
+  flags would still put the keys in the gate's environment. And the toolchain also runs from init,
+  mutation-baseline and the wrapper's image.
+- **A contract key to opt a name in.** No stack in `stacks/` and no shape of the corpus needs one, and the
+  contract's keys are fixed (ADR 0139: an unknown key is rejected). It can be added when a real repository
+  needs it.
+
+**Consequences.**
+
+- The workbench form is still not a sandbox, as the Consequences above already say. CMD runs in the gate's
+  container, which can reach the lights-out checkout, its `.env` file, and the engine socket when `./go`
+  mounted it. This amendment removes what reaches a test by accident: a settings library that reads the
+  environment, an environment dump in a failure log, the cheapest read. It does not stop a determined pull
+  request. Code you would not run on your machine belongs under `TOOLCHAIN_ISOLATE=1` or an image form, as
+  the tower does.
+- The compose form runs the contract's own service. Compose interpolates that service from the gate's
+  environment and resolves its relative paths against this checkout. So a contract that names
+  `${GEMINI_API_KEY}` or `env_file: .env` hands those over. The contract is the repository owner's
+  configuration, like a CI workflow, and that is where the trust sits.
+- A kept name passes with its value. A `PIP_INDEX_URL` or a `GOPROXY` with a password in the URL is the
+  person's own setting.
+- A suite that read a lights-out variable now runs without it. That is the point, and strix#1976 is the case.
+  This repository had two. `ci/sast-diff.sh`'s stub runner read `STUB_LOG` from the gate's environment; the
+  check now writes it in front of the stub in the command. Lights-out's own `self-checks.sh` read
+  `WORKBENCH_IMAGE`, which `make ci` uses only as a name for compose to render; it now names one of its own
+  when the toolchain gives it none.
+- Published releases up to 1.2.0 carry both leaks: the workbench form's since 0.1.0, the image form's since
+  0.8.0, when the compose file began to inline `MUTATION_LINES`.
