@@ -309,28 +309,17 @@ shape() { [ "$rc" -eq 1 ] && [ "$(lines "$w/o")" = 1 ] && ! grep -q "$(printf '\
 # doctor_level_flaws ROOT: ROOT/core/doctor.sh --level, docs/adr/0057 §8; what is wrong, one line each.
 doctor_level_flaws() {
   dr=$1/core/doctor.sh
-  # What the cloud levels need of the workbench is a file of the tree: with
-  # it, toolchain is not lacking; in a copy without it, it is.
-  if [ ! -d "$w/nocloud" ]; then
-    mkdir -p "$w/nocloud/ci"
-    cp "$root/ci/lib.sh" "$w/nocloud/ci/"
-    cp -R "$root/core" "$root/profiles" "$root/adapters" "$w/nocloud/"
-  fi
-  for lv in l2 l3; do
+  # What the cloud levels need of the workbench is a file of the tree: only in
+  # a copy without it do l2 and l3 lack the toolchain, and l0 and l1 never do.
+  [ -d "$w/nocloud" ] || { mkdir -p "$w/nocloud" && cp -R ci core profiles adapters "$w/nocloud/"; }
+  for c in "l2 $root no" "l3 $root no" "l0 $root no" "l1 $root no" "l2 $w/nocloud yes" "l3 $w/nocloud yes" "l0 $w/nocloud no"; do
+    lv=${c%% *}; dfrom=${c#* }; dfrom=${dfrom% *}
     dlevel "$w/tools" "$dr" --level "$lv"
-    { shape && grep -q "^NO-GO: doctor — $lv lacks " "$w/o" && grep -q engine "$w/o" && ! grep -q toolchain "$w/o"; } \
-      || echo "doctor --level $lv with no engine: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming the engine and not toolchain, no ANSI; got exit $rc: $(cat "$w/o")"
-    dfrom=$w/nocloud
-    dlevel "$w/tools" "$dr" --level "$lv"
-    dfrom=$root
-    { shape && grep -q "^NO-GO: doctor — $lv lacks " "$w/o" && grep -q engine "$w/o" && grep -q toolchain "$w/o"; } \
-      || echo "doctor --level $lv with no engine and no workbench/cloud/Containerfile: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming engine and toolchain, no ANSI; got exit $rc: $(cat "$w/o")"
+    grep -q toolchain "$w/o" && got=yes || got=no
+    { shape && grep -q "^NO-GO: doctor — $lv lacks " "$w/o" && grep -q engine "$w/o" && [ "$got" = "${c##* }" ]; } \
+      || echo "doctor --level $lv with no engine: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming the engine, and toolchain (${c##* }), no ANSI; got exit $rc: $(cat "$w/o")"
   done
-  for lv in l0 l1; do
-    dlevel "$w/tools" "$dr" --level "$lv"
-    { shape && grep -q "^NO-GO: doctor — $lv lacks " "$w/o" && grep -q engine "$w/o" && ! grep -q toolchain "$w/o"; } \
-      || echo "doctor --level $lv with no engine: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming the engine and not toolchain, no ANSI; got exit $rc: $(cat "$w/o")"
-  done
+  dfrom=$root
   for a in "--level l9" "--frobnicate"; do
     dlevel "$w/tools" "$dr" $a
     { shape && grep -q '^NO-GO: doctor — ' "$w/o"; } \
