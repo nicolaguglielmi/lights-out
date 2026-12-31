@@ -22,6 +22,7 @@ import threading
 import unittest
 from pathlib import Path
 
+from ci.tests.gcloud_stub import Gcloud
 from core.gates import delivery
 from core.gates.readiness import adapter_hash
 
@@ -88,104 +89,6 @@ def _start_http_server(routes: dict[str, tuple[int, dict | str]]):
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     return srv, f"http://127.0.0.1:{srv.server_port}", requests
-
-
-def _make_gcp_stubs(bin_dir: Path, state_file: Path, log_file: Path, app_url: str) -> None:
-    state_file.write_text(json.dumps({
-        "stable_rev": "backend-00001",
-        "stable_ver": "0.1.0",
-        "canary_rev": None,
-        "canary_ver": None,
-        "weight": 0,
-        "release": None,
-        "rollout": None,
-        "ready": True,
-        "canary_url": "https://canary---backend-stub.a.run.app",
-        "app_url": app_url,
-    }), encoding="utf-8")
-    _write_exe(bin_dir / "gcloud", f"""#!/usr/bin/env python3
-import json, sys
-from pathlib import Path
-
-state_p = Path({str(state_file)!r})
-log_p = Path({str(log_file)!r})
-args = sys.argv[1:]
-with log_p.open("a", encoding="utf-8") as fh:
-    fh.write("gcloud " + " ".join(args) + "\\n")
-st = json.loads(state_p.read_text(encoding="utf-8"))
-
-def opt(prefix):
-    for i, a in enumerate(args):
-        if a.startswith(prefix + "="):
-            return a.split("=", 1)[1]
-        if a == prefix and i + 1 < len(args):
-            return args[i + 1]
-    return ""
-
-cmd = args[:3]
-if cmd == ["deploy", "targets", "describe"]:
-    print(json.dumps({{"targetId": args[3], "run": {{"location": "projects/p/locations/r"}}}}))
-elif cmd == ["deploy", "targets", "rollback"]:
-    st["weight"] = 0
-    st["canary_rev"] = None
-    st["canary_ver"] = None
-    st["rollout"] = "rolled-back"
-    state_p.write_text(json.dumps(st), encoding="utf-8")
-    print(json.dumps({{"status": "SUCCEEDED"}}))
-elif cmd == ["deploy", "releases", "create"]:
-    rel = args[3]
-    ann = opt("--annotations")
-    ver = "0.2.0"
-    if "lights-out.version=" in ann:
-        ver = ann.split("lights-out.version=", 1)[1].split(",", 1)[0]
-    st["release"] = rel
-    st["canary_rev"] = "backend-00002"
-    st["canary_ver"] = ver
-    st["weight"] = 0
-    st["rollout"] = rel + "-to-prod-0001"
-    state_p.write_text(json.dumps(st), encoding="utf-8")
-    print(json.dumps({{"name": rel}}))
-elif cmd == ["deploy", "releases", "list"]:
-    out = [{{"name": "projects/p/locations/r/deliveryPipelines/pipe/releases/" + st["release"]}}] if st["release"] else []
-    print(json.dumps(out))
-elif cmd == ["deploy", "rollouts", "list"]:
-    out = [{{"name": "projects/p/locations/r/deliveryPipelines/pipe/releases/" + st["release"] + "/rollouts/" + st["rollout"], "state": "PENDING_RELEASE"}}] if st["rollout"] else []
-    print(json.dumps(out))
-elif cmd == ["deploy", "rollouts", "advance"]:
-    phase = opt("--phase-id")
-    if phase == "canary-5":
-        st["weight"] = 5
-    elif phase == "canary-25":
-        st["weight"] = 25
-    elif phase == "stable":
-        st["weight"] = 100
-    else:
-        sys.stderr.write("unknown phase " + phase + "\\n")
-        sys.exit(1)
-    state_p.write_text(json.dumps(st), encoding="utf-8")
-    print(json.dumps({{"phaseId": phase}}))
-elif cmd == ["run", "services", "describe"]:
-    traffic = [{{"revisionName": st["stable_rev"], "percent": 100 - st["weight"], "latestRevision": False}}]
-    if st["canary_rev"]:
-        traffic.append({{"revisionName": st["canary_rev"], "percent": st["weight"], "tag": "canary", "url": st["canary_url"]}})
-    print(json.dumps({{
-        "status": {{
-            "url": st["app_url"],
-            "conditions": [{{"type": "Ready", "status": "True" if st["ready"] else "False"}}],
-            "traffic": traffic,
-        }}
-    }}))
-elif cmd == ["run", "revisions", "describe"]:
-    rev = args[3]
-    ver = st["canary_ver"] if rev == st["canary_rev"] else st["stable_ver"]
-    print(json.dumps({{
-        "metadata": {{"name": rev, "labels": {{"lights-out.version": ver}}}},
-        "spec": {{"containers": [{{"env": [{{"name": "APP_VERSION", "value": ver}}]}}]}},
-    }}))
-else:
-    sys.stderr.write("unexpected gcloud cmd: " + " ".join(args) + "\\n")
-    sys.exit(1)
-""")
 
 
 def _make_aws_stubs(bin_dir: Path, state_file: Path, log_file: Path, app_url: str) -> None:
@@ -552,7 +455,7 @@ class CloudPluginsTest(unittest.TestCase):
         }
         if provider == "gcp-cloud-deploy":
             env.update({
-                "GCP_PROJECT": "demo-proj-01",
+                "GCP_PROJECT": "demo-proj",
                 "GCP_REGION": "europe-west1",
                 "CLOUD_DEPLOY_PIPELINE": "backend-pipe",
                 "CLOUD_DEPLOY_TARGET": "prod",
@@ -680,7 +583,7 @@ class CloudPluginsTest(unittest.TestCase):
 
     def test_delivery_verbs_contract_for_all_four_providers(self):
         stub_makers = {
-            "gcp-cloud-deploy": _make_gcp_stubs,
+            "gcp-cloud-deploy": Gcloud,  # the shared stub, docs/adr/0157 §8
             "aws-ecs-codedeploy": _make_aws_stubs,
             "azure-container-apps": _make_az_stubs,
             "hetzner-k3s": _make_hetzner_stubs,
@@ -1001,6 +904,92 @@ class InvestigatorIdentityTest(unittest.TestCase):
         self.assertIsNotNone(out, "output investigator_service_account")
         self.assertRegex(out.group(1), r"value\s*=\s*google_service_account\.investigator\.email")
         self.assertIn("deployer_service_account", self.tf["outputs.tf"])
+
+
+class PipelineTerraformTest(unittest.TestCase):
+    """docs/adr/0157 §1 and §7: the pipeline Google documents, and exactly the identities it needs."""
+
+    INFRA = InvestigatorIdentityTest.INFRA
+    ACT_AS = "roles/iam.serviceAccountUser"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tf = {f.name: "\n".join(line.split("#", 1)[0] for line in f.read_text(encoding="utf-8").splitlines())
+                  for f in sorted(cls.INFRA.glob("*.tf"))}
+        cls.resources = _tf_resources("\n".join(cls.tf.values()))
+
+    def of(self, kind):
+        return [(n, b) for t, n, b in self.resources if t == kind]
+
+    def only(self, kind, name=None):
+        found = [b for n, b in self.of(kind) if name in (None, n)]
+        self.assertEqual(len(found), 1, "one %s %s" % (kind, name or ""))
+        return found[0]
+
+    def project_roles(self, account):
+        got = []
+        for t, _, body in self.resources:
+            if t.startswith("google_project_iam") and re.search(r"member\w*\s*=.*google_service_account\.%s\.email" % account, body):
+                self.assertEqual(t, "google_project_iam_member")
+                got += re.findall(r'"(roles/[^"]+)"', body)
+        return sorted(got)
+
+    def acts_as(self, account):
+        """The accounts ACCOUNT holds a role on, with the role."""
+        got = []
+        for _, body in self.of("google_service_account_iam_member"):
+            if re.search(r"member\s*=.*google_service_account\.%s\.email" % account, body):
+                on = re.search(r"service_account_id\s*=\s*google_service_account\.(\w+)\.name", body)
+                got.append((on and on.group(1), re.search(r'role\s*=\s*"([^"]+)"', body).group(1)))
+        return sorted(got)
+
+    def test_the_canary_is_automated_at_0_5_and_25(self):
+        pipeline = self.only("google_clouddeploy_delivery_pipeline")
+        self.assertNotIn("custom_canary_deployment", "\n".join(self.tf.values()))
+        canary = re.search(r"canary_deployment\s*\{(.*?)\}", pipeline, re.DOTALL).group(1)
+        self.assertRegex(canary, r"percentages\s*=\s*\[\s*0\s*,\s*5\s*,\s*25\s*\]")
+        self.assertRegex(pipeline, r"automatic_traffic_control\s*=\s*true")
+        self.assertRegex(pipeline, r'canary_revision_tags\s*=\s*\[\s*"canary"\s*\]')
+
+    def test_the_executor_has_its_roles_and_acts_as_the_runtime_only(self):
+        self.only("google_service_account", "executor")
+        self.assertEqual(self.project_roles("executor"), ["roles/artifactregistry.reader", "roles/clouddeploy.jobRunner", "roles/run.developer"])
+        self.assertEqual(self.acts_as("executor"), [("runtime", self.ACT_AS)])
+
+    def test_the_target_runs_its_jobs_as_the_executor(self):
+        configs = re.search(r"execution_configs\s*\{(.*?)\}", self.only("google_clouddeploy_target"), re.DOTALL)
+        self.assertIsNotNone(configs, "without execution_configs the jobs run as the default Compute Engine account")
+        self.assertRegex(configs.group(1), r"service_account\s*=\s*google_service_account\.executor\.email")
+        self.assertEqual(sorted(re.findall(r'"([A-Z]+)"', configs.group(1))), ["DEPLOY", "RENDER"])
+
+    def test_the_deployer_reads_metrics_and_may_act_as_the_executor(self):
+        self.assertEqual(self.project_roles("deployer"), ["roles/artifactregistry.writer", "roles/clouddeploy.releaser",
+                                                           "roles/monitoring.viewer", "roles/run.developer"])
+        self.assertIn(("executor", self.ACT_AS), self.acts_as("deployer"))
+        self.assertEqual(self.project_roles("investigator"), sorted(InvestigatorIdentityTest.VIEWERS), "the investigator is unchanged")
+        self.assertEqual(self.acts_as("investigator"), [])
+
+    def test_the_image_repository_and_a_private_source_bucket(self):
+        self.only("google_artifact_registry_repository")
+        bucket = self.only("google_storage_bucket")
+        self.assertRegex(bucket, r'public_access_prevention\s*=\s*"enforced"')
+        self.assertRegex(bucket, r"uniform_bucket_level_access\s*=\s*true")
+        self.assertFalse([r for t, _, b in self.resources if t.startswith("google_project_iam") for r in re.findall(r'"(roles/storage[^"]*)"', b)])
+
+    def test_who_applies_says_whether_the_service_is_public(self):
+        var = re.search(r'variable\s+"public_service"\s*\{(.*?)\n\}', self.tf["variables.tf"], re.DOTALL)
+        self.assertIsNotNone(var, "variable public_service")
+        self.assertRegex(var.group(1), r"type\s*=\s*bool")
+        self.assertNotRegex(var.group(1), r"(?m)^\s*default\s*=")
+        public = [(t, b) for t, _, b in self.resources if "allUsers" in b or "allAuthenticatedUsers" in b]
+        self.assertEqual([t for t, _ in public], ["google_cloud_run_v2_service_iam_member"])
+        self.assertRegex(public[0][1], r"count\s*=\s*var\.public_service\s*\?\s*1\s*:\s*0")
+        self.assertRegex(public[0][1], r'role\s*=\s*"roles/run\.invoker"')
+
+    def test_an_apply_leaves_the_pipelines_template_and_traffic_alone(self):
+        ignored = re.search(r"ignore_changes\s*=\s*\[([^\]]*)\]", self.only("google_cloud_run_v2_service"))
+        self.assertIsNotNone(ignored)
+        self.assertLessEqual({"template", "traffic"}, set(re.findall(r"\w+", ignored.group(1))))
 
 
 if __name__ == "__main__":
