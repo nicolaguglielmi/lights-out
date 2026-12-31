@@ -50,8 +50,8 @@ if [ -n "${SLO_PROMQL:-}" ]; then
 elif [ -n "${DELIVERY:-}" ] && [ -f "adapters/$DELIVERY/slo-promql.sh" ]; then
   # An adapter whose metrics name something other than a version renders the
   # queries for the release at hand (docs/adr/0157 §4).
-  sh "adapters/$DELIVERY/slo-promql.sh" >"$rendered" \
-    || nogo "cannot judge: adapters/$DELIVERY/slo-promql.sh gave no queries; see above"
+  why=$(sh "adapters/$DELIVERY/slo-promql.sh" 2>&1 >"$rendered") \
+    || nogo "cannot judge: adapters/$DELIVERY/slo-promql.sh gave no queries: $(printf '%s' "${why:-no reason given}" | tr '\n' ' ')"
   promql=$rendered
 elif [ -n "${DELIVERY:-}" ] && [ -f "adapters/$DELIVERY/slo.promql" ]; then
   promql="adapters/$DELIVERY/slo.promql"

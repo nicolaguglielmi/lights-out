@@ -33,16 +33,25 @@ read -r rel rollout at <<EOF
 $open
 EOF
 
+tag_previous() {
+  gc "tagging $stable_rev as previous" run services update-traffic "$CLOUD_RUN_SERVICE" \
+    --update-tags="previous=$stable_rev" --format=json >/dev/null
+}
+
+# At stable Cloud Deploy takes the canary tag off. The version before keeps a
+# tag of ours, or nothing would say where a rollback goes: set before the
+# advance, so that a phase that lands after our time ran out finds it there.
+[ "$percent" != 100 ] || tag_previous || exit 1
+
 # Not PENDING: an earlier call already advanced it, and only the wait is left.
 [ "$at" != PENDING ] || gc "advancing $rollout to $phase" deploy rollouts advance "$rollout" --release="$rel" \
   --delivery-pipeline="$CLOUD_DEPLOY_PIPELINE" --phase-id="$phase" >/dev/null || exit 1
 wait_phase "$rel" "$rollout" "$phase" || exit 1
 
-# At stable Cloud Deploy takes the canary tag off. The version before keeps a
-# tag of ours, or nothing would say where a rollback goes.
+# Whether the phase keeps a tag it did not set is not documented.
 if [ "$percent" = 100 ]; then
-  gc "tagging $stable_rev as previous" run services update-traffic "$CLOUD_RUN_SERVICE" \
-    --update-tags="previous=$stable_rev" --format=json >/dev/null || exit 1
+  svc=$(describe_service) || exit 1
+  [ "$(printf '%s' "$svc" | jq '[.status.traffic[]?.tag] | index("previous") != null')" = true ] || tag_previous || exit 1
 fi
 
 svc=$(describe_service) || exit 1

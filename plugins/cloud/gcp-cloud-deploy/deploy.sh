@@ -17,8 +17,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 require_cli gcloud jq
 
 case "$image" in
-  localhost:*/*|localhost/*) fail "Cloud Run cannot pull $image; use REGISTRY=artifact-registry" ;;
-  *.*/*) full_image=$image ;;
+  *.*/*|localhost:*/*|localhost/*) full_image=$image ;;
   *) full_image="$GCP_AR_HOST/$GCP_PROJECT/$image" ;;
 esac
 

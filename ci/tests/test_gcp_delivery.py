@@ -288,6 +288,12 @@ class DeployFailsClosedTest(DeliveryCase):
         self.fails("deploy.sh", NEW, IMAGE)
         self.assert_back_to(OLD)
 
+    def test_refused_while_a_rollout_is_open(self):
+        g = self.deployed()
+        before = len(g.releases())
+        self.fails("deploy.sh", "0.9.9", IMAGE)
+        self.assertEqual(len(g.releases()), before)
+
 
 class ShiftTest(DeliveryCase):
     def test_5_25_100_in_order_each_waited_for_and_read_back(self):
@@ -368,6 +374,21 @@ class PromotedTest(DeliveryCase):
         for _ in range(2):
             self.ok("rollback.sh")
             self.assert_back_to(OLD)
+
+    def test_a_stable_phase_that_lands_after_the_timeout_can_still_be_rolled_back(self):
+        g = self.deployed()
+        self.ok("shift.sh", "5")
+        self.ok("shift.sh", "25")
+        g.set(phase_calls=10**6)
+        self.fails("shift.sh", "100", CLOUD_DEPLOY_PHASE_TIMEOUT="3")
+        st = g.state()
+        st["rollouts"][-1]["_left"] = 1  # the job ends now, after shift.sh gave up
+        g.write(st)
+        g.run("run", "services", "describe", "backend", "--format=json")
+        self.assertEqual(g.split_by_version(), {NEW: 100}, "the phase did not land")
+        self.assert_status(OLD, NEW, 100)
+        self.ok("rollback.sh")
+        self.assert_back_to(OLD)
 
     def test_once_the_tag_is_removed_the_new_version_is_the_stable_one(self):
         g = self.promoted()
