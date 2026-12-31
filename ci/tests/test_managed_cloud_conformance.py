@@ -23,7 +23,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 import yaml
 

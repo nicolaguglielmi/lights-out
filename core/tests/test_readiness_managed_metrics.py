@@ -171,6 +171,7 @@ class QuerySourceTest(_ReadinessCase):
 
     def script(self, body):
         self.t.write("adapters/stagehand/slo-promql.sh", "#!/bin/sh\necho ran >> ran\n%s\n" % body)
+        os.chmod("adapters/stagehand/slo-promql.sh", 0o755)
         digest = readiness.adapter_hash("adapters/stagehand")
         self.t.write("records/delivery-stagehand.env", f"ADAPTER=stagehand\nHASH={digest}\nAT=2026-11-24T00:00:00Z\n")
 

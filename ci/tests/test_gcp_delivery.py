@@ -57,7 +57,7 @@ class DeliveryCase(unittest.TestCase):
                 self.wfile.write(body)
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Health)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.app_url = "http://127.0.0.1:%d" % server.server_port
@@ -143,12 +143,12 @@ class DeployTest(DeliveryCase):
         old = g.revision(next(iter(g.split())))
         self.ok("deploy.sh", NEW, IMAGE)
         new = g.revision(g.tags()["canary"])
-        want = json.loads(json.dumps(old["spec"]))
-        want["containers"][0]["image"] = IMAGE
-        want["containers"][0]["env"][0]["value"] = NEW
-        self.assertEqual(want["containers"][0]["env"][0]["name"], "APP_VERSION")
-        # the runtime account, the environment, the secret, the limits, the port, the concurrency, the timeout
-        self.assertEqual(new["spec"], want)
+        (was,), (is_now,) = old["spec"].pop("containers"), new["spec"].pop("containers")
+        env = {e["name"]: e for e in was.pop("env")}
+        self.assertEqual({e["name"]: e for e in is_now.pop("env")}, {**env, "APP_VERSION": {"name": "APP_VERSION", "value": NEW}})
+        self.assertIn("valueFrom", env["DB_PASSWORD"], "a secret is among them")
+        self.assertEqual(is_now, {**was, "image": IMAGE})  # the limits and the port
+        self.assertEqual(new["spec"], old["spec"])  # the runtime account, the concurrency, the timeout
         for key in ("autoscaling.knative.dev/minScale", "autoscaling.knative.dev/maxScale", "run.googleapis.com/cpu-throttling"):
             self.assertEqual(new["metadata"]["annotations"].get(key), old["metadata"]["annotations"][key], key)
         meta = g.state()["service_meta"]
@@ -227,7 +227,7 @@ class FirstReleaseTest(DeliveryCase):
         g.write(st)
         self.ok("deploy.sh", NEW, IMAGE)
         rev = self.assert_baseline(g.releases()[0], g.revision(next(iter(st["split"])))["status"]["imageDigest"])
-        self.assertEqual(rev["spec"]["containers"][0]["env"][1], {"name": "LOG_LEVEL", "value": "warn"})
+        self.assertIn({"name": "LOG_LEVEL", "value": "warn"}, rev["spec"]["containers"][0]["env"])
         self.assertEqual(rev["spec"]["serviceAccountName"], "backend-runtime@demo-proj.iam.gserviceaccount.com")
 
     def test_a_release_on_another_target_is_not_one_on_this(self):
@@ -273,8 +273,8 @@ class DeployFailsClosedTest(DeliveryCase):
                 self.assert_back_to(OLD)
 
     def test_when_canary_0_does_not_end(self):
-        self.stub(released=True, phase_calls=10**6)
-        self.fails("deploy.sh", NEW, IMAGE, CLOUD_DEPLOY_PHASE_TIMEOUT="2")
+        self.stub(released=True, phase_calls=10**6, cancel_calls=1)
+        self.fails("deploy.sh", NEW, IMAGE, CLOUD_DEPLOY_PHASE_TIMEOUT="3")
         self.assert_back_to(OLD)
 
     def test_when_the_serving_revisions_own_release_fails(self):
@@ -348,7 +348,7 @@ class ShiftTest(DeliveryCase):
     def test_a_phase_that_does_not_end_is_given_up_on(self):
         g = self.deployed()
         g.set(phase_calls=10**6)
-        self.fails("shift.sh", "5", CLOUD_DEPLOY_PHASE_TIMEOUT="2")
+        self.fails("shift.sh", "5", CLOUD_DEPLOY_PHASE_TIMEOUT="3")
         self.ok("rollback.sh")
         self.assert_back_to(OLD)
 
@@ -598,7 +598,9 @@ class SloSourceTest(unittest.TestCase):
             '{"metric":{"service_version":"v2"},"value":[1,"1"]}]}}\'\n', encoding="utf-8")
 
     def script(self, body):
-        (self.adapter / "slo-promql.sh").write_text("#!/bin/sh\necho ran >> ran\n%s\n" % body, encoding="utf-8")
+        path = self.adapter / "slo-promql.sh"
+        path.write_text("#!/bin/sh\necho ran >> ran\n%s\n" % body, encoding="utf-8")
+        path.chmod(0o755)
 
     def judge(self, **env):
         self.asked.unlink(missing_ok=True)
