@@ -14,14 +14,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # A one-hour token, the only credential ./go hands to its container,
+      # which brings its own gcloud (WORKBENCH_FLAVOUR=cloud).
       - name: Authenticate to GCP via OIDC (keyless)
+        id: auth
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOYER_SA }}
-
-      - name: Setup Cloud SDK
-        uses: google-github-actions/setup-gcloud@v3
+          token_format: access_token
 
       - name: Run Delivery conformance
         env:
@@ -30,7 +31,12 @@ jobs:
           CLOUD_DEPLOY_PIPELINE: ${{ vars.CLOUD_DEPLOY_PIPELINE }}
           CLOUD_DEPLOY_TARGET: ${{ vars.CLOUD_DEPLOY_TARGET }}
           CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
-          METRICS: promql
-          METRICS_URL: ${{ vars.METRICS_URL }}
+          CLOUD_DEPLOY_SOURCE_BUCKET: ${{ vars.CLOUD_DEPLOY_SOURCE_BUCKET }}
+          ARTIFACT_REGISTRY_REPOSITORY: ${{ vars.ARTIFACT_REGISTRY_REPOSITORY }}
+          APP_URL: ${{ vars.CLOUD_RUN_URL }}
+          CLOUDSDK_AUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          WORKBENCH_FLAVOUR: cloud
+          ADAPTERS_PATH: ${{ github.workspace }}/plugins/cloud
         run: |
-          ./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH="$PWD/plugins/cloud"
+          ./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy \
+            REGISTRY=artifact-registry FLAGS=flags-file METRICS=managed-prometheus STAGE_SECONDS=300

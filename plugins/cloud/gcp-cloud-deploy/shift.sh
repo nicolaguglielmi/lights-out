@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 #
-# shift.sh (gcp-cloud-deploy): shifts canary traffic to 5, 25, or 100 percent
-# by advancing the Cloud Deploy rollout phase and verifying Cloud Run traffic.
+# shift.sh (gcp-cloud-deploy): moves canary traffic to 5, 25 or 100 percent by
+# advancing the open Cloud Deploy rollout, waits for the phase to end, then
+# reads the traffic back from Cloud Run (docs/adr/0157 §3).
 set -eu
 percent=${1:?usage: shift.sh <canary-percent>}
 # shellcheck disable=SC1007 # CDPATH= neutralisation
@@ -12,51 +13,39 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 require_cli gcloud jq
 
 case "$percent" in
-  5) phase_id=canary-5 ;;
-  25) phase_id=canary-25 ;;
-  100) phase_id=stable ;;
-  *)
-    printf 'shift-gcp-cloud-deploy: invalid canary percent %s (allowed: 5, 25, 100)\n' "$percent" >&2
-    exit 1
-    ;;
+  5|25) phase=canary-$percent ;;
+  100) phase=stable ;;
+  *) fail "invalid canary percent $percent (allowed: 5, 25, 100, the pipeline's phases)" ;;
 esac
 
-rel_full=$(gcloud deploy releases list \
-  --delivery-pipeline="$CLOUD_DEPLOY_PIPELINE" \
-  --region="$GCP_REGION" \
-  --project="$GCP_PROJECT" \
-  --format=json | jq -r '.[0].name // empty')
-[ -n "$rel_full" ] || {
-  printf 'shift-gcp-cloud-deploy: no release found in pipeline %s\n' "$CLOUD_DEPLOY_PIPELINE" >&2
-  exit 1
-}
-rel_name=${rel_full##*/}
+svc=$(describe_service) || exit 1
+state=$(traffic_state "$svc")
+stable_rev=$(field "$state" stable)
+[ -n "$(field "$state" canary)" ] || fail "no canary on $CLOUD_RUN_SERVICE; deploy first"
+[ -n "$stable_rev" ] || fail "no stable revision serves traffic on $CLOUD_RUN_SERVICE"
+[ "$(field "$state" weight)" != "$percent" ] || exit 0
 
-rollout_full=$(gcloud deploy rollouts list \
-  --delivery-pipeline="$CLOUD_DEPLOY_PIPELINE" \
-  --release="$rel_name" \
-  --region="$GCP_REGION" \
-  --project="$GCP_PROJECT" \
-  --format=json | jq -r '.[0].name // empty')
-[ -n "$rollout_full" ] || {
-  printf 'shift-gcp-cloud-deploy: no rollout found for release %s\n' "$rel_name" >&2
-  exit 1
-}
-rollout_name=${rollout_full##*/}
+all=$(rollouts -) || exit 1
+open=$(printf '%s' "$all" | jq -r --arg p "$phase" '[.[] | select(.state == "IN_PROGRESS")] | last // empty
+  | "\(.release) \(.id) \([.phases[]? | select(.id == $p) | .state] | first // "absent")"')
+[ -n "$open" ] || fail "no rollout in progress on $CLOUD_DEPLOY_TARGET; deploy first"
+read -r rel rollout at <<EOF
+$open
+EOF
 
-gcloud deploy rollouts advance "$rollout_name" \
-  --release="$rel_name" \
-  --delivery-pipeline="$CLOUD_DEPLOY_PIPELINE" \
-  --region="$GCP_REGION" \
-  --project="$GCP_PROJECT" \
-  --phase-id="$phase_id" \
-  --quiet >/dev/null
+# Not PENDING: an earlier call already advanced it, and only the wait is left.
+[ "$at" != PENDING ] || gc "advancing $rollout to $phase" deploy rollouts advance "$rollout" --release="$rel" \
+  --delivery-pipeline="$CLOUD_DEPLOY_PIPELINE" --phase-id="$phase" >/dev/null || exit 1
+wait_phase "$rel" "$rollout" "$phase" || exit 1
 
-got=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
-  --region="$GCP_REGION" --project="$GCP_PROJECT" --format=json \
-  | jq -r '[.status.traffic[]? | select(.tag == "canary") | .percent] | first // 0')
-[ "$got" = "$percent" ] || {
-  printf 'shift-gcp-cloud-deploy: Cloud Run reports canary weight %s after advancing %s, want %s\n' \
-    "$got" "$phase_id" "$percent" >&2
-  exit 1
-}
+# At stable Cloud Deploy takes the canary tag off. The version before keeps a
+# tag of ours, or nothing would say where a rollback goes.
+if [ "$percent" = 100 ]; then
+  gc "tagging $stable_rev as previous" run services update-traffic "$CLOUD_RUN_SERVICE" \
+    --update-tags="previous=$stable_rev" --format=json >/dev/null || exit 1
+fi
+
+svc=$(describe_service) || exit 1
+state=$(traffic_state "$svc")
+[ "$(field "$state" weight)" = "$percent" ] && [ "$(field "$state" stable)" = "$stable_rev" ] \
+  || fail "Cloud Run reports canary weight $(field "$state" weight) and stable $(field "$state" stable) after $phase, want $percent and $stable_rev"

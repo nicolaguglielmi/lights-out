@@ -1,8 +1,8 @@
 # GCP Cloud Deploy + Cloud Run Delivery Plugin
 
-External Delivery plugin (`DELIVERY=outside/gcp-cloud-deploy`) driving Google Cloud Deploy (`customCanaryDeployment`) and Cloud Run traffic splits via `gcloud`.
+External Delivery plugin (`DELIVERY=outside/gcp-cloud-deploy`, or natively `DELIVERY=cloud-deploy`) driving Google Cloud Deploy's automated canary and Cloud Run's traffic split via `gcloud`. [ADR 0157](../../../docs/adr/0157-the-gcp-delivery-as-documented.md) says why each verb does what it does.
 
-> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=...`.
+> Contract-tested locally against a stub `gcloud` that follows Google's documentation. It has not run on a real project yet: ADR 0157 lists what only a live run can say. Live conformance requires your own cloud account.
 
 ## Setup
 
@@ -12,13 +12,30 @@ Stage Terraform and OIDC templates into `.crew/cloud/gcp-cloud-deploy/`:
 ./go cloud-setup CLOUD=gcp-cloud-deploy
 ```
 
-Review `infra/main.tf`, `infra/variables.tf`, and `infra/outputs.tf`, then apply with your `billing_account` and repository identity.
+Review `infra/main.tf`, `infra/variables.tf`, and `infra/outputs.tf`, then apply with your `billing_account` and repository identity. `public_service` has no default, so Terraform asks: `true` lets anyone on the internet call the service, which lights-out's health probe needs unless `APP_URL` names an address it can reach. The first apply creates the service with a placeholder image; Cloud Deploy owns its revisions and its traffic from then on, and Terraform leaves both alone. `deletion_protection` (default `true`) must be `false` before a `terraform destroy`.
 
-## SLO modes & Cloud E2E bridge
+## What a release does
 
-- **Proxy SLO mode (default, `SLO_MODE=proxy`)**: point `SLO_PROMQL=plugins/cloud/gcp-cloud-deploy/slo-ingress.promql` at Envoy / Cloud Service Mesh upstream cluster metrics (`envoy_cluster_upstream_rq_*` grouped by `envoy_cluster_name`); requires no app `/metrics` or `target_info`.
-- **OTel SLO mode (`SLO_MODE=otel`)**: point `SLO_PROMQL=plugins/cloud/gcp-cloud-deploy/slo.promql` at app-emitted OpenTelemetry HTTP metrics with `target_info`.
-- **Remote Registry & Flags**: pair with `REGISTRY=oci-registry` (`OCI_REGISTRY_REPO=europe-west1-docker.pkg.dev/<project>/<repo>/<service>`, see [oci-registry](../../../adapters/oci-registry/README.md)) and daemonless `FLAGS=flags-file` ([flags-file](../../../adapters/flags-file/README.md)) or `FLAGS=flags-http` ([flags-http](../../../adapters/flags-http/README.md)). See [ADR 0107](../../../docs/adr/0107-cloud-registry-flags-and-proxy-slos.md).
+1. `deploy.sh` reads the live service and carries it over: service account, environment, secrets, limits, scaling and ingress stay as they are. Only the image and the version change. The new revision gets no traffic.
+2. When the revision that serves was not released by this pipeline (the first release, or after a rollback), `deploy.sh` first releases that same revision, straight to `stable`. Cloud Deploy skips the canary phases of a target's first release, and would send the new version to everyone.
+3. `shift.sh 5`, `25` and `100` advance one phase each, wait for it, then read the traffic back from Cloud Run.
+4. `rollback.sh` moves the traffic first, then cancels the open rollout.
+
+After 100%, the version before keeps the Cloud Run tag `previous`, so a rollback has somewhere to go. **While that tag is there, the next release starts by returning to the previous version.** When you are satisfied with a release, keep it:
+
+```sh
+gcloud run services update-traffic <service> --region=<region> --project=<project> --remove-tags=previous
+```
+
+## What it is judged on
+
+- **Cloud Run's own metrics (`METRICS=managed-prometheus`)**: `slo-promql.sh` renders the three queries over `run.googleapis.com/request_count` and `request_latencies`, by revision. Nothing to export, no proxy to add. A stage must last at least 240 seconds, because Google samples every 60 seconds and shows a sample up to 120 seconds later: set `STAGE_SECONDS=300`, as `profiles/l2.env` does.
+- **OpenTelemetry metrics of your application**: with any other `METRICS`, `slo.promql` reads `http_server_request_duration_seconds_*` joined to `target_info`.
+- **An Envoy of yours in front of the service**: `SLO_PROMQL=plugins/cloud/gcp-cloud-deploy/slo-ingress.promql` reads `envoy_cluster_upstream_rq_*`. Cloud Run alone does not export these.
+
+`SLO_PROMQL`, when set, always wins.
+
+- **Remote Registry & Flags**: pair with `REGISTRY=artifact-registry`, or `REGISTRY=oci-registry` (`OCI_REGISTRY_REPO=europe-west1-docker.pkg.dev/<project>/<repo>/<service>`, see [oci-registry](../../../adapters/oci-registry/README.md)), and daemonless `FLAGS=flags-file` ([flags-file](../../../adapters/flags-file/README.md)) or `FLAGS=flags-http` ([flags-http](../../../adapters/flags-http/README.md)). See [ADR 0107](../../../docs/adr/0107-cloud-registry-flags-and-proxy-slos.md).
 
 ## Required environment variables
 
@@ -26,13 +43,16 @@ Review `infra/main.tf`, `infra/variables.tf`, and `infra/outputs.tf`, then apply
 - `GCP_REGION` (or `GOOGLE_CLOUD_LOCATION`)
 - `CLOUD_DEPLOY_PIPELINE`
 
-Optional: `CLOUD_DEPLOY_TARGET` (default `prod`), `CLOUD_RUN_SERVICE` (default `backend`), `GCP_AR_HOST`, `READY_TIMEOUT` (default `180`), `APP_URL`, `CANARY_URL`.
+Optional: `CLOUD_DEPLOY_TARGET` (default `prod`), `CLOUD_RUN_SERVICE` (default `backend`), `CLOUD_DEPLOY_SOURCE_BUCKET` (the Terraform output `release_source_bucket`; without it gcloud wants to create a bucket, which the deployer may not), `CLOUD_DEPLOY_PHASE_TIMEOUT` (default `900` seconds for one phase), `GCP_AR_HOST`, `READY_TIMEOUT` (default `180`), `APP_URL` (the Terraform output `cloud_run_url`), `CANARY_URL`.
+
+`gcloud` is not in the default workbench image. `./go` builds a second one with it, `workbench/cloud/Containerfile`, for `PROFILE=l2`, `PROFILE=l3` or `WORKBENCH_FLAVOUR=cloud`. Only there does it pass these variables and the token in.
 
 ## Authentication and security
 
-- Keyless OIDC only via Workload Identity Federation (`ci/github-oidc.yml`, `ci/gitlab-oidc.yml`).
+- Keyless OIDC only via Workload Identity Federation (`ci/github-oidc.yml`, `ci/gitlab-oidc.yml`). `./go` hands the container one short-lived token, `CLOUDSDK_AUTH_ACCESS_TOKEN`, and never your gcloud configuration.
 - `env.sh` refuses `GOOGLE_APPLICATION_CREDENTIALS` and refuses static credential files (`*.json` service account keys, `*.pem`, `.aws/credentials`) inside `$WORKLOAD`.
-- Least-privilege Terraform IAM grants only Cloud Deploy releaser, Cloud Run developer, Artifact Registry writer, and scoped runtime service account user permissions, paired with a monthly `google_billing_budget` (default `50` USD, alerts at `50%` and `100%`).
+- Three identities. The deployer releases: Cloud Deploy releaser, Cloud Run developer, Artifact Registry writer, Monitoring viewer, and the right to act as the other two. The executor is what Cloud Deploy runs as: job runner, Cloud Run developer, Artifact Registry reader. The runtime account runs the service. The Compute Engine default account is not used.
+- A monthly `google_billing_budget` (default `50` USD) alerts at `50%` and `100%`. It does not stop spending.
 
 ## Read-only investigator (opt-in)
 
@@ -49,5 +69,8 @@ Mint a token as in the README at the repository root. In CI, use the auth action
 See [ADR 0104](../../../docs/adr/0104-cloud-delivery-plugins-and-outside-conformance.md) and [ADR 0058](../../../docs/adr/0058-outside-adapters-and-other-cis-as-surfaces.md). Run live against your GCP project:
 
 ```sh
-./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=/abs/path/to/plugins/cloud
+export CLOUDSDK_AUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+./go delivery-conformance PROFILE=l2 FLAGS=flags-file
 ```
+
+It releases several times and waits for every phase. The service must already exist and serve a revision.

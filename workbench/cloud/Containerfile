@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The workbench plus the Google Cloud CLI (docs/adr/0028 §1, 0157 §6), for the
+# profiles whose adapters call gcloud. ./go builds it on the workbench image
+# when the profile, or the environment, says WORKBENCH_FLAVOUR=cloud; L0 and L1
+# never do. gcloud is copied from Google's own image, at the digest
+# adapters/gemini-cli/Containerfile pins: move both together. No terraform: no
+# script here runs it.
+ARG WORKBENCH_IMAGE
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:595.0.0-slim@sha256:bc8a125ca7ce41ad8727b81a94a0aad7af03ceb0ec600d0aa3cbe2ed5db8e393 AS gcloud
+
+FROM ${WORKBENCH_IMAGE}
+COPY --from=gcloud /usr/lib/google-cloud-sdk /opt/google-cloud-sdk
+ENV PATH=/opt/google-cloud-sdk/bin:$PATH \
+    CLOUDSDK_CORE_DISABLE_PROMPTS=1 \
+    CLOUDSDK_CORE_DISABLE_USAGE_REPORTING=true \
+    CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK=true
+RUN CLOUDSDK_CONFIG=/tmp/gcloud-build gcloud --version && rm -rf /tmp/gcloud-build

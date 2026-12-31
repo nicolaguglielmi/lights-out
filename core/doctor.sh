@@ -205,16 +205,16 @@ for port in CODE_HOST TRACKER EVENT_BUS STATE_STORE ORCHESTRATOR DELIVERY METRIC
     fail "$port=$a" "designed, not built: there is no adapters/$a/"
   fi
 done
-# The cloud levels (docs/adr/0028, amended by 0057 §1): gcloud and terraform
-# live in a cloud flavour of the workbench, written the day L2 is. An
+# The cloud levels (docs/adr/0028, 0157 §6): gcloud lives in a cloud flavour
+# of the workbench, which ./go builds for a profile that asks for it. An
 # adapter's credentials are the adapter's to declare, never named here
 # (ci/vendor-free.sh, docs/adr/0045 §4): a missing adapter is the item.
 case "$level" in
   l2|l3)
     if [ -f workbench/cloud/Containerfile ]; then
-      item toolchain "ok, workbench/cloud/Containerfile (gcloud, terraform)"
+      item toolchain "ok, workbench/cloud/Containerfile (gcloud)"
     else
-      fail toolchain "no workbench/cloud/Containerfile: gcloud and terraform are not in the workbench (docs/adr/0028, 0057 §1)"
+      fail toolchain "no workbench/cloud/Containerfile: gcloud is not in the workbench (docs/adr/0028, 0157 §6)"
     fi ;;
 esac
 

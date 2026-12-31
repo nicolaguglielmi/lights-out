@@ -19,6 +19,7 @@ esac
 start=$(date +%s)
 svc_state="absent"
 check_url=""
+code=none
 while :; do
   if gcloud deploy targets describe "$CLOUD_DEPLOY_TARGET" \
       --delivery-pipeline="$CLOUD_DEPLOY_PIPELINE" \
@@ -28,14 +29,18 @@ while :; do
     svc_state=$(printf '%s' "$svc_json" | jq -r '[.status.conditions[]? | select(.type == "Ready") | .status] | first // "Unknown"')
     svc_url=$(printf '%s' "$svc_json" | jq -r '.status.url // empty')
     check_url=${APP_URL:-$svc_url}
-    if [ "$svc_state" = "True" ] && [ -n "$check_url" ] \
-       && curl -fsS --connect-timeout 2 --max-time 5 "$check_url$probe_path" >/dev/null 2>&1; then
-      exit 0
+    if [ "$svc_state" = "True" ] && [ -n "$check_url" ]; then
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 2 --max-time 5 "$check_url$probe_path" 2>/dev/null) || :
+      case "$code" in 2??|3??) exit 0 ;; esac
     fi
   fi
   [ $(( $(date +%s) - start )) -lt "$READY_TIMEOUT" ] || break
   sleep "$CLOUD_DEPLOY_POLL_INTERVAL"
 done
-printf 'ready: gcp-cloud-deploy not ready after %ss (service %s Ready=%s url=%s)\n' \
-  "$READY_TIMEOUT" "$CLOUD_RUN_SERVICE" "$svc_state" "${check_url:-none}" >&2
+hint=""
+case "$code" in
+  401|403) hint="; the service wants a login: set public_service = true in the Terraform, or APP_URL to an address lights-out can reach (docs/adr/0157 §7)" ;;
+esac
+printf 'ready: gcp-cloud-deploy not ready after %ss (service %s Ready=%s url=%s http=%s)%s\n' \
+  "$READY_TIMEOUT" "$CLOUD_RUN_SERVICE" "$svc_state" "${check_url:-none}" "$code" "$hint" >&2
 exit 1

@@ -1,6 +1,6 @@
 # ADR 0104 — Cloud delivery plugins (`plugins/cloud/*`) and extended `outside/*` conformance
 
-- Status: accepted (amends [ADR 0024](0024-delivery-as-a-plugin.md) §4 [third-party and cloud delivery connectors live as external plugins under `plugins/cloud/` via `ADAPTERS_PATH` rather than inflating `core/` or adding unverified stubs under `adapters/`]; amends [ADR 0058](0058-outside-adapters-and-other-cis-as-surfaces.md) §5 [`ci/outside.sh` proves hash, trial, register, admission, tamper refusal, and symlink refusal for `DELIVERY=outside/*` and `CODE_HOST=outside/*` alongside `STATE_STORE=outside/*`]; fixes nested `outside/` conformance record path in `core/gates/delivery.py`)
+- Status: accepted (amends [ADR 0024](0024-delivery-as-a-plugin.md) §4 [third-party and cloud delivery connectors live as external plugins under `plugins/cloud/` via `ADAPTERS_PATH` rather than inflating `core/` or adding unverified stubs under `adapters/`]; amends [ADR 0058](0058-outside-adapters-and-other-cis-as-surfaces.md) §5 [`ci/outside.sh` proves hash, trial, register, admission, tamper refusal, and symlink refusal for `DELIVERY=outside/*` and `CODE_HOST=outside/*` alongside `STATE_STORE=outside/*`]; fixes nested `outside/` conformance record path in `core/gates/delivery.py`). [ADR 0157](0157-the-gcp-delivery-as-documented.md) (proposed) rewrites the verbs of `gcp-cloud-deploy`
 - Date: 2026-11-24
 - Milestone: M44
 

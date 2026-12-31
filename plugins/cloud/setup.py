@@ -93,7 +93,12 @@ def main(argv: list[str] | None = None) -> int:
     print("[cloud-setup] next steps (review Terraform + OIDC starter; never commit static keys):", file=sys.stderr)
     print(f"  1. Review {target_dir}/infra/main.tf, variables.tf, outputs.tf and apply with Terraform", file=sys.stderr)
     print(f"  2. Wire keyless OIDC workflow from {target_dir}/ci/github-oidc.yml or gitlab-oidc.yml", file=sys.stderr)
-    print(f"  3. Export ADAPTERS_PATH={PLUGINS_DIR}, SLO_PROMQL={slo_file}, and provider env vars,", file=sys.stderr)
+    if (plugin_dir / "slo-promql.sh").is_file() and slo_mode == "proxy":
+        print(f"  3. Export ADAPTERS_PATH={PLUGINS_DIR}, METRICS=managed-prometheus, STAGE_SECONDS=300 and provider", file=sys.stderr)
+        print("     env vars. The queries read the platform's own request metrics; set SLO_PROMQL only when an", file=sys.stderr)
+        print(f"     Envoy of yours fronts the service ({slo_file}),", file=sys.stderr)
+    else:
+        print(f"  3. Export ADAPTERS_PATH={PLUGINS_DIR}, SLO_PROMQL={slo_file}, and provider env vars,", file=sys.stderr)
     print("     plus remote Registry/Flags bridge:", file=sys.stderr)
     print("       REGISTRY=oci-registry OCI_REGISTRY_REPO=<registry>/<repo>", file=sys.stderr)
     print("       FLAGS=flags-file  (or FLAGS=flags-http FLAGS_URL=<ofrep-url>)", file=sys.stderr)

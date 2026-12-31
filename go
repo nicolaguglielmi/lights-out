@@ -125,6 +125,10 @@ containerfile="$here/workbench/Containerfile"
 # One tag per revision of the image's inputs: the Containerfile and the
 # Python lock it installs (docs/adr/0020 §5).
 image="localhost/lights-out-workbench:$(cat "$containerfile" "$here/workbench/pyproject.toml" "$here/workbench/uv.lock" | cksum | cut -d' ' -f1)"
+# The same plus gcloud (docs/adr/0157 §6): its Containerfile and what it is
+# built on.
+cloudfile="$here/workbench/cloud/Containerfile"
+cloud_image="localhost/lights-out-workbench-cloud:$({ cat "$cloudfile"; printf '%s\n' "$image"; } | cksum | cut -d' ' -f1)"
 cmd="${1:-help}"
 [ $# -gt 0 ] && shift
 
@@ -279,6 +283,7 @@ else
 fi
 
 if [ "$cmd" = clean ]; then
+  "$engine" image rm -f "$cloud_image" >/dev/null 2>&1 || true
   "$engine" image rm -f "$image" >/dev/null 2>&1 || true
   printf 'go: removed %s\n' "$image"
   exit 0
@@ -393,6 +398,22 @@ if [ "$cmd" = demo-circleci ]; then
   CONTAINER_ENGINE="$engine" exec sh "$here/surfaces/circleci/demo.sh"
 fi
 
+# The profile this run is at: PROFILE as an argument, as make takes it, else
+# from this environment, else .crew/start-plan.env (for non-excluded commands,
+# docs/adr/0108), else l0. The image and ADAPTERS_PATH below depend on it.
+skip_plan=""
+case "$cmd" in
+  demo|demo-*|ci|ci-*|e2e|corpus|init|genesis|try|gates|test-proof|test-integrity|adr-check|migration-safety|mutation-baseline|attached) skip_plan=1 ;;
+esac
+effective_profile=${PROFILE:-}
+for a in "$@"; do
+  case "$a" in PROFILE=*) effective_profile=${a#PROFILE=} ;; esac
+done
+if [ -z "$effective_profile" ] && [ -z "$skip_plan" ] && [ -f "$here/.crew/start-plan.env" ]; then
+  effective_profile=$(awk -F= '/^START_PROFILE=/ { sub(/^START_PROFILE=/, ""); v = $0 } END { print v }' "$here/.crew/start-plan.env")
+fi
+[ -n "$effective_profile" ] || effective_profile=l0
+
 # 2. Build the workbench image once per Containerfile revision. A run
 # that has to build it is a first run: demo reports its time instead of
 # judging it, unless CI is set (docs/adr/0013, amendment 2026-11-04).
@@ -403,6 +424,26 @@ if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
   "$engine" build -t "$image" -f "$containerfile" "$here/workbench"
   first_run=1
 fi
+
+# The image this run uses: the workbench, or the workbench plus gcloud for a
+# profile whose adapters call it (docs/adr/0028 §2, 0157 §6). The flavour is
+# the profile's, unless this environment names one, for a cloud adapter tried
+# at another profile.
+run_image=$image
+flavour=${WORKBENCH_FLAVOUR:-}
+if [ -z "$flavour" ] && [ -f "$here/profiles/${effective_profile}.env" ]; then
+  flavour=$(sed -n 's/^WORKBENCH_FLAVOUR=//p' "$here/profiles/${effective_profile}.env")
+fi
+case "${flavour:-base}" in
+  base) ;;
+  cloud)
+    run_image=$cloud_image
+    if ! "$engine" image inspect "$run_image" >/dev/null 2>&1; then
+      printf 'go: adding gcloud to workbench for this profile, once\n' >&2
+      "$engine" build -t "$run_image" --build-arg WORKBENCH_IMAGE="$image" -f "$cloudfile" "$here/workbench/cloud"
+    fi ;;
+  *) die "WORKBENCH_FLAVOUR=$flavour is not base or cloud (docs/adr/0157 §6)" ;;
+esac
 
 # 3. Run flags. The repo is mounted at the same absolute path as on the host so
 # that paths written by tools inside workbench are valid outside, and back.
@@ -561,6 +602,18 @@ for v in POLL_S ONCE ALERT_FILE ALERT_WEBHOOK_TOKEN ALERT_WEBHOOK_OUT WEBHOOK_AR
          GITHUB_REPO GITLAB_URL GITLAB_PROJECT_PATH GOOGLE_CLOUD_PROJECT GCP_PROJECT GOOGLE_CLOUD_LOCATION CLOUDSDK_CORE_PROJECT; do
   if env | grep -q "^$v="; then port_flags="$port_flags -e $v"; fi
 done
+# The pipeline's settings and the short-lived token go only to the image that
+# has gcloud (docs/adr/0157 §6). An empty one is not passed: a CI variable
+# nobody set is empty, and would hide the default.
+if [ "$run_image" != "$image" ]; then
+  for v in GCP_REGION GCP_AR_HOST GCP_PROMETHEUS_LOCATION CLOUD_RUN_SERVICE APP_URL CANARY_URL \
+           CLOUD_DEPLOY_PIPELINE CLOUD_DEPLOY_TARGET CLOUD_DEPLOY_SOURCE_BUCKET CLOUD_DEPLOY_PHASE_TIMEOUT \
+           ARTIFACT_REGISTRY_REPOSITORY OCI_REGISTRY_REPO COSIGN_KMS_KEY COSIGN_IDENTITY_TOKEN \
+           COSIGN_CERT_IDENTITY COSIGN_CERT_IDENTITY_REGEXP COSIGN_CERT_OIDC_ISSUER COSIGN_CERT_OIDC_ISSUER_REGEXP \
+           GCP_ACCESS_TOKEN CLOUDSDK_AUTH_ACCESS_TOKEN; do
+    if env | grep -q "^$v=."; then port_flags="$port_flags -e $v"; fi
+  done
+fi
 if [ "$cmd" = top ] && env | grep -q "^TERM="; then
   port_flags="$port_flags -e TERM"
 fi
@@ -570,16 +623,6 @@ if env | grep -q "^CORPUS_FULL="; then port_flags="$port_flags -e CORPUS_FULL"; 
 # this environment, else .env, else .crew/start-plan.env (for non-excluded
 # commands, docs/adr/0108), else the profile, is mounted read-only at
 # its own path, where make finds it and core/adapters.py links from it.
-skip_plan=""
-case "$cmd" in
-  demo|demo-*|ci|ci-*|e2e|corpus|init|genesis|try|gates|test-proof|test-integrity|adr-check|migration-safety|mutation-baseline|attached) skip_plan=1 ;;
-esac
-effective_profile=${PROFILE:-}
-if [ -z "$effective_profile" ] && [ -z "$skip_plan" ] && [ -f "$here/.crew/start-plan.env" ]; then
-  effective_profile=$(awk -F= '/^START_PROFILE=/ { sub(/^START_PROFILE=/, ""); v = $0 } END { print v }' "$here/.crew/start-plan.env")
-fi
-[ -n "$effective_profile" ] || effective_profile=l0
-
 adapters_path=${ADAPTERS_PATH:-}
 for f in "$here/.env" "$here/.crew/start-plan.env" "$here/profiles/${effective_profile}.env"; do
   [ -z "$adapters_path" ] && [ -f "$f" ] || continue
@@ -602,7 +645,7 @@ runc() {
     -e CONTAINER_ENGINE="$engine" -e WORKBENCH_IMAGE="$image" \
     -e LIGHTS_OUT_T0="$LIGHTS_OUT_T0" -e LIGHTS_OUT_FIRST_RUN="$first_run" -e LIGHTS_OUT_CI="${CI:-}" \
     $engine_flags $socket_flags $port_flags \
-    "$image" "$@"
+    "$run_image" "$@"
 }
 run() { run_exec="exec"; runc "$@"; }
 

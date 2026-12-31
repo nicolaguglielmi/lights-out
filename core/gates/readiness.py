@@ -98,6 +98,21 @@ def delivery(env, records):
     return True, f"delivery {d}, conformance passed {at}"
 
 
+def _rendered_promql(env):
+    """What the Delivery adapter's slo-promql.sh prints, as verify/slo.sh reads it (docs/adr/0157 §4);
+    None when SLO_PROMQL names a file or the adapter has no such script."""
+    if (env.get("SLO_PROMQL") or os.environ.get("SLO_PROMQL") or "").strip():
+        return None
+    delivery = (env.get("DELIVERY") or os.environ.get("DELIVERY") or "").strip()
+    script = os.path.join("adapters", delivery, "slo-promql.sh")
+    if not delivery or not os.path.isfile(script):
+        return None
+    got = proc(["sh", script], env={**os.environ, **env}, capture_output=True, text=True)
+    if got.returncode != 0:
+        raise ValueError(got.stderr.strip() or f"{script} exited {got.returncode}")
+    return got.stdout
+
+
 def _active_promql_path(env):
     slo = (env.get("SLO_PROMQL") or os.environ.get("SLO_PROMQL") or "").strip()
     if slo:
@@ -114,19 +129,23 @@ def _active_promql_path(env):
 
 
 def _readiness_query(env):
-    path = _active_promql_path(env)
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
+    path = "the rendered queries"
+    text = _rendered_promql(env)
+    if text is None:
+        path = _active_promql_path(env)
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
     if re.search(r"\btarget_info\b", text):
         return "target_info", "count(target_info)"
     for block in text.split("\n\n"):
         lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
         if lines and re.match(r"^#\s*name:\s*traffic\b", lines[0]):
             qtext = " ".join(lines[1:])
-            m = re.search(r"\brate\s*\(\s*([a-zA-Z_:][a-zA-Z0-9_:]*)\s*(?:\{[^}]*\})?\s*\[", qtext)
+            m = re.search(r"\brate\s*\(\s*([a-zA-Z_:][a-zA-Z0-9_:]*)\s*(\{[^}]*\})?\s*\[", qtext)
             if m:
-                metric_name = m.group(1)
-                return metric_name, f"count({metric_name})"
+                metric_name, selector = m.group(1), m.group(2) or ""
+                # Google refuses its own metrics without this selector.
+                return metric_name, f"count({metric_name}{selector if 'monitored_resource' in selector else ''})"
     raise ValueError(f"cannot derive readiness query from {path}")
 
 

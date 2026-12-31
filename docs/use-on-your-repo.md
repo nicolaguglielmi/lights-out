@@ -1477,7 +1477,9 @@ For cloud E2E pipelines, four installable cloud Delivery plugins
 pair with generic remote OCI distribution (`adapters/oci-registry/`,
 `./go registry-conformance REGISTRY=oci-registry`), daemonless or HTTP OFREP flags
 (`adapters/flags-file/`, `adapters/flags-http/`, `./go flags-conformance`), and
-ingress proxy SLO templates (`plugins/cloud/*/slo-ingress.promql`). Each is
+ingress proxy SLO templates (`plugins/cloud/*/slo-ingress.promql`; on Google
+Cloud, queries over Cloud Run's own metrics,
+[ADR 0157](adr/0157-the-gcp-delivery-as-documented.md)). Each is
 contract-tested locally against stateful stub CLIs and mock HTTP servers
 (`ci/tests/test_cloud_plugins.py`, `ci/tests/test_oci_registry_and_flags.py`);
 live cloud and remote-registry runs require your own cloud account and OIDC
