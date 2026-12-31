@@ -518,8 +518,9 @@ jobs:
       - run: ./go demo-circleci
 
   # docs/adr/0157 §8: the delivery's Terraform against the Google provider's
-  # own schema. No credential and no state: nothing is planned or applied.
-  terraform:
+  # own schema, and the image with gcloud, whose build runs `gcloud --version`.
+  # No credential and no state: nothing is planned, applied or called.
+  cloud:
     runs-on: ubuntu-latest
     needs: plan
     if: github.server_url == 'https://github.com' && needs.plan.outputs.run == 'true' && needs.plan.outputs.full == 'true'
@@ -531,3 +532,4 @@ jobs:
       - run: |
           docker run --rm -v "$PWD/plugins/cloud/gcp-cloud-deploy/infra:/infra" -w /infra --entrypoint sh "$TERRAFORM" \
             -c 'terraform init -backend=false -input=false -no-color && terraform validate -no-color'
+      - run: WORKBENCH_FLAVOUR=cloud ./go help

@@ -2,7 +2,7 @@
 
 External Delivery plugin (`DELIVERY=outside/gcp-cloud-deploy`, or natively `DELIVERY=cloud-deploy`) driving Google Cloud Deploy's automated canary and Cloud Run's traffic split via `gcloud`. [ADR 0157](../../../docs/adr/0157-the-gcp-delivery-as-documented.md) says why each verb does what it does.
 
-> Contract-tested locally against a stub `gcloud` that follows Google's documentation. It has not run on a real project yet: ADR 0157 lists what only a live run can say. Live conformance requires your own cloud account.
+> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=...` with `WORKBENCH_FLAVOUR=cloud`, or `PROFILE=l2` (below). The stub `gcloud` follows Google's documentation; nothing here has run on a real project yet, and ADR 0157 lists what only a live run can say.
 
 ## Setup
 

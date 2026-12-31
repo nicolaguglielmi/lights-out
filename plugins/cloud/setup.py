@@ -94,9 +94,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  1. Review {target_dir}/infra/main.tf, variables.tf, outputs.tf and apply with Terraform", file=sys.stderr)
     print(f"  2. Wire keyless OIDC workflow from {target_dir}/ci/github-oidc.yml or gitlab-oidc.yml", file=sys.stderr)
     if (plugin_dir / "slo-promql.sh").is_file() and slo_mode == "proxy":
-        print(f"  3. Export ADAPTERS_PATH={PLUGINS_DIR}, METRICS=managed-prometheus, STAGE_SECONDS=300 and provider", file=sys.stderr)
-        print("     env vars. The queries read the platform's own request metrics; set SLO_PROMQL only when an", file=sys.stderr)
-        print(f"     Envoy of yours fronts the service ({slo_file}),", file=sys.stderr)
+        print(f"  3. Export ADAPTERS_PATH={PLUGINS_DIR}, WORKBENCH_FLAVOUR=cloud and provider env vars; pass", file=sys.stderr)
+        print("     METRICS=managed-prometheus STAGE_SECONDS=300 to ./go: the queries read the platform's own", file=sys.stderr)
+        print("     request metrics. Set SLO_PROMQL only when an Envoy of yours fronts the service", file=sys.stderr)
+        print(f"     ({slo_file}),", file=sys.stderr)
     else:
         print(f"  3. Export ADAPTERS_PATH={PLUGINS_DIR}, SLO_PROMQL={slo_file}, and provider env vars,", file=sys.stderr)
     print("     plus remote Registry/Flags bridge:", file=sys.stderr)
