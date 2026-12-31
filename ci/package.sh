@@ -59,8 +59,9 @@
 #   doctor     core/doctor.sh with no engine: one `NO-GO: doctor —` line naming
 #              the engine, exit 1, no ANSI. With --level (ADR 0057 §8): l2 and
 #              l3 are one `NO-GO: doctor — <level> lacks ` line naming
-#              engine and toolchain; l0 and l1 do not name
-#              toolchain; --level l9 and an unknown argument are one NO-GO
+#              engine, and toolchain only in a tree without
+#              workbench/cloud/Containerfile (ADR 0157 §6); l0 and l1 do not
+#              name toolchain; --level l9 and an unknown argument are one NO-GO
 #              line; with a fake engine that answers, plain doctor and
 #              --level l0 are GO, so the last two are refused for the
 #              argument, not for the engine.
@@ -300,17 +301,30 @@ doctor_flaws() {
   :
 }
 
-# dlevel PATH DOCTOR ARGS...: DOCTOR from the repository root with ARGS, PATH as given; stdout in $w/o, status in $rc.
-dlevel() { dp=$1; dd=$2; shift 2; (cd "$root" && env -i PATH="$dp" HOME="$w" "$sh_bin" "$dd" "$@") >"$w/o" 2>"$w/e" && rc=0 || rc=$?; }
+# dlevel PATH DOCTOR ARGS...: DOCTOR from $dfrom (the repository root) with ARGS, PATH as given; stdout in $w/o, status in $rc.
+dfrom=$root
+dlevel() { dp=$1; dd=$2; shift 2; (cd "$dfrom" && env -i PATH="$dp" HOME="$w" "$sh_bin" "$dd" "$@") >"$w/o" 2>"$w/e" && rc=0 || rc=$?; }
 # shape: the last dlevel exited 1 with one stdout line and no ANSI.
 shape() { [ "$rc" -eq 1 ] && [ "$(lines "$w/o")" = 1 ] && ! grep -q "$(printf '\033')" "$w/o"; }
 # doctor_level_flaws ROOT: ROOT/core/doctor.sh --level, docs/adr/0057 §8; what is wrong, one line each.
 doctor_level_flaws() {
   dr=$1/core/doctor.sh
+  # What the cloud levels need of the workbench is a file of the tree: with
+  # it, toolchain is not lacking; in a copy without it, it is.
+  if [ ! -d "$w/nocloud" ]; then
+    mkdir -p "$w/nocloud/ci"
+    cp "$root/ci/lib.sh" "$w/nocloud/ci/"
+    cp -R "$root/core" "$root/profiles" "$root/adapters" "$w/nocloud/"
+  fi
   for lv in l2 l3; do
     dlevel "$w/tools" "$dr" --level "$lv"
+    { shape && grep -q "^NO-GO: doctor — $lv lacks " "$w/o" && grep -q engine "$w/o" && ! grep -q toolchain "$w/o"; } \
+      || echo "doctor --level $lv with no engine: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming the engine and not toolchain, no ANSI; got exit $rc: $(cat "$w/o")"
+    dfrom=$w/nocloud
+    dlevel "$w/tools" "$dr" --level "$lv"
+    dfrom=$root
     { shape && grep -q "^NO-GO: doctor — $lv lacks " "$w/o" && grep -q engine "$w/o" && grep -q toolchain "$w/o"; } \
-      || echo "doctor --level $lv with no engine: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming engine and toolchain, no ANSI; got exit $rc: $(cat "$w/o")"
+      || echo "doctor --level $lv with no engine and no workbench/cloud/Containerfile: want exit 1 and the one line NO-GO: doctor — $lv lacks <n>: <items> naming engine and toolchain, no ANSI; got exit $rc: $(cat "$w/o")"
   done
   for lv in l0 l1; do
     dlevel "$w/tools" "$dr" --level "$lv"
@@ -338,7 +352,7 @@ doctor_level_flaws() {
 }
 doctor_all_flaws() { doctor_flaws "$1"; doctor_level_flaws "$1"; }
 
-# A doctor that does what docs/adr/0057 §8 says of the exit and the lines, no more:
+# A doctor that does what docs/adr/0057 §8 and 0157 §6 say of the exit and the lines, no more:
 # the judge above must pass it, and fail on a copy with `mut` set to each defect.
 cat > "$w/doctor.ok" <<'SH'
 #!/bin/sh
@@ -356,7 +370,7 @@ command -v podman >/dev/null 2>&1 || command -v docker >/dev/null 2>&1 || [ "$mu
 case "$lv" in
   "" | l0 | l1) [ "$mut" = toolchain-at-l0 ] && add toolchain ;;
   l2 | l3)
-    [ "$mut" = no-toolchain-item ] || add toolchain
+    [ -f workbench/cloud/Containerfile ] && [ "$mut" != toolchain-with-image ] || [ "$mut" = no-toolchain-item ] || add toolchain
     [ "$mut" = l2-is-go ] && bad="" ;;
   *) [ "$mut" = accepts-l9 ] || { echo "NO-GO: doctor — $lv has no profile"; exit 1; } ;;
 esac
@@ -465,7 +479,7 @@ try doctor_flaws "want exit 1" 'printf "#!/bin/sh\necho NO-GO: doctor — engine
 got=$(doctor_level_flaws "$w/ok")
 [ -z "$got" ] || nogo "ci/package.sh refuses a doctor that does what ADR 0057 §8 says (its own stand-in)" "$got"
 dmut() { try doctor_level_flaws "$1" "cp \"\$w/doctor.ok\" core/doctor.sh && sed -i \"s/^mut=NONE/mut=$2/\" core/doctor.sh"; }
-for m in ansi nogo-exit0 two-lines wrong-words ignores-engine no-toolchain-item l2-is-go; do dmut "doctor --level l2 with no engine" "$m"; done
+for m in ansi nogo-exit0 two-lines wrong-words ignores-engine no-toolchain-item toolchain-with-image l2-is-go; do dmut "doctor --level l2 with no engine" "$m"; done
 dmut "doctor --level l0 with no engine" toolchain-at-l0
 dmut "doctor --level l0 with no engine" ignores-engine
 dmut "with a fake engine that answers: want exit 1" accepts-l9

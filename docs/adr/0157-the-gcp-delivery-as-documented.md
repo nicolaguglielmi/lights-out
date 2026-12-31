@@ -8,6 +8,7 @@
   - [ADR 0104](0104-cloud-delivery-plugins-and-outside-conformance.md) and [ADR 0128](0128-managed-l2-l3-cloud-adapters-and-live-conformance.md): what the stub `gcloud` must do for the contract tests to count (§8).
   - [ADR 0107](0107-cloud-registry-flags-and-proxy-slos.md): on Google Cloud the default SLO queries are Cloud Run's, not Envoy's (§4).
   - [ADR 0028](0028-workbench-cloud-image-split.md) §1 and §2, never built until now: `workbench/cloud/Containerfile` holds gcloud and not terraform (§6).
+  - [ADR 0057](0057-the-stepped-way-in.md) §8: `./go doctor --level l2` lists the cloud toolchain as lacking only in a tree without that file (§6).
 
 ## Context
 
