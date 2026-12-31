@@ -1,6 +1,6 @@
 # ADR 0157 — The Google Cloud delivery as Google documents it: a canary that starts at 0 %, a rollback that moves traffic first, and Cloud Run's own metrics
 
-- Status: proposed (written on 2026-12-31 after a review against the documentation; the owner has not accepted it, and nothing here has run on Google Cloud)
+- Status: accepted (written on 2026-12-31 after a review against the documentation; the owner accepted it the same day, the tag `previous` of §3 included; nothing here has run on Google Cloud)
 - Date: 2026-12-31
 - Milestone: M119
 - Amends:
