@@ -610,13 +610,21 @@ class Gcloud:
         yaml_dir = os.path.dirname(os.path.dirname(os.path.abspath(yaml.__file__)))
         bin_dir.mkdir(parents=True, exist_ok=True)
         exe = bin_dir / "gcloud"
-        exe.write_text("#!/bin/sh\nexec '%s' -S -E '%s' '%s' '%s' '%s' \"$@\"\n" % (
-            sys.executable, os.path.abspath(__file__), state_file, log_file, yaml_dir), encoding="utf-8")
+        # Imported, not run as a file, so that the bytecode is kept: the delivery's tests call it hundreds of times.
+        run = "import sys; sys.path.insert(0, sys.argv.pop(1)); from gcloud_stub import main; sys.exit(main(sys.argv[1:]))"
+        exe.write_text("#!/bin/sh\nexec '%s' -S -E -c '%s' '%s' '%s' '%s' '%s' \"$@\"\n" % (
+            sys.executable, run, os.path.dirname(os.path.abspath(__file__)), state_file, log_file, yaml_dir), encoding="utf-8")
         exe.chmod(0o755)
-        # A second is a hundredth here: a script that polls is not a test that waits.
-        nap = bin_dir / "sleep"
-        nap.write_text("#!/bin/sh\nexec /bin/sleep 0.01\n", encoding="utf-8")
-        nap.chmod(0o755)
+        # The scripts' own clock: a second passes when one of them sleeps for it, and at no other time. A timeout
+        # is then a number of polls, the same on a slow machine, and nobody waits for it.
+        clock = bin_dir / "clock"
+        clock.write_text("0\n", encoding="utf-8")
+        for name, body in (
+            ("sleep", "read -r t < '%s'\necho $((t + ${1%%.*})) > '%s'\n" % (clock, clock)),
+            ("date", "[ \"$*\" = +%%s ] || PATH=/usr/bin:/bin exec date \"$@\"\nread -r t < '%s'\necho $((%d + t))\n" % (clock, EPOCH)),
+        ):
+            (bin_dir / name).write_text("#!/bin/sh\n" + body, encoding="utf-8")
+            (bin_dir / name).chmod(0o755)
 
     # reading
     def state(self):
@@ -676,6 +684,3 @@ class Gcloud:
             extra.append("--delivery-pipeline=backend-pipe")
         return subprocess.run([str(self.bin / "gcloud"), *args, *extra], capture_output=True, text=True, check=False)
 
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

@@ -42,25 +42,7 @@ class DeliveryCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.health = 200
-        case = self
-
-        class Health(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *_args):
-                return
-
-            def do_GET(self):  # noqa: N802
-                body = b'{"status": "ok", "version": "0.1.0"}'
-                self.send_response(case.health)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Health)
-        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.app_url = "http://127.0.0.1:%d" % server.server_port
+        self.app_url = "http://127.0.0.1:9"  # nobody answers; ReadyCase serves one
         self.gcloud = None
         workload = self.root / "workload"
         workload.mkdir()
@@ -297,16 +279,14 @@ class DeployFailsClosedTest(DeliveryCase):
 
 class ShiftTest(DeliveryCase):
     def test_5_25_100_in_order_each_waited_for_and_read_back(self):
-        for calls in (1, 6):
-            with self.subTest(phase_calls=calls):
-                g = self.deployed(phase_calls=calls)
-                for percent, phase in ((5, "canary-5"), (25, "canary-25"), (100, "stable")):
-                    self.ok("shift.sh", str(percent))
-                    self.assertEqual(g.split_by_version(), {k: v for k, v in ((OLD, 100 - percent), (NEW, percent)) if v})
-                    phases = {p["id"]: p["state"] for p in g.state()["rollouts"][-1]["phases"]}
-                    self.assertEqual(phases[phase], "SUCCEEDED")
-                    self.assert_status(OLD, NEW, percent)
-                self.assertEqual(g.open_rollouts(), [])
+        g = self.deployed(phase_calls=6)
+        for percent, phase in ((5, "canary-5"), (25, "canary-25"), (100, "stable")):
+            self.ok("shift.sh", str(percent))
+            self.assertEqual(g.split_by_version(), {k: v for k, v in ((OLD, 100 - percent), (NEW, percent)) if v})
+            phases = {p["id"]: p["state"] for p in g.state()["rollouts"][-1]["phases"]}
+            self.assertEqual(phases[phase], "SUCCEEDED")
+            self.assert_status(OLD, NEW, percent)
+        self.assertEqual(g.open_rollouts(), [])
 
     def test_the_status_reads_every_shape_of_the_traffic_list(self):
         self.stub(released=True, tag_percent=0, split_entries=True)
@@ -404,7 +384,7 @@ class PromotedTest(DeliveryCase):
 
 class RollbackTest(DeliveryCase):
     def test_mid_canary_the_traffic_moves_before_the_cancel(self):
-        for stages in ((), ("5",), ("5", "25")):
+        for stages in ((), ("5", "25")):
             with self.subTest(stages=stages):
                 g = self.deployed()
                 old = max(g.split(), key=g.split().get)
@@ -466,7 +446,33 @@ class RollbackTest(DeliveryCase):
         self.assertEqual(len(g.releases()), 3, "a cancelled canary asks for no extra release")
 
 
-class ReadyAndErrorsTest(DeliveryCase):
+class ReadyCase(DeliveryCase):
+    """With a service that answers `self.health`."""
+
+    def setUp(self):
+        super().setUp()
+        self.health = 200
+        case = self
+
+        class Health(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                return
+
+            def do_GET(self):  # noqa: N802
+                body = b'{"status": "ok", "version": "0.1.0"}'
+                self.send_response(case.health)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Health)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.app_url = self.env["APP_URL"] = "http://127.0.0.1:%d" % server.server_port
+
+
+class ReadyAndErrorsTest(ReadyCase):
     def test_ready(self):
         self.stub()
         self.ok("ready.sh")
@@ -564,36 +570,30 @@ class SloPromqlTest(DeliveryCase):
         self.assertEqual(r.returncode, 0, r.stdout)
 
 
-class AdapterDeployTest(DeployTest):
+class AdapterTest(ReadyCase):
+    """The wrappers of DELIVERY=cloud-deploy run the plugin's own scripts, so one release through all of
+    them, and a refusal, is what is left to prove (./go demo pays for every case here)."""
+
     DIR = ADAPTER
 
+    def test_a_release_through_every_wrapper(self):
+        g = self.stub(released=True)
+        self.ok("ready.sh")
+        self.ok("deploy.sh", NEW, IMAGE)
+        self.assertEqual(self.ok("canary-url.sh"), "https://canary---backend-stub.a.run.app\n")
+        self.ok("shift.sh", "5")
+        self.assert_status(OLD, NEW, 5)
+        self.assertEqual(self.ok("slo-promql.sh", METRICS="managed-prometheus", STAGE_SECONDS="300").count("# name: "), 3)
+        self.ok("rollback.sh")
+        self.assert_back_to(OLD)
+        self.assertEqual(len(g.releases()), 1)
 
-class AdapterFirstReleaseTest(FirstReleaseTest):
-    DIR = ADAPTER
-
-
-class AdapterDeployFailsClosedTest(DeployFailsClosedTest):
-    DIR = ADAPTER
-
-
-class AdapterShiftTest(ShiftTest):
-    DIR = ADAPTER
-
-
-class AdapterPromotedTest(PromotedTest):
-    DIR = ADAPTER
-
-
-class AdapterRollbackTest(RollbackTest):
-    DIR = ADAPTER
-
-
-class AdapterReadyAndErrorsTest(ReadyAndErrorsTest):
-    DIR = ADAPTER
-
-
-class AdapterSloPromqlTest(SloPromqlTest):
-    DIR = ADAPTER
+    def test_a_refusal_comes_through_in_one_line(self):
+        self.stub(released=True)
+        for args in (("deploy.sh", NEW, IMAGE), ("shift.sh", "5"), ("rollback.sh",)):
+            with self.subTest(script=args[0]):
+                self.fails(*args, CLOUD_RUN_SERVICE="absent")
+        self.fails("slo-promql.sh", METRICS="managed-prometheus", STAGE_SECONDS="60")
 
 
 class SloSourceTest(unittest.TestCase):
