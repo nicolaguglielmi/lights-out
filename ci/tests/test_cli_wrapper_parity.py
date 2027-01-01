@@ -196,7 +196,7 @@ class WrapperUsageTests(WrapperParityBase):
             ["frobnicate"], ["ticket"], ["ticket", "frobnicate"], ["ticket", "assign", "--bogus", "x"],
             ["ticket", "assign", "--ticket"], ["repo", "corpus"], ["config", "agents"],
             ["config", "tracker-conformance"], ["ops", "charts-conformance"], ["ops", "metrics-conformance"],
-            ["ops", "orchestrator-conformance"], ["config", "console-build"],
+            ["ops", "orchestrator-conformance"], ["config", "console-build"], ["config", "local-model"],
             ["repo", "gates", "--apply"], ["repo", "init", "--branch"],
             ["ticket", "assign", "DEMO_SERVICE_TOKEN=abc"], ["ticket", "assign", "--demo-service-token", "abc"],
             ["ops", "alert-webhook"], ["up", "--engine"], ["config", "start", "--jsonl"],

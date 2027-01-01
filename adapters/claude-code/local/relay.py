@@ -177,9 +177,9 @@ def _blocks(content):
 def _local_schema(value):
     """A schema may point inside itself only: no `$ref` to fetch."""
     if isinstance(value, dict):
-        ref = value.get("$ref")
-        if isinstance(ref, str) and not ref.startswith("#"):
-            raise Refused("a tool schema that points outside itself")
+        for key in ("$ref", "$dynamicRef", "$recursiveRef"):
+            if isinstance(value.get(key), str) and not value[key].startswith("#"):
+                raise Refused("a tool schema that points outside itself")
         for v in value.values():
             _local_schema(v)
     elif isinstance(value, list):

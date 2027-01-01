@@ -35,7 +35,7 @@ SPEC = {
             "spend", "top", "charts-conformance", "metrics-conformance", "orchestrator-conformance", "m24-check",
             "demo-loop", "reviewer-eval", "portfolio"],
     "config": ["start", "next", "cloud-setup", "scoreboard", "agents", "tracker-conformance", "console-build",
-               "jury", "live-preflight", "thresholds"],
+               "jury", "live-preflight", "local-model", "thresholds"],
 }
 SHELLS = ["bash", "zsh", "fish"]
 GATE_SHAPED = {"init", "try", "gates", "test-proof", "test-integrity", "adr-check", "migration-safety",
@@ -125,7 +125,7 @@ class GrammarTests(unittest.TestCase):
         self.assertEqual(
             clone_only,
             {"corpus", "agents", "tracker-conformance", "charts-conformance", "metrics-conformance",
-             "orchestrator-conformance", "console-build", "investigate"},
+             "orchestrator-conformance", "console-build", "local-model", "investigate"},
         )
 
 

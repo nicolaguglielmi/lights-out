@@ -94,7 +94,7 @@ verbs_of() {
     ticket) echo "intake request answer intake-confirm assign resume network audit epics spec-split" ;;
     release) echo "up down smoke deploy promote evidence provenance production-readiness" ;;
     ops) echo "watch alert-webhook triage auto-incident incident postmortem dora spend top charts-conformance metrics-conformance orchestrator-conformance m24-check demo-loop reviewer-eval portfolio" ;;
-    config) echo "start next cloud-setup scoreboard agents tracker-conformance console-build jury live-preflight thresholds" ;;
+    config) echo "start next cloud-setup scoreboard agents tracker-conformance console-build jury live-preflight local-model thresholds" ;;
   esac
 }
 
@@ -153,7 +153,7 @@ case "$sub" in
       shift
       case "$domain:$verb" in
         release:deploy) sub=release ;;
-        repo:corpus|config:agents|config:tracker-conformance|ops:charts-conformance|ops:metrics-conformance|ops:orchestrator-conformance|config:console-build) nogo "$domain $verb needs a clone of lights-out, not the image: run ./go $verb" ;;
+        repo:corpus|config:agents|config:tracker-conformance|ops:charts-conformance|ops:metrics-conformance|ops:orchestrator-conformance|config:console-build|config:local-model) nogo "$domain $verb needs a clone of lights-out, not the image: run ./go $verb" ;;
         *) sub=$verb ;;
       esac
       # shellcheck disable=SC2034 # consumed by nogo in sourced ci/lib.sh

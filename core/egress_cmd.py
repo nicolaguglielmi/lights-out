@@ -69,6 +69,11 @@ def resolve_hosts(raw_hosts: str, env: dict[str, str]) -> list[str]:
             _fail(f"'{entry}' has no port (docs/adr/0046 §4)")
         entries.append(entry)
 
+    # The model server is reached by the relay alone, whatever the contract says.
+    server = env.get("EGRESS_RELAY", "").split(" ", 1)[0].lower()
+    if server and server in entries:
+        _fail(f"crew-egress.txt opens {server}, the model server itself: the worker reaches it through the relay only "
+              "(docs/adr/0158 §3)")
     if not entries:
         _fail("no host to allow: the adapter's EGRESS is empty (docs/adr/0046 §4)")
     return entries

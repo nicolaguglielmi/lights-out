@@ -230,6 +230,18 @@ class EgressAndMutationBaselineTests(unittest.TestCase):
         relayed = {"EGRESS_RELAY": "box.example:11434 m:1", "MODEL_BASE_URL": "http://box.example:11434"}
         self.assertEqual(egress_cmd.resolve_hosts("egress:3129", relayed), ["egress:3129"])
 
+        # Nor does the contract's own list: what it names besides stays.
+        with tempfile.TemporaryDirectory() as tmp:
+            listed = Path(tmp) / "crew-egress.txt"
+            listed.write_text("pkg.example.net:443\n", encoding="utf-8")
+            self.assertEqual(egress_cmd.resolve_hosts("egress:3129", {**relayed, "WORKLOAD_CONTRACT": tmp}),
+                             ["egress:3129", "pkg.example.net:443"])
+            listed.write_text("pkg.example.net:443\nbox.example:11434\n", encoding="utf-8")
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said), self.assertRaises(SystemExit):
+                egress_cmd.resolve_hosts("egress:3129", {**relayed, "WORKLOAD_CONTRACT": tmp})
+            self.assertIn("box.example:11434, the model server itself", said.getvalue())
+
         def fake_run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
             (Path(".crew") / "egress" / "ready").write_text("abc123def456\n", encoding="utf-8")
             return _cp(0, stdout="abc123def4567890\n")

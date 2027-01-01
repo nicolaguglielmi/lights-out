@@ -502,6 +502,15 @@ def decisions(log):
     return re.findall(r"(?:ALLOW|DENY|FAIL) [^ \n]+", log.replace("\r", ""))
 
 
+def dropped_flaw(log):
+    """The relay forwards every field the pinned CLI sends, in every case."""
+    dropped = sorted(set(re.findall(r"DROP ([^ \r\n]+)", log)))
+    if dropped:
+        return "the relay left out what the pinned CLI sends: %s (docs/adr/0158 §3: read what it is, then add it or not)" % (
+            ", ".join(dropped))
+    return None
+
+
 def relay_flaw(reqs, log, allow, port):
     """A run through the relay (docs/adr/0158 §3): the proxy was never to open
     the server, the server saw messages only, and every field the pinned CLI
@@ -514,11 +523,7 @@ def relay_flaw(reqs, log, allow, port):
         return "the model server saw more than messages: %s" % ", ".join(other)
     if "DENY conformance-model:%d" % port not in decisions(log):
         return "the proxy's log holds no DENY for conformance-model:%d: way i never reached it" % port
-    dropped = sorted(set(re.findall(r"DROP ([^ \r\n]+)", log)))
-    if dropped:
-        return "the relay left out what the pinned CLI sends: %s (docs/adr/0158 §3: read what it is, then add it or not)" % (
-            ", ".join(dropped))
-    return None
+    return dropped_flaw(log)
 
 
 def egress_missing(found, port):
@@ -1945,7 +1950,7 @@ class Suite:
             self.fail("the over-budget run left no run.json with its harness, provider and tokens")
 
     def no_key(self):
-        """Case 8: no key in the artefacts, over every case."""
+        """Case 8: no key in the artefacts, over every case, nor a field the relay left out."""
         for c in read_by_case_8(self.has_mcp, self.has_investigate):
             self.reqdir = "%s/model/%s/%s" % (CONF, self.slot, c)
             self.reqlog = self.reqdir + "/requests.jsonl"
@@ -1960,6 +1965,8 @@ class Suite:
         self.reqlog = "%s/model/%s/1/requests.jsonl" % (CONF, self.slot)
         if not [r for r in self.requests() if r.get("auth") == "ok"]:
             self.fail("no request carried the key canary at all: the key did not come from %s" % self.key_var)
+        if self.relayed:
+            self.check(dropped_flaw(self.egress_log()))
 
     # -- one harness and one of its conformance files, every case
     def harness(self, h, cf):

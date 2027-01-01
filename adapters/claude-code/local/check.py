@@ -119,7 +119,7 @@ def _quiet(where, path, token, body=None):
 def ollama_context(where, model, token):
     """The window the loaded model has, or the one Ollama is set to give it."""
     for m in _list(_quiet(where, "/api/ps", token).get("models")):
-        if model in (m.get("name"), m.get("model")):
+        if {model, model + ":latest"} & {m.get("name"), m.get("model")}:
             return _whole(m.get("context_length"))
     return _whole(_quiet(where, "/api/show", token, {"model": model}).get("serving_context_length"))
 
@@ -189,7 +189,7 @@ def message(where, model, token):
     error = _dict(got).get("error")
     said = str(_dict(error).get("message") or error or "").split("\n")[0][:200]
     if status in (404, 405) and not said:
-        raise NotReady("the model server has no /v1/messages, which Claude Code needs: update it (Ollama, llama.cpp, "
+        raise NotReady("the model server serves no /v1/messages, which Claude Code needs: update it (Ollama, llama.cpp, "
                        "LM Studio and vLLM have it)")
     raise NotReady(f"the model server refused a first message with a tool ({status}{': ' + said if said else ''})")
 
