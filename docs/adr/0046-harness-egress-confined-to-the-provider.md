@@ -1,6 +1,6 @@
 # ADR 0046 — A CLI harness reaches only its provider: an internal `crew` network, one allowlisting `egress` proxy, the worker's own Postgres, and package indexes only where the workload names them
 
-- Status: accepted (amends ADR 0041 §3 [the network is no longer open], §8 [case 9, the `egress` lifecycle, a `conformance-sink` alias], §9 [`harness-shape` checks `EGRESS`], §11 and ADR 0017 §10 [the worker's Postgres is its own], and ADR 0041's consequence "before M24 … egress is the question"; plan §16 M19's status note, "la rete resta aperta").
+- Status: accepted (amends ADR 0041 §3 [the network is no longer open], §8 [case 9, the `egress` lifecycle, a `conformance-sink` alias], §9 [`harness-shape` checks `EGRESS`], §11 and ADR 0017 §10 [the worker's Postgres is its own], and ADR 0041's consequence "before M24 … egress is the question"; plan §16 M19's status note, "la rete resta aperta"). [ADR 0158](0158-a-local-model-through-a-relay.md) puts a relay beside the proxy for a model server of the user's own (§2, §4).
 - Date: 2026-11-04
 - Milestone: before M24
 

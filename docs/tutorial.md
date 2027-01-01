@@ -257,7 +257,7 @@ This level is a documented path: it was not run for this tutorial,
 because it needs a key and spend.
 
 **You need:** one model key in `.env`, the provider you choose (Gemini,
-Claude, OpenAI or GLM by Z.ai), and a budget. `TOKEN_BUDGET` and
+Claude, OpenAI, GLM by Z.ai or a model your own machine serves), and a budget. `TOKEN_BUDGET` and
 `MAX_TURNS` per role stop a run that spends too much, per provider
 ([what it costs](#what-it-costs)).
 
@@ -732,7 +732,7 @@ attempt past the limit: the ticket goes to `needs-human` with the
 budget's line. A run that stops on its own `TOKEN_BUDGET` is in the
 ledger too. Where the harness reports cached input, it is priced at the
 vendor's cached rate, and each entry's `cost_basis` says `cached` or
-`uncached`. The burn is counted over at least an hour and projected from
+`uncached`, or `unmetered` for a model on your own machine. The burn is counted over at least an hour and projected from
 the last run's time, not from the moment you look. The console's Overview
 shows the same lines, read from the logbook, beside who runs each role;
 every card shows its path from the request to 100%, and from L1 the
@@ -1381,7 +1381,8 @@ shows is [level 5](#level-5-live-agents-at-l1)'s, from M24.
   half; you write it ([the guide, section 2](use-on-your-repo.md#2-the-plane-half)).
   The shortest way to try this step is a throwaway repository made from
   `workloads/minimal`, which has the plane half and one ticket.
-- **One key, in `.env`** (copy `.env.example`):
+- **One key, in `.env`** (copy `.env.example`), or a model server of your
+  own and no key:
 
 | Harness | Provider | Key in `.env` | Command line |
 |---|---|---|---|
@@ -1389,8 +1390,9 @@ shows is [level 5](#level-5-live-agents-at-l1)'s, from M24.
 | `claude-code` | `anthropic` | `ANTHROPIC_API_KEY` | `PROFILE=l1 AGENT_HARNESS=claude-code MODEL_PROVIDER=anthropic MODEL=claude-sonnet-5-5` |
 | `codex` | `openai` | `OPENAI_API_KEY` | `PROFILE=l1 AGENT_HARNESS=codex MODEL_PROVIDER=openai MODEL=gpt-6.1-sol` |
 | `claude-code` | `zai` | `ZAI_API_KEY` | `PROFILE=l1 AGENT_HARNESS=claude-code MODEL_PROVIDER=zai MODEL=glm-5.3` |
+| `claude-code` | `local` | none; `LOCAL_MODEL_URL`, and `DECIDE=structured` | `PROFILE=l1 AGENT_HARNESS=claude-code MODEL_PROVIDER=local MODEL=muse-glimmer-1.5:30b` |
 
-Each harness has one provider, except `claude-code`, which has two. `run.sh` refuses a mismatch and names the
+Each harness has one provider, except `claude-code`, which has three. `run.sh` refuses a mismatch and names the
 harness that fits. The model ids are the ones the README and `.env.example`
 name.
 
@@ -1480,6 +1482,9 @@ With `CODE_HOST=github` on the command line and `GITHUB_REPO` and
   `profiles/prices.json`: 1.40 input, 0.26 cached input and 4.40 output
   per million tokens (`glm-5.3`). No live run has been made with GLM,
   so lights-out cannot tell you the cost of a run yet.
+- **A model on your own machine** costs $0 in the ledger; the electricity
+  is not counted. No ticket has been finished on one here
+  ([the steps and what is not proved](use-on-your-repo.md#a-model-on-your-own-machine)).
 
 ### What is not proven yet
 

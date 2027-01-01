@@ -756,7 +756,7 @@ be inferred.
 | Your thresholds | `policy.env` | Nine keys (section 3) |
 | The hosts the worker may reach | `crew-egress.txt` | One `name:port` per line (section 2). A remote MCP server must be one of them |
 | The model and provider | the profile: `MODEL_PROVIDER`, `MODEL` | Per profile (`profiles/`), on the command line or in `.env` |
-| The harness | `AGENT_HARNESS` | `claude-code`, `codex`, `gemini-cli` (the default) or `antigravity-cli`; each takes one provider, except `claude-code`, which takes `anthropic` (`ANTHROPIC_API_KEY`) or `zai` (`ZAI_API_KEY`, GLM by Z.ai) |
+| The harness | `AGENT_HARNESS` | `claude-code`, `codex`, `gemini-cli` (the default) or `antigravity-cli`; each takes one provider, except `claude-code`, which takes `anthropic` (`ANTHROPIC_API_KEY`) `zai` (`ZAI_API_KEY`, GLM by Z.ai) or `local` ([a model on your own machine](#a-model-on-your-own-machine)) |
 
 Every file under `.lights-out/` is high risk: a change to it goes to a
 human review whatever `RISK_AUTO_MERGE_LEVELS` says.
@@ -899,6 +899,51 @@ records what it used, at its base.
   cannot see a server's own list. The calls count shows 0.
 - **A stdio server is code with the model's privileges**, and a token in
   `MCP_*` is as exposed to the model as the provider key is.
+
+### A model on your own machine
+
+`MODEL_PROVIDER=local` runs the roles on a model server you run: Ollama,
+llama.cpp, LM Studio or vLLM. No key and no account
+([ADR 0158](adr/0158-a-local-model-through-a-relay.md)).
+
+1. `./go local-model` says whether this machine is enough for the suggested
+   model, `muse-glimmer-1.5:30b`: one GPU of 24 GB or more, or Apple unified
+   memory of 48 GB or more. A NO-GO means use a cloud provider.
+2. Serve with a context of at least 64000 tokens. With Ollama:
+   `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
+3. Download the model yourself, 19 GB: `ollama pull muse-glimmer-1.5:30b`.
+   lights-out downloads nothing and starts no server.
+4. Set in `.env`:
+
+   ```sh
+   MODEL_PROVIDER=local
+   MODEL=muse-glimmer-1.5:30b
+   LOCAL_MODEL_URL=http://localhost:11434
+   AGENT_HARNESS=claude-code
+   DECIDE=structured
+   ```
+
+   Add `LOCAL_MODEL_TOKEN` only if your server asks for one.
+5. `./go doctor --level l1` asks the server from a container, once the
+   workbench image is built.
+
+Another server or model goes in `LOCAL_MODEL_URL` and `MODEL`; nothing here
+says whether it is good enough.
+
+**On Linux** a server that listens on `127.0.0.1` only is not reachable from a
+container. With docker, let it listen on docker's bridge address (usually
+`172.17.0.1`). With rootless podman, on this machine's own address behind a
+firewall rule, with a token where the server takes one. Never listen on
+`0.0.0.0` without a firewall: that offers the model, and its admin API, to the
+whole network.
+
+**Not proved:** a ticket has never been finished on a local model here. What is
+tested is the plumbing: scripted servers, and a 2.7 GB model on a CPU runner
+that wrote one file. We have not shown how good the suggested model is at a
+ticket, how long one takes, or that the model honours the thinking level. LM
+Studio and vLLM are read from their documentation. Reaching a server on macOS
+is read from source. Anthropic does not support Claude Code with other
+vendors' models.
 
 ## 5. Before a commit and on a PR
 

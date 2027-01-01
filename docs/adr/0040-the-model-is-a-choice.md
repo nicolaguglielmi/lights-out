@@ -1,6 +1,6 @@
 # ADR 0040 — The model is a choice: `MODEL_PROVIDER` and `MODEL` in the profile, the thinking map in each adapter, ADK reaches Claude and OpenAI through `LiteLlm`, `gemini-cli` stays Gemini-only until M19
 
-- Status: accepted (amends ADR 0020 §2 [the model is the profile's, no longer derived from `AGENT_HARNESS`; its rejected "profile key for the model" now has its reason], ADR 0017 §3 and ADR 0018 §6 [the CLI's model id comes from `MODEL`; plan §5 is amended by §16]). §7's non-Gemini recording: implemented, not yet recorded.
+- Status: accepted (amends ADR 0020 §2 [the model is the profile's, no longer derived from `AGENT_HARNESS`; its rejected "profile key for the model" now has its reason], ADR 0017 §3 and ADR 0018 §6 [the CLI's model id comes from `MODEL`; plan §5 is amended by §16]). §7's non-Gemini recording: implemented, not yet recorded. [ADR 0158](0158-a-local-model-through-a-relay.md) adds a fifth provider, `local`, a model server of the user's own (§1, §2).
 - Date: 2026-11-03
 - Amended by: ADR 0092 (a fourth provider, `zai`, with `ZAI_API_KEY` and its thinking map; `glm-` ids join `ci/model-free.sh`)
 - Milestone: M18
