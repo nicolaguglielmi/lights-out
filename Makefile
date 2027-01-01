@@ -75,7 +75,7 @@ CORPUS_FULL ?= 0
 # `init`/`try` draft one (docs/adr/0042 §6, 0093 §5), `cloud-setup` stages
 # cloud infrastructure templates (docs/adr/0104), and `start`/`next` guide a
 # repo from Stage 1 before a contract exists (docs/adr/0103).
-ifneq ($(filter $(MAKECMDGOALS),init genesis epics spec-split m24-check demo-loop jury map-brief-eval live-preflight try cloud-setup start next cli top alert-webhook auto-incident console-build thresholds reviewer-eval portfolio),)
+ifneq ($(filter $(MAKECMDGOALS),init genesis epics spec-split m24-check demo-loop jury map-brief-eval live-preflight local-model try cloud-setup start next cli top alert-webhook auto-incident console-build thresholds reviewer-eval portfolio),)
 -include $(WORKLOAD_CONTRACT)/workload.env
 else
 include $(WORKLOAD_CONTRACT)/workload.env
@@ -89,7 +89,7 @@ export
 # goals only tries the adapter instead: its recipe goes through `conform`.
 OUTSIDE_PORTS := AGENT_HARNESS CODE_HOST DELIVERY STATE_STORE EVENT_BUS TRACKER ORCHESTRATOR METRICS FLAGS REGISTRY CHARTS
 ifneq ($(filter outside/%,$(foreach p,$(OUTSIDE_PORTS),$($(p)))),)
-ifneq ($(filter-out %-conformance genesis epics spec-split m24-check demo-loop jury map-brief-eval live-preflight start next cli top cloud-setup alert-webhook auto-incident console-build thresholds reviewer-eval portfolio,$(or $(MAKECMDGOALS),help)),)
+ifneq ($(filter-out %-conformance genesis epics spec-split m24-check demo-loop jury map-brief-eval live-preflight local-model start next cli top cloud-setup alert-webhook auto-incident console-build thresholds reviewer-eval portfolio,$(or $(MAKECMDGOALS),help)),)
 ADMIT := $(shell python3 core/adapters.py admit 2>&1)
 ifneq ($(ADMIT),)
 $(error $(ADMIT))
@@ -1937,6 +1937,10 @@ jury: ## Cross-provider jury reviewer selection and inspection: [JURY_ARGS="sele
 map-brief-eval: ## Measure MAP_BRIEF=off vs MAP_BRIEF=on brief footprint across tickets: [MAP_BRIEF_EVAL_ARGS=] (docs/adr/0054)
 	@sh core/map_brief_eval.sh $(if $(WORKLOAD_ATTACHED),--repo "$(WORKLOAD_REPO)" --tickets "$(MAP_TICKETS)",) $(MAP_BRIEF_EVAL_ARGS)
 
+.PHONY: local-model
+local-model: ## Is this machine enough to run the roles on a model of its own, and which one: GO with the steps, or NO-GO and use the cloud; downloads nothing (docs/adr/0158)
+	@python3 core/local_model.py
+
 .PHONY: live-preflight
 live-preflight: ## Non-destructive live L1/CodeHost/Cloud readiness audit (boolean key presence only): [LIVE_PREFLIGHT_ARGS=]
 	@sh core/live_preflight.sh $(LIVE_PREFLIGHT_ARGS)
@@ -2171,7 +2175,7 @@ record-evals: ## Record the ADK roles' responses at L1 and keep them only if the
 		before=$$(mktemp); ls fixtures/adk/$$role 2>/dev/null | sort > "$$before"; \
 		out=$$(ADK_RECORD=1 ROLES="$$r" sh ci/evals.sh) || true; \
 		printf '[record-evals] %s: %s\n' "$$role" "$$out" >&2; \
-		for key in "$$GEMINI_API_KEY" "$$ANTHROPIC_API_KEY" "$$OPENAI_API_KEY" "$$ZAI_API_KEY"; do \
+		for key in "$$GEMINI_API_KEY" "$$ANTHROPIC_API_KEY" "$$OPENAI_API_KEY" "$$ZAI_API_KEY" "$$LOCAL_MODEL_TOKEN"; do \
 			[ -n "$$key" ] && [ "$$key" != replace-me ] || continue; \
 			if grep -rq -- "$$key" fixtures/adk/$$role 2>/dev/null; then \
 				rm -rf fixtures/adk/$$role; printf 'NO-GO: record-evals — a key appeared in a %s recording; deleted\n' "$$role"; exit 1; \

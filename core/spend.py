@@ -61,7 +61,19 @@ def parse_prices(table):
             if e.get(key) is not None and not (isinstance(e[key], str) and _DAY.match(e[key])):
                 raise ValueError(f"price {n} ({e['model']}) has a {key} that is not YYYY-MM-DD")
         out.append(e)
+    unmetered = table.get("unmetered", [])
+    if not isinstance(unmetered, list):
+        raise ValueError("`unmetered` is not a list")
+    for n, e in enumerate(unmetered, 1):
+        if not all(isinstance(e, dict) and isinstance(e.get(key), str) and e[key] for key in ("provider", "why")):
+            raise ValueError(f"unmetered {n} has no provider or why")
+        out.append({"provider": e["provider"], "model": None, "unmetered": True})
     return out
+
+
+def _unmetered(prices, provider):
+    """True when nobody bills PROVIDER's runs: the user's own machine (docs/adr/0158 §7)."""
+    return bool(provider) and any(e.get("unmetered") and e["provider"] == provider for e in prices or ())
 
 
 def load_prices(path=PRICES):
@@ -127,6 +139,8 @@ def cost(run, prices, day):
     provider, model = run.get("provider"), run.get("model")
     if not provider or not model:
         return None, "the run names no provider or model"
+    if _unmetered(prices, provider):
+        return 0, None  # whatever it counted: a run stopped early may report no tokens
     tokens = run.get("tokens") if isinstance(run.get("tokens"), dict) else {}
     tin, tout = tokens.get("input"), tokens.get("output")
     if not all(isinstance(t, int) and not isinstance(t, bool) for t in (tin, tout)):
@@ -154,8 +168,9 @@ def _cached(tokens, p):
 
 def cost_basis(run, prices, day):
     """`cached` when the run's cost priced its cached input at the cached
-    rate, `uncached` when it did not, None when the cost is unknown
-    (docs/adr/0092 §6). A network is `cached` only when every member is."""
+    rate, `uncached` when it did not, `unmetered` when nobody bills it, None
+    when the cost is unknown (docs/adr/0092 §6, 0158 §7). A network is
+    `cached` or `unmetered` only when every member is."""
     usd, _ = cost(run, prices, day)
     if usd is None:
         return None
@@ -167,7 +182,9 @@ def cost_basis(run, prices, day):
             for m in run["members"]
             if not _empty_failed_member(_member_run(m))
         }
-        return "cached" if got == {"cached"} else "uncached"
+        return got.pop() if len(got) == 1 else "uncached"
+    if _unmetered(prices, run.get("provider")):
+        return "unmetered"
     p = price(prices, run.get("provider"), run.get("model"), day)
     return "cached" if _cached(run["tokens"], p) is not None else "uncached"
 
@@ -197,19 +214,31 @@ def entries(step, result, attempt, at, path=PRICES):
     return out
 
 
-# --- the token budget of a run (docs/adr/0092 §7) ------------------------
+# --- a run's limits (docs/adr/0092 §7, 0158 §8) ---------------------------
 
 
-def token_budget(keys, provider):
-    """A role's TOKEN_BUDGET for PROVIDER: its TOKEN_BUDGET_<PROVIDER> when the
-    role sets one, else its TOKEN_BUDGET; None when neither is a whole number."""
+def role_limit(keys, name, provider):
+    """A role's NAME for PROVIDER: its <NAME>_<PROVIDER> when the role sets
+    one, else its NAME; None when neither is a whole number."""
     def whole(value):
         return int(value) if isinstance(value, str) and value.isdigit() else None
     if provider and provider.isalnum():
-        mine = whole(keys.get(f"TOKEN_BUDGET_{provider.upper()}"))
+        mine = whole(keys.get(f"{name}_{provider.upper()}"))
         if mine is not None:
             return mine
-    return whole(keys.get("TOKEN_BUDGET"))
+    return whole(keys.get(name))
+
+
+def token_budget(keys, provider):
+    """A role's TOKEN_BUDGET for PROVIDER."""
+    return role_limit(keys, "TOKEN_BUDGET", provider)
+
+
+def set_timeout(run_env):
+    """RUN_ENV's TIMEOUT_S becomes the role's for its MODEL_PROVIDER."""
+    limit = role_limit(run_env, "TIMEOUT_S", run_env.get("MODEL_PROVIDER", ""))
+    if limit is not None:
+        run_env["TIMEOUT_S"] = str(limit)
 
 
 def role_keys(path):
@@ -356,6 +385,8 @@ def add(row, e):
         row["unknown"] += 1
     else:
         row["cost_usd"] = round(row["cost_usd"] + e["cost_usd"], 6)
+    if e.get("cost_basis") == "unmetered":
+        row["own"] = row.get("own", 0) + 1
     # A replayed run reports the recorded run's duration, not its own (§5).
     if "agent_s" in row and e.get("replayed") is not True and isinstance(e.get("duration_s"), (int, float)):
         row["agent_s"] += e["duration_s"]
@@ -398,6 +429,8 @@ def hms(seconds):
 
 def money(row):
     tail = f", {row['unknown']} of cost unknown" if row["unknown"] else ""
+    if row.get("own"):
+        tail += f", {row['own']} on your own hardware, electricity not counted"
     return f"${row['cost_usd']:.2f} over {row['runs']} run(s){tail}"
 
 

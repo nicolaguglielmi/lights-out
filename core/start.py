@@ -19,6 +19,11 @@ import subprocess  # nosec B404 - invokes core/doctor.sh as an argv list without
 import sys
 from pathlib import Path
 
+try:
+    from . import local_model
+except ImportError:
+    import local_model
+
 TOTAL_STAGES = 6
 MODES = ("junior", "expert")
 PRESETS = ("junior", "strict", "custom")
@@ -381,6 +386,38 @@ def inspect_runtime(root: Path, tickets_dir_arg: str | None, logbook_arg: str | 
     }
 
 
+def _setting(pinfo: dict) -> str:
+    """What the provider needs in .env: a key, or a server's address (docs/adr/0158 §1)."""
+    return str(pinfo.get("env_var") or pinfo.get("url_var") or "")
+
+
+def _own_server_lines(
+    root: Path, provider: str, providers: dict[str, dict], dot_env: dict[str, bool]
+) -> tuple[bool, list[str]]:
+    """(ready, doctor lines) of a model server of the user's own (docs/adr/0158 §4, §6)."""
+    pinfo = providers[provider]
+    lines = []
+    if os.environ.get("LIGHTS_OUT_HARDWARE"):
+        lines.append("doctor: hardware  " + _hardware_line(providers))
+    if not is_var_configured(dot_env, _setting(pinfo)):
+        return False, lines + [f"doctor: model     FAIL, set {pinfo['url_var']} in .env to your model server's address, "
+                               f"for example {pinfo['url_example']}"]
+    env = dict(os.environ)
+    if env.get("MODEL_PROVIDER") != provider and not dot_env.get("MODEL"):
+        env["MODEL"] = str(pinfo.get("default_model") or "")
+    done = subprocess.run(  # nosec B603 - this interpreter, a script of this repository's, no shell
+        [sys.executable, "-I", str(root / str(pinfo["check"])), "ready", "--text"],
+        cwd=root, env=env, capture_output=True, text=True, check=False)
+    said = (done.stdout if done.returncode == 0 else done.stderr).strip().splitlines()
+    return done.returncode == 0, lines + [
+        f"doctor: model     {'ok' if done.returncode == 0 else 'FAIL'}, {said[-1] if said else 'the check printed nothing'}"]
+
+
+def _hardware_line(providers: dict[str, dict]) -> str:
+    """`./go local-model`'s one line, from the facts ./go read on the host."""
+    return local_model.verdict(os.environ.get("LIGHTS_OUT_HARDWARE", ""), providers)[1]
+
+
 def _resolve_active_config(root: Path, providers: dict[str, dict], adapters: dict[str, list[str]]) -> dict:
     """Resolve active provider/harness/delivery/profile and check .env key presence (booleans only)."""
     plan = parse_plain_env(root / ".crew" / "start-plan.env", reject_secrets=True)
@@ -423,7 +460,7 @@ def _resolve_active_config(root: Path, providers: dict[str, dict], adapters: dic
             "preset": plan.get("START_PRESET", ""),
             "plan": plan,
         }
-    env_var = str(pinfo.get("env_var") or "")
+    env_var = _setting(pinfo)
     key_set = is_var_configured(dot_env, env_var)
     return {
         "has_plan": bool(plan),
@@ -433,6 +470,7 @@ def _resolve_active_config(root: Path, providers: dict[str, dict], adapters: dic
         "delivery": delivery,
         "provider_valid": True,
         "env_var": env_var,
+        "env_value": str(pinfo.get("url_example") or "<secret>"),
         "key_set": key_set,
         "budget_guidance": str(pinfo.get("budget_guidance") or ""),
         "preset": plan.get("START_PRESET", ""),
@@ -512,7 +550,7 @@ def evaluate_next(
         s2_cmd = "./go start"
         s2_why = "Run the setup wizard to select provider, harness, delivery, and budgets."
     elif not cfg["key_set"]:
-        s2_cmd = f"export {cfg['env_var']}=<secret>  # or set in .env, then ./go doctor --level {cfg['profile']}"
+        s2_cmd = f"export {cfg['env_var']}={cfg['env_value']}  # or set in .env, then ./go doctor --level {cfg['profile']}"
         s2_why = f"{cfg['env_var']} is unset or still a placeholder in .env."
     else:
         s2_cmd = f"./go doctor --level {cfg['profile']}"
@@ -837,6 +875,8 @@ def _interactive_choices(providers: dict[str, dict], adapters: dict[str, list[st
     )
     preset = _prompt_choice("1) Preset", list(PRESETS), "junior")
     default_prov = "replay" if preset == "junior" else next((k for k in providers if k != "replay"), "replay")
+    if os.environ.get("LIGHTS_OUT_HARDWARE"):
+        sys.stderr.write(f"\nA model on this machine? {_hardware_line(providers)}\n")
     provider = _prompt_choice("2) AI provider", list(providers.keys()), default_prov)
     pinfo = providers[provider]
     harnesses = list(pinfo.get("harnesses") or ["replay"])
@@ -950,11 +990,15 @@ def run_start(
     if mode not in MODES:
         raise StartError(f"unknown mode '{mode}'; choose one of: {', '.join(MODES)}")
 
-    env_var = str(pinfo.get("env_var") or "")
+    env_var = _setting(pinfo)
     dot_env = parse_env_presence(root / ".env")
     key_configured = is_var_configured(dot_env, env_var)
     doctor_status, doctor_lines = _validate_doctor(root, profile)
-    if env_var and not key_configured:
+    if pinfo.get("url_var"):
+        ready, own = _own_server_lines(root, provider, providers, dot_env)
+        doctor_lines += own
+        doctor_status = doctor_status if ready else "NO-GO"
+    elif env_var and not key_configured:
         doctor_status = "NO-GO"
         doctor_lines.append(
             f"doctor: key       FAIL, {profile} ({provider}, {harness}) needs {env_var} in .env"
@@ -1011,7 +1055,8 @@ def run_start(
     # Build copy-paste E2E commands
     commands: list[str] = []
     if env_var and not key_configured:
-        commands.append(f"# Add {env_var}=<your-key> to gitignored .env (never commit it)")
+        value = pinfo.get("url_example") or "<your-key>"
+        commands.append(f"# Add {env_var}={value} to gitignored .env (never commit it)")
     commands.append(f"./go doctor --level {profile}")
     if not contract["has_workload_env"]:
         commands.append("./go try <path-to-your-git-repo>  # or ./go attach <path> && ./go init")

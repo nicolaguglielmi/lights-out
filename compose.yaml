@@ -96,7 +96,8 @@ services:
       <<: *crew-env
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
 
-  # The claude-code AgentHarness worker (docs/adr/0041): Anthropic only.
+  # The claude-code AgentHarness worker (docs/adr/0041): Anthropic, and the
+  # providers its conformance.<provider>.env files name (docs/adr/0092, 0158).
   claude-code:
     <<: *crew-worker
     build:
@@ -142,17 +143,23 @@ services:
   # service; no run stops it (parallel network members share it); `./go
   # down` does. On `crew` and `default`, no published port: only the
   # harnesses reach it. Workbench image, core/ read-only, as the
-  # conformance stub runs (docs/adr/0041 §8). Port 3128: decision.
+  # conformance stub runs (docs/adr/0041 §8). Port 3128: decision. Beside
+  # it, on 3129, the relay to a model server of the user's own (docs/adr/0158
+  # §3), which answers 403 unless this run has one; extra_hosts is how docker
+  # names this machine, where podman does by itself.
   egress:
     image: ${WORKBENCH_IMAGE:?set by ./go}
     profiles: ["crew"]
     user: "${CREW_UID:-0}:${CREW_GID:-0}"
-    command: ["python3", "-I", "/core/egress.py", "3128"]
+    command: ["sh", "-c", "python3 -I /relay/relay.py 3129 & exec python3 -I /core/egress.py 3128"]
+    extra_hosts:
+      - host.containers.internal:host-gateway
     networks:
       - crew
       - default
     volumes:
       - ./core:/core:ro
+      - ./adapters/claude-code/local:/relay:ro
       - ./.crew/egress:/work
     security_opt:
       - label=disable

@@ -3794,6 +3794,7 @@ const HIVE_PROVIDERS = {
   anthropic: {label: "Anthropic Claude (claude-code)", harness: "claude-code", profile: "l1", envVar: "ANTHROPIC_API_KEY"},
   openai: {label: "OpenAI (codex)", harness: "codex", profile: "l1", envVar: "OPENAI_API_KEY"},
   zai: {label: "Z.ai GLM (claude-code)", harness: "claude-code", profile: "l1", envVar: "ZAI_API_KEY"},
+  local: {label: "Your own machine (Ollama, llama.cpp, LM Studio, vLLM)", harness: "claude-code", profile: "l1", envVar: "", urlVar: "LOCAL_MODEL_URL"},
 };
 const HIVE_CODEHOSTS = {
   github: {label: "GitHub", envVar: "GITHUB_TOKEN"},
@@ -4029,6 +4030,7 @@ function wizardCommands(cfg) {
     lines.push("# After Terraform + OIDC setup, pass ADAPTERS_PATH=/abs/path/to/plugins/cloud and DELIVERY=" + delivArg);
   }
   if (pr.envVar) lines.push("export " + pr.envVar + "=<your-provider-key>  # kept in shell/gitignored .env, never committed");
+  if (pr.urlVar) lines.push("export " + pr.urlVar + "=http://localhost:11434  # your model server's address; ./go local-model first: is this machine enough?");
   if (ch.envVar) lines.push("export " + ch.envVar + "=<your-codehost-token>  # CODE_HOST=" + cfg.codehost);
   lines.push(
     "lights-out start --non-interactive --preset " + cfg.preset +

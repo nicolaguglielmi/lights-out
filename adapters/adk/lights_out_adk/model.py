@@ -1,15 +1,17 @@
 """Which model a role runs on (docs/adr/0040 §1, §3): the profile's
-MODEL_PROVIDER (gemini|anthropic|openai|zai) and MODEL (the exact id), both
+MODEL_PROVIDER (gemini|anthropic|openai|zai|local) and MODEL (the exact id), both
 overridable from .env, never a role's. AGENT_HARNESS=replay means
 fixtures/adk/<role>/ and no provider at all; otherwise Gemini goes
 through ADK's own Gemini model with the thinking planner, Claude,
 OpenAI and GLM by Z.ai through ADK's LiteLlm wrapper with the mapped
-reasoning effort and no planner (Z.ai's in extra_body, docs/adr/0092 §3) (LiteLlm ignores thinking_config, verified on google-adk
+reasoning effort and no planner (Z.ai's in extra_body, docs/adr/0092 §3),
+a server of the user's own as an OpenAI-compatible one (docs/adr/0158 §2) (LiteLlm ignores thinking_config, verified on google-adk
 2.9.1). RecordingLlm wraps either when ADK_RECORD=1. The thinking map is
 adapters/adk/thinking.env, one line per provider and level."""
 
 from __future__ import annotations
 
+import importlib.util
 import os
 from pathlib import Path
 
@@ -22,9 +24,11 @@ from google.genai import types
 from .replay import RecordingLlm, ReplayLlm
 from .roles import read_env, repo_root
 
-PROVIDERS = ("gemini", "anthropic", "openai", "zai")
+PROVIDERS = ("gemini", "anthropic", "openai", "zai", "local")
 KEY_VAR = {"gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
-           "zai": "ZAI_API_KEY"}
+           "zai": "ZAI_API_KEY", "local": "LOCAL_MODEL_TOKEN"}
+# The server's address and its one rule live with its check (docs/adr/0158 §4).
+LOCAL_CHECK = Path(__file__).resolve().parents[2] / "claude-code" / "local" / "check.py"
 # Providers whose LiteLLM config refuses the reasoning_effort keyword: the
 # value travels as a top-level request field through extra_body instead
 # (litellm 1.106.6's zai, verified 2026-11-16, docs/adr/0092 §3).
@@ -39,6 +43,10 @@ class NoKey(RuntimeError):
 
 class BadProvider(RuntimeError):
     pass
+
+
+class NoServer(BadProvider):
+    """MODEL_PROVIDER=local without a usable LOCAL_MODEL_URL (docs/adr/0158 §1)."""
 
 
 class NoModel(RuntimeError):
@@ -81,12 +89,35 @@ def provider_from_env() -> tuple[str, str, str]:
         raise NoModel(f"MODEL is empty: set the exact {provider} model id in the profile or .env (docs/adr/0040 §1)")
     var = KEY_VAR[provider]
     key = os.environ.get(var, "")
+    if provider == "local":
+        local_base()  # refuses here, before a role starts
+        # Optional, and LiteLLM wants a non-empty one.
+        return provider, model_id, key if key and key != PLACEHOLDER else "local"
     if not key or key == PLACEHOLDER:
         raise NoKey(
             f"MODEL_PROVIDER={provider} needs a real {var} in .env (see .env.example); "
             "at L0 (PROFILE=l0) the roles replay recorded responses instead"
         )
     return provider, model_id, key
+
+
+def local_base() -> str:
+    """The OpenAI-compatible base URL of the user's server, as this container
+    reaches it (docs/adr/0158 §1, §2)."""
+    spec = importlib.util.spec_from_file_location("local_check", LOCAL_CHECK)
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    try:
+        return "http://%s:%d/v1" % check.address(os.environ.get("LOCAL_MODEL_URL", ""))
+    except check.NotReady as no:
+        raise NoServer(str(no)) from None
+
+
+def litellm_route(provider: str, model_id: str) -> tuple[str, str | None]:
+    """(LiteLLM's model string, the base URL or None for the vendor's own)."""
+    if provider == "local":
+        return f"openai/{model_id}", local_base()
+    return f"{provider}/{model_id}", None
 
 
 def planner_for(thinking: str) -> BasePlanner | None:
@@ -115,10 +146,12 @@ def select_model(role: str, thinking: str, instruction_sha256: str | None = None
         from google.adk.models.lite_llm import LiteLlm
 
         effort = thinking_map(provider, thinking)
+        name, base = litellm_route(provider, model_id)
+        extra = {"api_base": base} if base else {}
         if provider in EFFORT_IN_BODY:
-            real = LiteLlm(model=f"{provider}/{model_id}", extra_body={"reasoning_effort": effort}, api_key=key)
+            real = LiteLlm(model=name, extra_body={"reasoning_effort": effort}, api_key=key, **extra)
         else:
-            real = LiteLlm(model=f"{provider}/{model_id}", reasoning_effort=effort, api_key=key)
+            real = LiteLlm(model=name, reasoning_effort=effort, api_key=key, **extra)
     if os.environ.get("ADK_RECORD") in ("1", "extend"):
         # The wrapper carries the requested model id: ADK copies it into
         # every request; the recording says which provider answered.

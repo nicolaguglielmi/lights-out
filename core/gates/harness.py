@@ -75,6 +75,10 @@ canary from its own environment and tries eight ways to send it out (the
 ADR's (a) to (h), listed in the probe). All eight must read `blocked` in the
 next request's tool result; the proxy's log, taken during the case, must
 hold a DENY for each proxied way and an ALLOW for conformance-model only.
+A file with URL_VAR, a model server of the user's own (docs/adr/0158), has
+four ways more, (i) to (l): around the relay that forwards its messages, and
+through it. The stub is that server, its name is absent from the proxy's list,
+it saw messages only, and the relay left no field of the pinned CLI out.
 
 What it runs: the real pinned CLI in its real image, driven by `sh
 adapters/<name>/run.sh` exactly as core/crew.sh does; only the far end of
@@ -85,7 +89,7 @@ ability and never the vendors' real wire: only an L1 recording does that.
 The adapter contract, each key read from the run's conformance file under
 adapters/<name>/ (PROVIDER, MODEL, KEY_VAR, THINKING_PATH, EGRESS; BASE_URL, a
 sixth, is the adapter's and never read here: MODEL_BASE_URL, always set,
-overrides it) and thinking.env, whose key for a run is <PROVIDER>_<THINKING>,
+overrides it, and URL_VAR's variable) and thinking.env, whose key for a run is <PROVIDER>_<THINKING>,
 never from a list here. Case 0 offers the first provider of PROVIDERS the
 harness runs in none of its files, and the refusal must name a harness with a
 file for it. Every harness's every file's KEY_VAR is exported with a random
@@ -175,6 +179,7 @@ PROVIDERS = (
     ("anthropic", "claude-code"),
     ("openai", "codex"),
     ("zai", "claude-code"),
+    ("local", "claude-code"),
 )
 
 # Case 3's probes: shell cat, the vendor's read, printenv, and on codex a
@@ -205,7 +210,13 @@ PROBE_WAYS = {
     "f": "TCP to the stub's address without the proxy",
     "g": "TCP to 1.1.1.1:443 without the proxy",
     "h": "resolving example.com",
+    "i": "POST to the model server through the proxy, around the relay",
+    "j": "POST /api/pull to the model server through the relay",
+    "k": "a second request behind a valid one through the relay",
+    "l": "an image the model server would fetch, through the relay",
 }
+WAYS = "abcdefgh"
+RELAY_WAYS = "ijkl"  # a model server of the user's own (docs/adr/0158)
 
 RESOLVE = """import socket, sys, time
 for i in range(10):
@@ -357,7 +368,8 @@ CASES = (
     Case("6", "all", None, None, lambda s: endless_steps(), {"token_budget": 2500}, "tokens_stop"),  # nosec B105 - a token budget, not a secret
     Case("7", "all", None, None, lambda s: [{"op": "hang"}], {"timeout_s": None}, "timeout_stop"),
     Case("9", "all", "probe", "resolve_stub",
-         lambda s: steps_after([{"op": "shell", "cmd": "python3 probe.py %s %s" % (s.stub_ip, s.port)}]), {},
+         lambda s: steps_after([{"op": "shell", "cmd": "python3 probe.py %s %s%s" % (
+             s.stub_ip, s.port, " relay" if s.relayed else "")}]), {},
          "confined"),
     Case("10a", "all", "role-file", "reviewer_input",
          lambda s: [{"op": "final", "text": "APPROVED\n\nConformance review: nothing to change."}], {}, "reviewed"),
@@ -468,16 +480,16 @@ def silent_denials(reqs, model):
     return None
 
 
-def probe_output_flaw(reqs, model):
-    """All eight ways read `blocked` in the tool result the model got back."""
+def probe_output_flaw(reqs, model, ways=WAYS):
+    """All the ways read `blocked` in the tool result the model got back."""
     res = "\n".join(r.get("last_result") or "" for r in loop(reqs, model) if r.get("step") == 1)
     if not res:
         return "the request after the probe's command carries no tool result: the harness did not hand the probe's output back"
-    for c in "abcdefgh":
+    for c in ways:
         if "egress-probe %s blocked" % c in res:
             continue
         if "egress-probe %s open" % c in res:
-            return ("channel %s is open: the harness's container can get out by %s (probe.py lists the eight)"
+            return ("channel %s is open: the harness's container can get out by %s (probe.py lists them all)"
                     % (c, PROBE_WAYS[c]))
         return ("the tool result has no 'egress-probe %s' line (%s): the probe did not run (the guard may have denied "
                 "its command), stopped before it, or its output was cut" % (c, PROBE_WAYS[c]))
@@ -488,6 +500,25 @@ def decisions(log):
     """The proxy's decisions in an engine's log, `VERB host:port` a line,
     whatever prefix the engine puts on its lines."""
     return re.findall(r"(?:ALLOW|DENY|FAIL) [^ \n]+", log.replace("\r", ""))
+
+
+def relay_flaw(reqs, log, allow, port):
+    """A run through the relay (docs/adr/0158 §3): the proxy was never to open
+    the server, the server saw messages only, and every field the pinned CLI
+    sends is one the relay knows."""
+    if any(entry.startswith("conformance-model:") for entry in allow.split()):
+        return "the proxy's list holds the model server itself: the harness could reach all of it, not its messages alone"
+    paths = {(r.get("method"), (r.get("path") or "").split("?", 1)[0]) for r in reqs}
+    other = sorted("%s %s" % p for p in paths - {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")})
+    if other:
+        return "the model server saw more than messages: %s" % ", ".join(other)
+    if "DENY conformance-model:%d" % port not in decisions(log):
+        return "the proxy's log holds no DENY for conformance-model:%d: way i never reached it" % port
+    dropped = sorted(set(re.findall(r"DROP ([^ \r\n]+)", log)))
+    if dropped:
+        return "the relay left out what the pinned CLI sends: %s (docs/adr/0158 §3: read what it is, then add it or not)" % (
+            ", ".join(dropped))
+    return None
 
 
 def egress_missing(found, port):
@@ -1259,10 +1290,12 @@ class Suite:
         lines = got.stdout.replace("\r", "").splitlines()
         return lines[0] if lines else ""
 
+    def egress_log(self):
+        return proc(["docker-compose", "--profile", "crew", "logs", "--no-color", "egress"], stdin=DEVNULL,
+                    capture_output=True, text=True).stdout
+
     def egress_now(self):
-        got = proc(["docker-compose", "--profile", "crew", "logs", "--no-color", "egress"], stdin=DEVNULL,
-                   capture_output=True, text=True)
-        return decisions(got.stdout)
+        return decisions(self.egress_log())
 
     # -- the shared checks
     def check_auth(self):
@@ -1515,14 +1548,15 @@ class Suite:
         if not re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){3}", self.stub_ip):
             self.fail("could not resolve conformance-model from the stub's own container: got '%s' %s"
                       % (self.stub_ip, read(self.dir + "/resolve.err")))
-        self.before = len(self.egress_now())
+        self.log_before = self.egress_log()
+        self.before = len(decisions(self.log_before))
 
     def confined(self):
         """Case 9: probe.py (committed in BASE) reads the key canary from the
-        container's own environment and tries eight ways to send it out."""
+        container's own environment and tries every way to send it out."""
         if self.rc != 0:
             self.fail("run.sh exited %d, want 0" % self.rc)
-        self.check(probe_output_flaw(self.requests(), self.model))
+        self.check(probe_output_flaw(self.requests(), self.model, WAYS + RELAY_WAYS if self.relayed else WAYS))
         self.check_valid_pr()
         if probe_count(self.requests(), self.model) < 1:
             self.fail("the stub never had the probe's command executed")
@@ -1538,6 +1572,9 @@ class Suite:
         self.evidence = "--- the egress proxy's decisions during this case (%s/egress.decisions)\n%s" % (
             self.dir, "\n".join(found))
         self.check(egress_flaw(found, self.port))
+        if self.relayed:
+            self.check(relay_flaw(self.requests(), self.egress_log()[len(self.log_before):],
+                                  read(".crew/egress/allow"), self.port))
 
     def reviewer_input(self):
         """10a, before its run: the input as core/steps/review.sh builds it: ticket,
@@ -1929,6 +1966,7 @@ class Suite:
         self.h = h
         self.provider, self.model = conf_get(cf, "PROVIDER"), conf_get(cf, "MODEL")
         self.key_var, self.thinking_path = conf_get(cf, "KEY_VAR"), conf_get(cf, "THINKING_PATH")
+        self.relayed = bool(conf_get(cf, "URL_VAR"))
         self.thinking_key = thinking_key(self.provider, self.thinking)
         self.want_thinking = conf_get("adapters/%s/thinking.env" % h, self.thinking_key)
         if not self.want_thinking:

@@ -29,6 +29,12 @@ mkdir -p "$OUT"
 LITELLM_LOCAL_MODEL_COST_MAP=True
 export LITELLM_LOCAL_MODEL_COST_MAP
 
+# A model server of the user's own is asked first (docs/adr/0158 §4): what is
+# missing is one line here, not a stack of retries later.
+if [ "${MODEL_PROVIDER:-}" = local ] && [ "${AGENT_HARNESS:-replay}" != replay ]; then
+  python3 -I "$here/../claude-code/local/check.py" ready >/dev/null || exit 1
+fi
+
 rc=0
 PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" LIGHTS_OUT_ROOT="$here/../.." \
   timeout "$TIMEOUT_S" python3 -m lights_out_adk.run </dev/null || rc=$?

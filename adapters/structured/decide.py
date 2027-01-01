@@ -11,6 +11,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 THINKING = "low"
+# Seconds for one answer, 120 elsewhere. Decision (docs/adr/0158 §8): a local
+# model's fresh read of 58k tokens took 480 s on the one machine measured.
+PATIENCE = {"local": 600}
 
 
 def schema_for(questions):
@@ -75,8 +78,10 @@ def answer(q, k, raw):
 
 def main():
     try:
-        from lights_out_adk.model import BadProvider, NoKey, NoModel, ThinkingMapMissing, provider_from_env, thinking_map
+        from lights_out_adk.model import (BadProvider, NoKey, NoModel, ThinkingMapMissing, litellm_route,
+                                          provider_from_env, thinking_map)
         provider, model_id, key = provider_from_env()
+        name, base = litellm_route(provider, model_id)
         effort = thinking_map(provider, THINKING)
     except (BadProvider, NoKey, NoModel, ThinkingMapMissing) as exc:
         print(f"structured: {exc}", file=sys.stderr)
@@ -97,11 +102,12 @@ def main():
     began = time.time()
     try:
         resp = litellm.completion(
-            model=f"{provider}/{model_id}", api_key=key, api_base=os.environ.get("MODEL_BASE_URL") or None,
+            model=name, api_key=key, api_base=os.environ.get("MODEL_BASE_URL") or base,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_schema",
                              "json_schema": {"name": "decisions", "schema": schema_for(questions), "strict": True}},
-            reasoning_effort=effort, timeout=float(os.environ.get("DECIDE_TIMEOUT_S", "120")), num_retries=0)
+            reasoning_effort=effort, timeout=float(os.environ.get("DECIDE_TIMEOUT_S") or PATIENCE.get(provider, 120)),
+            num_retries=0)
         text = resp.choices[0].message.content or ""
         raw = json.loads(text)
         answers = {k: answer(q, k, raw.get(k) if isinstance(raw, dict) else None) for k, q in questions.items()}

@@ -791,7 +791,7 @@ fi
 role() {
   out=$(make --no-print-directory "$@") && { printf '%s\n' "$out"; exit 0; }
   if [ "${PROFILE:-l0}" = l0 ]; then
-    out="$out; at L0 only lights-out's own recordings replay: on yours, PROFILE=l1 with GEMINI_API_KEY in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY or ZAI_API_KEY with MODEL_PROVIDER=anthropic, openai or zai)"
+    out="$out; at L0 only lights-out's own recordings replay: on yours, PROFILE=l1 with GEMINI_API_KEY in your environment (ANTHROPIC_API_KEY, OPENAI_API_KEY or ZAI_API_KEY with MODEL_PROVIDER=anthropic, openai or zai; LOCAL_MODEL_URL and MODEL with MODEL_PROVIDER=local)"
   fi
   printf '%s\n' "$out"
   exit 1

@@ -225,6 +225,7 @@ COMMANDS = (
     _c("config", "console-build", native=(("--check", False),), surface="clone"),
     _c("config", "jury", positional=1, native=JURY_NATIVE),
     _c("config", "live-preflight", native=LIVE_PREFLIGHT_NATIVE),
+    _c("config", "local-model", surface="clone"),
     _c("config", "thresholds", keys=("JSON",), native=THRESHOLDS_NATIVE),
 )
 FLAT_ONLY = (Command("", "console", "console"),)

@@ -62,10 +62,16 @@ if [ -z "$pfile" ]; then
 fi
 [ -n "${MODEL:-}" ] || { printf 'harness-claude-code: MODEL is empty; set the exact model id in the profile or .env (docs/adr/0040 §1)\n' >&2; exit 1; }
 key_var=$(conf_get "$pfile" KEY_VAR)
+# A file with URL_VAR is a model server of the user's own (docs/adr/0158
+# §1): .env holds its address, and its key is optional.
+url_var=$(conf_get "$pfile" URL_VAR)
 key=""
 eval "key=\${$key_var:-}"
 case "$key" in
-  ""|replace-me)
+  ""|replace-me) key="" ;;
+esac
+case "$key$url_var" in
+  "")
     printf 'harness-claude-code: MODEL_PROVIDER=%s needs a real %s in .env (see .env.example)\n' "$MODEL_PROVIDER" "$key_var" >&2
     exit 1
     ;;
@@ -82,10 +88,11 @@ export ANTHROPIC_EFFORT
 # is ANTHROPIC_API_KEY, which compose hands the service; another vendor's
 # travels as ANTHROPIC_AUTH_TOKEN, the variable Z.ai documents for Claude
 # Code (docs/adr/0092 §3), and ANTHROPIC_API_KEY is emptied so an Anthropic
-# key in .env never reaches another vendor.
+# key in .env never reaches another vendor. Claude Code wants a credential
+# even for a server that asks for none: the word `local` then.
 set --
 if [ "$key_var" != ANTHROPIC_API_KEY ]; then
-  ANTHROPIC_AUTH_TOKEN=$key
+  ANTHROPIC_AUTH_TOKEN=${key:-local}
   export ANTHROPIC_AUTH_TOKEN
   set -- -e ANTHROPIC_AUTH_TOKEN -e ANTHROPIC_API_KEY=
 fi
@@ -142,11 +149,44 @@ fi
 # entrypoint loads user settings only.
 # Otherwise the provider file's BASE_URL, empty for Anthropic's own API.
 endpoint=${MODEL_BASE_URL:-$(conf_get "$pfile" BASE_URL)}
+base_url=$endpoint
+
+# The user's own server (docs/adr/0158 §3): the worker talks to the relay in
+# the egress container, which forwards messages to this address and nothing
+# else; core/egress.sh hands it the address and the one model it may ask for.
+unset EGRESS_RELAY
+if [ -n "$url_var" ]; then
+  [ -n "$endpoint" ] || eval "endpoint=\${$url_var:-}"
+  EGRESS_RELAY="$(python3 -I "$here/local/check.py" address) $MODEL" || exit 1
+  export EGRESS_RELAY
+  base_url=http://egress:3129
+fi
 
 # The one way out of the internal `crew` network (docs/adr/0046 §4): the
 # egress proxy opens this harness's provider (MODEL_BASE_URL's host when it
 # is set) and the hosts the workload's contract names, nothing else.
 sh core/egress.sh "$(conf_get "$pfile" EGRESS)" || exit 1
+
+# The server is asked from where the calls leave, before the worker starts
+# (docs/adr/0158 §4), and Claude Code is told what it cannot know of a model
+# it has no name for (§9): the window, the output limit (decision: a quarter
+# of the smallest window), and a wait as long as the role's own limit.
+if [ -n "$url_var" ]; then
+  ready='{}'
+  if [ -n "${MODEL_BASE_URL:-}" ]; then
+    printf 'harness-claude-code: MODEL_BASE_URL is set: the model server is not checked (docs/adr/0158 §4)\n' >&2
+  else
+    ready=$(printf '%s' "$key" | docker-compose --profile crew exec -T egress python3 -I /relay/check.py ready --run \
+      --url "$endpoint" --model "$MODEL" --token-stdin) || exit 1
+    printf 'harness-claude-code: %s\n' "$(printf '%s' "$ready" | jq -r .summary)" >&2
+  fi
+  no_proxy_list=localhost,127.0.0.1,::1,egress
+  set -- "$@" -e NO_PROXY="$no_proxy_list" -e no_proxy="$no_proxy_list" \
+    -e CLAUDE_CODE_MAX_CONTEXT_TOKENS="$(printf '%s' "$ready" | jq -r '.context // 64000')" \
+    -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=16000 -e API_TIMEOUT_MS="${TIMEOUT_S}000" \
+    -e ANTHROPIC_DEFAULT_HAIKU_MODEL="$MODEL" -e CLAUDE_CODE_ATTRIBUTION_HEADER=0 \
+    -e CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1
+fi
 
 mkdir -p "$OUT"
 rm -f "$OUT/stop"
@@ -160,7 +200,7 @@ docker-compose --profile crew run --rm --build \
   -e CREW_OUT="$(to_container "$OUT")" \
   -e THINKING -e MAX_TURNS -e TIMEOUT_S -e TOKEN_BUDGET \
   -e MODEL -e ANTHROPIC_EFFORT \
-  ${endpoint:+-e ANTHROPIC_BASE_URL="$endpoint"} \
+  ${base_url:+-e ANTHROPIC_BASE_URL="$base_url"} \
   "$@" \
   -v "$run_dir:$(to_container "$run_dir")" \
   -v "$crew_root/.uv-cache:/crew/.uv-cache" \
@@ -288,7 +328,7 @@ fi
 git -C "$WORKSPACE" format-patch --stdout "$BASE"..HEAD > "$OUT/patch" 2>/dev/null || : > "$OUT/patch"
 
 # No credential in what gets recorded (docs/adr/0017 §3).
-if grep -rFl "$key" "$OUT"/* >/dev/null 2>&1; then
+if [ -n "$key" ] && grep -rFl "$key" "$OUT"/* >/dev/null 2>&1; then
   printf 'harness-claude-code: %s appears in the run artefacts under %s; refusing to record\n' "$key_var" "$OUT" >&2
   exit 1
 fi

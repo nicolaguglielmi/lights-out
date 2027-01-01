@@ -41,7 +41,7 @@ set -eu
 # harness (docs/adr/0041 §2).
 case "${MODEL_PROVIDER:-}" in
   gemini) ;;
-  anthropic|openai|zai)
+  anthropic|openai|zai|local)
     fits=claude-code; [ "$MODEL_PROVIDER" = openai ] && fits=codex
     printf 'harness-gemini-cli: MODEL_PROVIDER=%s runs on AGENT_HARNESS=%s (docs/adr/0041 §2); this harness runs gemini only\n' "$MODEL_PROVIDER" "$fits" >&2
     exit 1

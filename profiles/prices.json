@@ -1,5 +1,5 @@
 {
-  "about": "List prices per model, USD per million tokens: input, output and, where the vendor has one, cached_input (input served from the vendor's cache, docs/adr/0092 §5); from/until are UTC days, both included. One entry per provider, model and period; a model not listed has no price, and its runs are 'cost unknown' (docs/adr/0083 §1). Each price is the vendor's own page, read on the day in `checked`.",
+  "about": "List prices per model, USD per million tokens: input, output and, where the vendor has one, cached_input (input served from the vendor's cache, docs/adr/0092 §5); from/until are UTC days, both included. One entry per provider, model and period; a model not listed has no price, and its runs are 'cost unknown' (docs/adr/0083 §1), unless its provider is in `unmetered`: $0, said as such (docs/adr/0158 §7). Each price is the vendor's own page, read on the day in `checked`.",
   "prices": [
     {
       "provider": "gemini",
@@ -61,6 +61,12 @@
       "note": "Paid tier; output is never billed (0 output tokens); a free tier exists in AI Studio",
       "source": "https://aistudio.google.com/docs/pricing",
       "checked": "2026-11-16"
+    }
+  ],
+  "unmetered": [
+    {
+      "provider": "local",
+      "why": "the model runs on the user's own hardware: nobody bills the tokens, and the electricity is not counted (docs/adr/0158 §7)"
     }
   ]
 }

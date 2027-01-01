@@ -141,6 +141,34 @@ else
   fi
 fi
 
+# A model server of the user's own (docs/adr/0158 §4), a provider whose file
+# has URL_VAR: no key but an address, on the one harness that runs it, and
+# asked from a container, where a run's calls leave from.
+own_server() {
+  runs=$(basename "$(dirname "$pfile")")
+  url_var=$(sed -n 's/^URL_VAR=//p' "$pfile")
+  token_var=$(sed -n 's/^KEY_VAR=//p' "$pfile")
+  check=$(dirname "$pfile")/$provider
+  if [ "$harness" != "$runs" ]; then
+    fail model "MODEL_PROVIDER=$provider runs on AGENT_HARNESS=$runs, not $harness: set it in .env"
+  elif [ "$(mval DECIDE)" != structured ]; then
+    fail model "DECIDE=$(mval DECIDE) asks another provider's model: with MODEL_PROVIDER=$provider set DECIDE=structured in .env"
+  elif [ -z "$answers" ] || ! "$engine" image inspect "localhost/lights-out-workbench:$tag" >/dev/null 2>&1; then
+    item model "not asked yet: $url_var is checked from the workbench, once it is built"
+  else
+    hosts=""; [ "$engine" != docker ] || hosts="--add-host host.containers.internal:host-gateway"
+    label=""; [ ! -d /sys/fs/selinux ] || label=,z
+    # shellcheck disable=SC2086 # hosts is two words or none
+    if said=$(export "$url_var=$(mval "$url_var")" "$token_var=$(mval "$token_var")" "MODEL=$(mval MODEL)"
+        "$engine" run --rm $hosts -e "$url_var" -e "$token_var" -e MODEL -v "$PWD/$check:/check:ro$label" \
+          "localhost/lights-out-workbench:$tag" python3 -I /check/check.py ready --text 2>&1); then
+      item model "ok, $said"
+    else
+      fail model "$(printf '%s\n' "$said" | tail -n 1)"
+    fi
+  fi
+}
+
 # The key. L0 replays and needs none; above it, the profile's provider and
 # coding harness name theirs, .env overriding the profile as in the Makefile.
 profile=${PROFILE:-l0}
@@ -148,18 +176,24 @@ if [ ! -f "profiles/$profile.env" ]; then
   fail key "PROFILE=$profile has no profiles/$profile.env"
 else
   pval() { v=$(envval "$1"); [ -n "$v" ] || v=$(sed -n "s/^$1=//p" "profiles/$profile.env" | tail -1); printf '%s' "$v"; }
-  harness=$(pval AGENT_HARNESS)
-  provider=$(pval MODEL_PROVIDER)
+  # The model's settings: .env, then ./go start's plan when it was made for
+  # this level (as the Makefile reads it), then the profile.
+  plan=.crew/start-plan.env; grep -qx "START_PROFILE=$profile" "$plan" 2>/dev/null || plan=/dev/null
+  mval() { v=$(envval "$1"); [ -n "$v" ] || v=$(sed -n "s/^$1=//p" "$plan" | tail -1); [ -n "$v" ] || v=$(pval "$1"); printf '%s' "$v"; }
+  harness=$(mval AGENT_HARNESS)
+  provider=$(mval MODEL_PROVIDER)
   if [ "$harness" = replay ]; then
     item key "ok, none needed at $profile: the agents replay recordings"
   else
     # The variable's name is the adapter's (adapters/<harness>/conformance.env
     # or conformance.<provider>.env, KEY_VAR where PROVIDER matches, docs/adr/
     # 0092 §2): core/ names no key (ci/model-free.sh).
-    keyvar() { for f in adapters/*/conformance.env adapters/*/conformance.*.env; do
-        [ -f "$f" ] && [ "$(sed -n 's/^PROVIDER=//p' "$f")" = "$1" ] && sed -n 's/^KEY_VAR=//p' "$f" && return 0
-      done; return 0; }
-    need=$(keyvar "$provider")
+    pfile=""
+    for f in adapters/*/conformance.env adapters/*/conformance.*.env; do
+      [ -n "$pfile" ] || [ ! -f "$f" ] || [ "$(sed -n 's/^PROVIDER=//p' "$f")" != "$provider" ] || pfile=$f
+    done
+    need=""
+    [ -z "$pfile" ] || need=$(sed -n 's/^KEY_VAR=//p' "$pfile")
     hfile=adapters/$harness/conformance.env
     for f in "adapters/$harness"/conformance.*.env; do
       [ -f "$f" ] && [ "$(sed -n 's/^PROVIDER=//p' "$f")" = "$provider" ] && hfile=$f
@@ -173,7 +207,9 @@ else
       v=$(envval "$k")
       [ -n "$v" ] && [ "$v" != replace-me ] || missing="$missing $k"
     done
-    if [ -n "$missing" ]; then
+    if [ -n "$pfile" ] && grep -q '^URL_VAR=.' "$pfile"; then
+      own_server
+    elif [ -n "$missing" ]; then
       fail key "$profile ($provider, $harness) needs$missing in .env, set to a real key"
     else
       item key "ok, $need set in .env for $profile ($provider, $harness)"

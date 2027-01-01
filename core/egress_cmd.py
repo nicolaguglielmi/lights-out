@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Configure .crew/egress/allow and wait until the egress proxy is ready."""
+"""Configure .crew/egress/allow and wait until the egress proxy is ready.
+
+A harness whose model is the user's own server sets EGRESS_RELAY, `<host>:<port>
+<model>`: it goes to .crew/egress/relay, which the relay beside the proxy reads
+(docs/adr/0158 §3), and never into `allow`. Any other run removes that file."""
 
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ except ImportError:
     import cmd_util
 
 _VALID_HOST_CHARS = re.compile(r"^[a-z0-9.:-]+$")
+_RELAY = re.compile(r"[A-Za-z0-9.-]+:[0-9]{1,5} \S+")
 
 
 def _fail(msg: str) -> None:
@@ -25,7 +30,8 @@ def _fail(msg: str) -> None:
 def resolve_hosts(raw_hosts: str, env: dict[str, str]) -> list[str]:
     """Resolve and validate allowlist entries from *raw_hosts*, MODEL_BASE_URL, and crew-egress.txt."""
     hosts = raw_hosts
-    model_url = env.get("MODEL_BASE_URL", "")
+    # Through the relay the worker never calls the model's host itself.
+    model_url = "" if env.get("EGRESS_RELAY") else env.get("MODEL_BASE_URL", "")
     if model_url:
         scheme, _, rest = model_url.partition("://")
         if not rest:
@@ -68,6 +74,17 @@ def resolve_hosts(raw_hosts: str, env: dict[str, str]) -> list[str]:
     return entries
 
 
+def write_relay(relay: str, egress_dir: Path) -> None:
+    """The relay's one destination, or none (docs/adr/0158 §3)."""
+    target = egress_dir / "relay"
+    if not relay:
+        target.unlink(missing_ok=True)
+    elif _RELAY.fullmatch(relay):
+        cmd_util.atomic_write(target, relay + "\n")
+    else:
+        _fail("EGRESS_RELAY is not '<host>:<port> <model>' (docs/adr/0158 §3)")
+
+
 def main(
     argv: Sequence[str] | None = None,
     env: dict[str, str] | None = None,
@@ -82,6 +99,7 @@ def main(
     entries = resolve_hosts(raw_hosts, cur_env)
 
     egress_dir = Path(".crew") / "egress"
+    write_relay(cur_env.get("EGRESS_RELAY", ""), egress_dir)
     cmd_util.atomic_write(egress_dir / "allow", "\n".join(entries) + "\n")
 
     up_cmd = ["docker-compose", "--profile", "crew", "up", "-d", "egress"]

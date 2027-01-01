@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import Sequence
 
 try:
-    from . import cmd_util, role_prompt
+    from . import cmd_util, role_prompt, spend
 except ImportError:
     import cmd_util
     import role_prompt
+    import spend
 
 _GATE = "crew"
 
@@ -255,6 +256,7 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     run_env["BASE"] = start
     run_env["OUT"] = str(crew_dir / "out")
     run_env["TOKEN_BUDGET"] = budget_proc.stdout.rstrip("\r\n")
+    spend.set_timeout(run_env)
     if own_fixtures is not None:
         run_env["REPLAY_FIXTURES"] = str(own_fixtures.resolve())
         run_env["REPLAY_SOURCE"] = os.path.relpath(own_fixtures, workload)

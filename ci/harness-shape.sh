@@ -19,8 +19,9 @@
 #   - conformance.env, and every conformance.<provider>.env beside it (a
 #     harness may run more than one provider, docs/adr/0092 §2; discovered by
 #     glob), each with exactly PROVIDER, MODEL, KEY_VAR, THINKING_PATH and
-#     EGRESS (the fifth, docs/adr/0046 §4), or those and BASE_URL; a provider
-#     among gemini, anthropic, openai and zai (a provider may have more than one
+#     EGRESS (the fifth, docs/adr/0046 §4), or those and BASE_URL, or those and
+#     URL_VAR (below); a provider
+#     among gemini, anthropic, openai, zai and local (a provider may have more than one
 #     harness since docs/adr/0050 §1, AGENT_HARNESS chooses; and each harness
 #     file has its own: a further file is named for its PROVIDER, which differs
 #     from every other file's of that harness), and a KEY_VAR that .env.example
@@ -30,7 +31,10 @@
 #     (egress_flaw in ci/lib.sh). BASE_URL, the vendor endpoint the adapter
 #     points the CLI at for that provider, is `https://<host>/...` where
 #     `<host>:443` is exactly the file's EGRESS (so a single host, and the
-#     proxy opens it);
+#     proxy opens it). URL_VAR, for a model server of the user's own (docs/adr/
+#     0158 §1, §3), is the .env variable that holds its address, named in
+#     .env.example too; its EGRESS is the relay, exactly `egress:3129`, so the
+#     proxy never opens the server itself;
 #   - hooks/guard.sh byte-identical to adapters/gemini-cli/hooks/guard.sh,
 #     the reference: each image's build context is its own directory, so the
 #     guard is copied, and `cmp` is what stops three lists drifting (§11).
@@ -139,16 +143,16 @@ shape_flaw() {
       cn=${cf##*/}
       keys=$(grep -vE '^[[:space:]]*(#|$)' "$cf" | cut -d= -f1 | sort | tr '\n' ' ')
       case "$keys" in
-        "EGRESS KEY_VAR MODEL PROVIDER THINKING_PATH "|"BASE_URL EGRESS KEY_VAR MODEL PROVIDER THINKING_PATH ") ;;
-        *) printf '%s: %s has the keys [%s], want exactly PROVIDER MODEL KEY_VAR THINKING_PATH EGRESS, and BASE_URL besides if it has one' "$h" "$cn" "${keys% }"; return ;;
+        "EGRESS KEY_VAR MODEL PROVIDER THINKING_PATH "|"BASE_URL EGRESS KEY_VAR MODEL PROVIDER THINKING_PATH "|"EGRESS KEY_VAR MODEL PROVIDER THINKING_PATH URL_VAR ") ;;
+        *) printf '%s: %s has the keys [%s], want exactly PROVIDER MODEL KEY_VAR THINKING_PATH EGRESS, and BASE_URL or URL_VAR besides if it has one' "$h" "$cn" "${keys% }"; return ;;
       esac
-      for k in PROVIDER MODEL KEY_VAR THINKING_PATH EGRESS; do
+      for k in ${keys#BASE_URL }; do
         if [ -z "$(conf_get "$cf" "$k")" ]; then printf '%s: %s has an empty %s' "$h" "$cn" "$k"; return; fi
       done
       provider=$(conf_get "$cf" PROVIDER)
       case "$provider" in
-        gemini|anthropic|openai|zai) ;;
-        *) printf '%s: %s PROVIDER is %s, want gemini, anthropic, openai or zai' "$h" "$cn" "$provider"; return ;;
+        gemini|anthropic|openai|zai|local) ;;
+        *) printf '%s: %s PROVIDER is %s, want gemini, anthropic, openai, zai or local' "$h" "$cn" "$provider"; return ;;
       esac
       # A further file is named for its provider, and no two files of a harness share one.
       if [ "$cn" != conformance.env ] && [ "$cn" != "conformance.$provider.env" ]; then
@@ -159,24 +163,17 @@ shape_flaw() {
         *" $provider "*) printf '%s: %s has PROVIDER %s, which another conformance file of %s has: one file per provider (docs/adr/0092 §2)' "$h" "$cn" "$provider" "$h"; return ;;
       esac
       seen="$seen $provider"
-      key_var=$(conf_get "$cf" KEY_VAR)
-      if ! printf '%s' "$key_var" | grep -Eq '^[A-Z][A-Z0-9_]*$'; then
-        printf '%s: %s KEY_VAR %s is not a variable name' "$h" "$cn" "$key_var"
-        return
-      fi
-      if ! grep -q "^$key_var=" "$root/.env.example" 2>/dev/null; then
-        printf '%s: %s KEY_VAR %s is not named in .env.example' "$h" "$cn" "$key_var"
-        return
-      fi
-      if ! conf_get "$cf" THINKING_PATH | grep -q '^\.'; then
-        printf '%s: %s THINKING_PATH is not a jq path (it starts with a dot)' "$h" "$cn"
-        return
-      fi
+      for k in KEY_VAR URL_VAR; do
+        var=$(conf_get "$cf" "$k")
+        [ -n "$var" ] || continue
+        if ! printf '%s' "$var" | grep -Eq '^[A-Z][A-Z0-9_]*$'; then printf '%s: %s %s %s is not a variable name' "$h" "$cn" "$k" "$var"; return; fi
+        if ! grep -q "^$var=" "$root/.env.example" 2>/dev/null; then printf '%s: %s %s %s is not named in .env.example' "$h" "$cn" "$k" "$var"; return; fi
+      done
+      if ! conf_get "$cf" THINKING_PATH | grep -q '^\.'; then printf '%s: %s THINKING_PATH is not a jq path (it starts with a dot)' "$h" "$cn"; return; fi
       egress_bad=$(egress_flaw "$(conf_get "$cf" EGRESS)")
-      if [ -n "$egress_bad" ]; then
-        printf '%s: %s EGRESS: %s (docs/adr/0046 §4: lowercase name.tld:port, no IP, no *)' "$h" "$cn" "$egress_bad"
-        return
-      fi
+      # $var is the file's URL_VAR, read last above: its one way out is the relay.
+      case "$var:$(conf_get "$cf" EGRESS)" in ?*:egress:3129) egress_bad="" ;; :*) ;; *) egress_bad="a file with URL_VAR goes out by the relay, egress:3129" ;; esac
+      if [ -n "$egress_bad" ]; then printf '%s: %s EGRESS: %s (docs/adr/0046 §4: lowercase name.tld:port, no IP, no *)' "$h" "$cn" "$egress_bad"; return; fi
       # BASE_URL: https://<host>/..., and <host>:443 is exactly EGRESS, the one host the proxy opens.
       if grep -q '^BASE_URL=' "$cf"; then
         url=$(conf_get "$cf" BASE_URL)
@@ -394,7 +391,7 @@ expect_flaw "no conformance.env" "conformance.env is missing"
 
 fresh
 set_conf PROVIDER mistral
-expect_flaw "a provider outside the four" "want gemini, anthropic, openai or zai"
+expect_flaw "a provider outside the five" "want gemini, anthropic, openai, zai or local"
 
 # A harness's further provider files (docs/adr/0092 §2): other-cli's conformance.zai.env, which
 # the good tree has and shape_flaw judged good above, broken one rule at a time. Every rule
@@ -407,7 +404,7 @@ zf=$bad/adapters/other-cli
 
 fresh
 set_zai PROVIDER mistral
-expect_flaw "a provider outside the four in a further file" "conformance.zai.env PROVIDER is mistral"
+expect_flaw "a provider outside the five in a further file" "conformance.zai.env PROVIDER is mistral"
 
 fresh
 mv "$zf/conformance.zai.env" "$zf/conformance.glm.env"
@@ -464,6 +461,17 @@ expect_flaw "a BASE_URL with no path" "conformance.zai.env BASE_URL \"https://ll
 fresh
 set_zai BASE_URL ""
 expect_flaw "an empty BASE_URL" "conformance.zai.env BASE_URL \"\" is not https://<host>/..."
+
+# A model server of the user's own (docs/adr/0158): its address is a variable, its way out the relay.
+fresh
+drop_line "$zf/conformance.zai.env" '^BASE_URL='
+printf 'URL_VAR=NOT_IN_THE_EXAMPLE\n' >> "$zf/conformance.zai.env"
+expect_flaw "an address variable .env.example does not name" "conformance.zai.env URL_VAR NOT_IN_THE_EXAMPLE is not named in .env.example"
+
+fresh
+drop_line "$zf/conformance.zai.env" '^BASE_URL='
+printf 'URL_VAR=%s\n' "$(conf_get "$zf/conformance.zai.env" KEY_VAR)" >> "$zf/conformance.zai.env"
+expect_flaw "a server of the user's own that the proxy would open itself" "goes out by the relay, egress:3129"
 
 # The release pin (docs/adr/0050 §2), on bin-cli.
 set_rel() {  # KEY VALUE: bin-cli's release.env with KEY=VALUE, the key's old line replaced

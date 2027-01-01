@@ -76,14 +76,15 @@ def _is_env_present(env: dict, var_name: str) -> bool:
 
 
 def configured_providers(providers_cfg=None, env=None) -> dict[str, bool]:
-    """Return {provider: bool_present} for every keyed provider in providers_cfg."""
+    """Return {provider: bool_present} for every provider in providers_cfg that
+    needs a key, or an address (`url_var`: a server of the user's own)."""
     env_map = os.environ if env is None else env
     providers = _normalize_providers(providers_cfg)
     presence: dict[str, bool] = {}
     for pname, pinfo in providers.items():
         if not isinstance(pinfo, dict):
             continue
-        env_var = str(pinfo.get("env_var") or "").strip()
+        env_var = str(pinfo.get("env_var") or pinfo.get("url_var") or "").strip()
         if not env_var:
             continue
         presence[str(pname)] = _is_env_present(env_map, env_var)
@@ -226,7 +227,21 @@ def select_reviewer(author_provider, author_harness, risk, providers_cfg=None, e
         )
 
     presence = configured_providers(providers, env_map)
-    available = [pname for pname, is_set in presence.items() if is_set]
+    # The user's own server (docs/adr/0158 §10): what it wrote stays on the
+    # machine, and it reviews nobody, unless JURY_PROVIDER says otherwise.
+    own = {pname for pname, pinfo in providers.items() if isinstance(pinfo, dict) and pinfo.get("url_var")}
+    if auth_prov in own and (jury_pref in ("", auth_prov) or not presence.get(jury_pref)):
+        if mode == "strict":
+            raise Refused(f"JURY_CROSS_PROVIDER=strict with an author on {auth_prov}: set JURY_PROVIDER to the provider, "
+                          "with its key in .env, that may read the diff")
+        own_model, own_harness = _provider_defaults(
+            providers, auth_prov, env_map, same_as_author=True, author_harness=auth_harness, jury_pref="")
+        return _build_result(
+            mode, False, auth_prov, auth_prov, own_model, own_harness,
+            f"author on {auth_prov}: the diff stays on this machine unless JURY_PROVIDER names a provider with a key",
+        )
+    available = [pname for pname, is_set in presence.items()
+                 if is_set and (pname not in own or pname in (auth_prov, jury_pref))]
     alternates = [pname for pname in available if pname != auth_prov]
 
     if len(available) < JURY_MIN_PROVIDERS:

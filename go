@@ -30,6 +30,7 @@
 #   ./go demo-loop      run closed deterministic L0 self-healing demo loop (< 300s, zero API keys; ADR 0132)
 #   ./go jury           cross-provider jury reviewer selection and inspection (select-env|inspect; ADR 0130)
 #   ./go map-brief-eval measure MAP_BRIEF=off vs MAP_BRIEF=on brief footprint across tickets (ADR 0054)
+#   ./go local-model    is this machine enough to run the roles on a model of its own, and which one (ADR 0158)
 #   ./go live-preflight non-destructive live L1/CodeHost/Cloud readiness audit (boolean key presence only)
 #   ./go reviewer-eval  labeled-diff reviewer & gate catch-rate evaluation suite: [--mode replay|live] (ADR 0137)
 #   ./go gates          judge a range of the workload: BASE=<ref> HEAD=<ref>, default the last commit; no plane needed
@@ -803,6 +804,13 @@ elif [ "$cmd" = start ] || [ "$cmd" = next ] || [ "$cmd" = top ] || [ "$cmd" = e
     export LIGHTS_OUT_DOCTOR_RC LIGHTS_OUT_DOCTOR_OUT LIGHTS_OUT_DOCTOR_ERR
     port_flags="$port_flags -e LIGHTS_OUT_DOCTOR_RC -e LIGHTS_OUT_DOCTOR_OUT -e LIGHTS_OUT_DOCTOR_ERR"
   fi
+fi
+# The machine's own hardware, read here because a container cannot
+# (docs/adr/0158 §6): for the line that suggests a local model, or the cloud.
+if [ "$cmd" = local-model ] || [ "$cmd" = start ]; then
+  LIGHTS_OUT_HARDWARE=$(CONTAINER_ENGINE="$engine" sh "$here/core/hardware.sh" || :)
+  export LIGHTS_OUT_HARDWARE
+  port_flags="$port_flags -e LIGHTS_OUT_HARDWARE"
 fi
 
 if [ "$cmd" = watch ]; then

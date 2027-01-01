@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Any, Sequence
 
 try:
-    from . import cmd_util, jury, role_prompt
+    from . import cmd_util, jury, role_prompt, spend
 except ImportError:
     import cmd_util
     import jury
     import role_prompt
+    import spend
 
 _STEP = "step-review"
 
@@ -221,6 +222,7 @@ def run_single_review(
     run_env["OUT"] = str(out_dir)
     run_env["TICKET_FILE"] = str(review_dir / "input.md")
     run_env["TOKEN_BUDGET"] = budget_proc.stdout.rstrip("\r\n")
+    spend.set_timeout(run_env)
 
     # The reviewer's system text with its pinned reference files when
     # ROLE_SKILLS=on (docs/adr/0144 §4); off, the harness reads prompt.md.
