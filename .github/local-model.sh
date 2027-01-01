@@ -72,7 +72,9 @@ run() {
   mkdir -p "$run/ws" "$run/out" "$run/none"
   git -C "$run/ws" init -q
   git -C "$run/ws" -c user.name=ci -c user.email=ci@lights-out.invalid commit -q --allow-empty -m base
-  printf '%s\n' 'Write a file named hello.txt whose only content is the word hello, with the Write tool. Then answer: done.' \
+  # The whole path: on 2027-01-01 this model called Write well and chose a
+  # directory of its own.
+  printf '%s\n' 'Write the file /crew/local-model/ws/hello.txt, whose only content is the word hello, with the Write tool. Then answer: done.' \
     'There is nothing else to read, test or change.' > "$run/ticket.md"
   MODEL_PROVIDER=local MODEL=$model ROLE=dev-worker TICKET=local TICKET_FILE=$run/ticket.md WORKSPACE=$run/ws
   BASE=$(git -C "$run/ws" rev-parse HEAD)
@@ -91,6 +93,8 @@ run() {
   docker-compose --profile crew logs --no-color egress > "$run/egress.log" 2>&1 || :
   docker-compose --profile crew rm -sf egress > /dev/null 2>&1 || :
   cat "$run/out/run.json" "$run/out/hooks.log" "$run/out/final.md" 2> /dev/null || :
+  jq -c 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use") | [.name, .input]' \
+    "$run/out/transcript.jsonl" || :
   grep -E 'ALLOW|REFUSE|DROP|FAIL' "$run/egress.log" | sed 's/^[^|]*| *//' | sort | uniq -c || :
   [ "$rc" -eq 0 ] || { echo "NO-GO: local-model — run.sh exited $rc"; exit 1; }
   grep -q DROP "$run/egress.log" && { echo "NO-GO: local-model — the relay left a field of the CLI out"; exit 1; }
