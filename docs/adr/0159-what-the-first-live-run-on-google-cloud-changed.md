@@ -1,6 +1,6 @@
 # ADR 0159 — What the first live run on Google Cloud changed
 
-- Status: proposed
+- Status: accepted (proposed on 2027-01-01 after the live run; the owner accepted it the same day)
 - Date: 2027-01-01
 - Milestone: M121
 - Amends:
