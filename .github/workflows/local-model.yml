@@ -1,0 +1,51 @@
+# The roles on a real model server of this machine (docs/adr/0158): the
+# adapter as a ticket runs it, through the relay, against Ollama and against
+# llama.cpp with a 2.7 GB model, no key and no account. It proves the
+# plumbing, never the quality of a local model. Only when a file it judges
+# changes: it downloads the model each time. GitHub-only (docs/adr/0039).
+name: local-model
+
+on:
+  push:
+    paths:
+      - adapters/claude-code/**
+      - adapters/structured/**
+      - adapters/adk/lights_out_adk/model.py
+      - core/egress*
+      - compose.yaml
+      - .github/local-model.sh
+      - .github/workflows/local-model.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-model:
+    runs-on: ubuntu-latest
+    if: github.server_url == 'https://github.com'
+    timeout-minutes: 45
+    env:
+      CONTAINER_ENGINE: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [ollama, llama.cpp]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The hardware line, on a machine that is not enough
+        run: |
+          out=$(./go local-model) && exit 1
+          printf '%s\n' "$out" | tee /dev/stderr | grep -qx 'NO-GO: local-model — .*use a cloud provider'
+      - run: sh .github/local-model.sh serve ${{ matrix.server }}
+      - name: ./go doctor asks the server
+        run: |
+          ./go doctor --level l1 2>&1 | tee doctor.log || :
+          grep -i '^doctor: model *ok, ${{ matrix.server }} at ' doctor.log
+      - name: A dev-worker run and a Decide answer on it
+        run: echo 'sh .github/local-model.sh run' | ./go shell
+      - if: failure()
+        run: |
+          tail -n 40 "$RUNNER_TEMP/server/${{ matrix.server }}.log"
+          tail -n 20 .crew/local-model/out/stderr.log
+          tail -c 3000 .crew/local-model/out/transcript.jsonl

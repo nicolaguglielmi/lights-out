@@ -6,7 +6,8 @@
 # One stderr line per item: the engine (it answers; podman's machine and
 # API socket), git, the workbench image, the plane's host ports (free, or
 # held by the lights-out compose project itself), and the key the chosen
-# profile needs (named, never shown), and on an attached repository the
+# profile needs (named, never shown) or, for a model server of the user's
+# own, what it answers (docs/adr/0158 §4), and on an attached repository the
 # lock its deps gate judges when lights-out resolved it (docs/adr/0156).
 # Then the one stdout line of the gate
 # output contract: GO, or NO-GO naming the items that fail. Uses only what
