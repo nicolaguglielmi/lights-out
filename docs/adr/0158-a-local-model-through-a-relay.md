@@ -29,7 +29,8 @@ Every live provider needs a key. Ollama, llama.cpp, LM Studio and vLLM now serve
 - **Reaching the host.** Docker with `host-gateway`: a server on `127.0.0.1` is not reached; one on docker's bridge address or on `0.0.0.0` is. Rootless podman 5.7.0: not on `127.0.0.1` nor on docker's bridge; yes on the host's own address or `0.0.0.0`. macOS is read from source only.
 - **The request.** Claude Code 2.1.311 sends only `POST /v1/messages?beta=true`, a plain body with a length, a bearer token. With `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` it leaves out `context_management`. It honours `NO_PROXY` and the output limit, and retries a 5xx ten times.
 - **Not as expected: a `system` message in mid-conversation.** The CLI puts one after the first user message. Ollama takes it. llama.cpp answers 500, "System message must be at the beginning", so every run failed after ten retries. Hence the fold in §3.
-- **Tools.** On Ollama the CLI wrote a file with its Write tool and ended well. That is the plumbing, on a 2.7 GB model: it says nothing of a ticket.
+- **Through the relay**, on both servers, the same run ends well and the Write call arrives whole. That is the plumbing, on a 2.7 GB model that often named the wrong directory: it says nothing of a ticket.
+- **Thinking without end.** On llama.cpp with no `--reasoning-budget`, one yes/no question of `DECIDE=structured` was still thinking after 600 s and 7,000 tokens, and our limit cut it. The server owns that setting: the guide names it.
 
 ## Decision
 

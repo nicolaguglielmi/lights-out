@@ -46,8 +46,10 @@ serve() {
     bin=$(find "$PWD/llama" -name llama-server -type f | head -n 1)
     blob=$(find "$HOME/.ollama/models/blobs" -type f -size +1G | head -n 1)
     port=9931
+    # The sampling Ollama's library sets for this model, and an end to its
+    # thinking: without one a yes/no question was still thinking after 600 s.
     LD_LIBRARY_PATH=$(dirname "$bin") nohup "$bin" -m "$blob" --jinja -c 64000 --host "$bridge" --port "$port" \
-      --alias "$model" > "$1.log" 2>&1 &
+      --alias "$model" --temp 1 --top-k 20 --top-p 0.95 --presence-penalty 1.5 --reasoning-budget 512 > "$1.log" 2>&1 &
     n=0
     until curl -sf "http://$bridge:$port/health" > /dev/null; do
       n=$((n + 1)); [ "$n" -lt 120 ] || { tail -n 20 "$1.log" >&2; exit 1; }
@@ -72,9 +74,7 @@ run() {
   mkdir -p "$run/ws" "$run/out" "$run/none"
   git -C "$run/ws" init -q
   git -C "$run/ws" -c user.name=ci -c user.email=ci@lights-out.invalid commit -q --allow-empty -m base
-  # The whole path: on 2027-01-01 this model called Write well and chose a
-  # directory of its own.
-  printf '%s\n' 'Write the file /crew/local-model/ws/hello.txt, whose only content is the word hello, with the Write tool. Then answer: done.' \
+  printf '%s\n' 'With the Write tool, write the file hello.txt in the current directory. Its only content is the word hello. Then answer: done.' \
     'There is nothing else to read, test or change.' > "$run/ticket.md"
   MODEL_PROVIDER=local MODEL=$model ROLE=dev-worker TICKET=local TICKET_FILE=$run/ticket.md WORKSPACE=$run/ws
   BASE=$(git -C "$run/ws" rev-parse HEAD)
@@ -88,23 +88,30 @@ run() {
   grep '^local model: nobody/has-this is not on the model server' "$run/refused" ||
     { cat "$run/refused" >&2; echo "NO-GO: local-model — the refusal does not say the model is missing"; exit 1; }
 
-  rc=0
-  sh adapters/claude-code/run.sh < /dev/null || rc=$?
-  docker-compose --profile crew logs --no-color egress > "$run/egress.log" 2>&1 || :
+  # Three tries: a model this small calls the tool well and may still name
+  # another directory (2027-01-01). What is judged is the adapter's patch.
+  try=0
+  while :; do
+    try=$((try + 1)) rc=0
+    sh adapters/claude-code/run.sh < /dev/null || rc=$?
+    docker-compose --profile crew logs --no-color egress > "$run/egress.log" 2>&1 || :
+    jq -c . "$run/out/run.json" || :
+    cat "$run/out/hooks.log" "$run/out/final.md" 2> /dev/null || :
+    jq -c 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use") | [.name, .input]' \
+      "$run/out/transcript.jsonl" || :
+    grep -E 'ALLOW|REFUSE|DROP|FAIL' "$run/egress.log" | sed 's/^[^|]*| *//' | sort | uniq -c || :
+    [ "$rc" -eq 0 ] || { echo "NO-GO: local-model — run.sh exited $rc"; exit 1; }
+    if grep -q DROP "$run/egress.log"; then echo "NO-GO: local-model — the relay left a field of the CLI out"; exit 1; fi
+    if grep -q '^+hello' "$run/out/patch"; then break; fi
+    [ "$try" -lt 3 ] || { echo "NO-GO: local-model — three runs ended and none wrote hello.txt in the workspace"; exit 1; }
+  done
   docker-compose --profile crew rm -sf egress > /dev/null 2>&1 || :
-  cat "$run/out/run.json" "$run/out/hooks.log" "$run/out/final.md" 2> /dev/null || :
-  jq -c 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use") | [.name, .input]' \
-    "$run/out/transcript.jsonl" || :
-  grep -E 'ALLOW|REFUSE|DROP|FAIL' "$run/egress.log" | sed 's/^[^|]*| *//' | sort | uniq -c || :
-  [ "$rc" -eq 0 ] || { echo "NO-GO: local-model — run.sh exited $rc"; exit 1; }
-  grep -q DROP "$run/egress.log" && { echo "NO-GO: local-model — the relay left a field of the CLI out"; exit 1; }
-  grep -qi hello "$run/ws/hello.txt" || { echo "NO-GO: local-model — the run ended and wrote no hello.txt"; exit 1; }
 
   printf '%s' '{"input":"The build is green.","questions":{"q":{"type":"yes_no","instructions":"Is the build green?"}}}' |
     sh adapters/structured/decide.sh > "$run/decide.json" ||
     { echo "NO-GO: local-model — DECIDE=structured got no answer"; exit 1; }
   cat "$run/decide.json"
-  echo "GO: local-model — hello.txt written through the relay, $(jq -r '.tokens.total' "$run/out/run.json") tokens, $(jq -r .duration_s "$run/out/run.json") s"
+  echo "GO: local-model — hello.txt written through the relay at try $try, $(jq -r '.tokens.total' "$run/out/run.json") tokens, $(jq -r .duration_s "$run/out/run.json") s"
 }
 
 case "${1:-}" in

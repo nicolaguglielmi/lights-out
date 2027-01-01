@@ -910,7 +910,9 @@ llama.cpp, LM Studio or vLLM. No key and no account
    model, `muse-glimmer-1.5:30b`: one GPU of 24 GB or more, or Apple unified
    memory of 48 GB or more. A NO-GO means use a cloud provider.
 2. Serve with a context of at least 64000 tokens. With Ollama:
-   `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`.
+   `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`. With llama.cpp: `-c 64000
+   --jinja`, and a `--reasoning-budget`, without which a small model was still
+   thinking on a yes/no question after ten minutes.
 3. Download the model yourself, 19 GB: `ollama pull muse-glimmer-1.5:30b`.
    lights-out downloads nothing and starts no server.
 4. Set in `.env`:
