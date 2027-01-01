@@ -2,7 +2,7 @@
 
 External Delivery plugin (`DELIVERY=outside/gcp-cloud-deploy`, or natively `DELIVERY=cloud-deploy`) driving Google Cloud Deploy's automated canary and Cloud Run's traffic split via `gcloud`. [ADR 0157](../../../docs/adr/0157-the-gcp-delivery-as-documented.md) says why each verb does what it does.
 
-> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=...` with `WORKBENCH_FLAVOUR=cloud`, or `PROFILE=l2` (below). The stub `gcloud` follows Google's documentation. A release, an automatic rollback and a promotion ran on a real project on 2027-01-01: [ADR 0159](../../../docs/adr/0159-what-the-first-live-run-on-google-cloud-changed.md) has the measurements and what had to change.
+> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=...` with `WORKBENCH_FLAVOUR=cloud`, or `PROFILE=l2` (below). The stub `gcloud` follows Google's documentation. On 2027-01-01 it ran on a real project, and the delivery suite passed there, six cases of six: [ADR 0159](../../../docs/adr/0159-what-the-first-live-run-on-google-cloud-changed.md) has the measurements and what had to change.
 
 ## Setup
 
@@ -88,4 +88,4 @@ export CLOUDSDK_AUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonat
 ./go delivery-conformance PROFILE=l2 FLAGS=flags-file STATE_STORE= CONFORMANCE_GOOD_VERSION=<a version the kill switch does not name>
 ```
 
-It releases several times and waits for every phase. The service must already serve a version of your application, not the placeholder. `FLAGS=flags-file` writes a file on your computer, which a service on Cloud Run does not read: `CONFORMANCE_GOOD_VERSION` is the healthy version the suite promotes instead of turning the kill switch off (ADR 0159 §5).
+It releases several times and waits for every phase. The service must already serve a version of your application, not the placeholder. `FLAGS=flags-file` writes a file on your computer, which a service on Cloud Run does not read: `CONFORMANCE_GOOD_VERSION` is the healthy version the suite promotes instead of turning the kill switch off (ADR 0159 §5). The promotion asks the profile's model for its brief, so the model's key (`GEMINI_API_KEY`) must be in `.env` or in the environment.

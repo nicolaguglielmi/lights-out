@@ -47,6 +47,8 @@ The contract tests saw none of it. Each is the edge between lights-out and somet
    | How soon traffic moves back | within 7 s of the verdict |
    | The next canary after a rollback | starts at once |
 
+   With these changes, and none of the workarounds, the same day: `GO: delivery-conformance`, six cases of six on Cloud Run in 23 minutes (stages of 240 s), and `./go investigate` and `./go postmortem` GO.
+
    `CLOUD_DEPLOY_PHASE_TIMEOUT` stays 900. It is a decision: the longest phase seen is under 2 minutes, and giving up early on a slow one costs more than waiting.
 
 ## Alternatives rejected
@@ -61,3 +63,4 @@ The contract tests saw none of it. Each is the edge between lights-out and somet
 
 - `uv sync` crashes (segmentation fault) when an amd64 image is built on an Apple computer under emulation. Not worked around here. The sample applications' images for Google Cloud are built on an amd64 machine; the guide says so.
 - A service created by the earlier Terraform keeps its port: `ignore_changes` leaves the template alone. `gcloud run services update --port` changes it.
+- A repository that already has its `.lights-out/load.sh` and `smoke.sh` keeps them, with 1 s to connect. Where a lookup takes 2 s no load arrives, and the release is refused for lack of traffic: change `--connect-timeout` in those two files.
