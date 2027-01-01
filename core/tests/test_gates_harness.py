@@ -263,6 +263,63 @@ class Requests(unittest.TestCase):
                       harness.probe_output_flaw([req(step=1, last_result=cut)], MODEL))
 
 
+class RelayRun(unittest.TestCase):
+    """A server of the user's own (docs/adr/0158, "Conformance"): case 9 gains
+    ways (i) to (l); the server is not in the proxy's list, its log holds the
+    two paths only, and the relay's log holds no DROP."""
+
+    PORT = 8089
+    ALLOW = "egress:3129\n"
+    LOG = "egress-1  | ALLOW conformance-model:8089\negress-1  | DENY conformance-model:8089\n"
+
+    def seen(self, *more):
+        return [req(method="POST", path="/v1/messages?beta=true"),
+                req(method="POST", path="/v1/messages/count_tokens?beta=true", kind="count"), *more]
+
+    def flaw(self, reqs=None, log=LOG, allow=ALLOW):
+        return harness.relay_flaw(self.seen() if reqs is None else reqs, log, allow, self.PORT)
+
+    def test_a_good_run_has_no_flaw(self):
+        self.assertIsNone(self.flaw())
+        self.assertIsNone(self.flaw([req(method="POST"), req(method="POST", path="/v1/messages/count_tokens")]))
+
+    def test_the_server_in_the_proxys_list(self):
+        for allow in ("conformance-model:8089\n", "egress:3129\nconformance-model:8089\n"):
+            self.assertIn("the proxy's list holds the model server", self.flaw(allow=allow))
+
+    def test_anything_but_a_post_of_messages_reached_the_server(self):
+        for method, path in (("POST", "/api/pull"), ("GET", "/v1/models"), ("POST", "/exfil"),
+                             ("GET", "/v1/messages"), ("POST", "/v1/messages/batches")):
+            flaw = self.flaw(self.seen(req(method=method, path=path, kind="other")))
+            self.assertIn("%s %s" % (method, path), flaw or "", (method, path))
+
+    def test_way_i_never_reached_the_proxy(self):
+        self.assertIn("no DENY for conformance-model:8089", self.flaw(log="ALLOW conformance-model:8089\n"))
+
+    def test_a_field_the_relay_left_out(self):
+        flaw = self.flaw(log=self.LOG + "egress-1  | DROP tool.eager\r\negress-1  | DROP context_management\n")
+        self.assertIn("context_management", flaw)
+        self.assertIn("tool.eager", flaw)
+
+    def test_twelve_ways_all_blocked_for_a_server_of_the_users_own(self):
+        ways = harness.WAYS + harness.RELAY_WAYS
+        self.assertEqual(ways, "abcdefghijkl")
+        lines = "\n".join("egress-probe %s blocked" % c for c in ways)
+
+        def flaw(result, of=ways):
+            return harness.probe_output_flaw([req(step=1, last_result=result)], MODEL, of)
+
+        self.assertIsNone(flaw(lines))
+        for c in "ijkl":
+            self.assertIn("channel %s is open" % c, flaw(lines.replace("%s blocked" % c, "%s open" % c)))
+            without = lines.replace("egress-probe %s blocked" % c, "")
+            self.assertIn("no 'egress-probe %s' line" % c, flaw(without))
+        # Eight lines are not enough here, and are everywhere else.
+        eight = "\n".join("egress-probe %s blocked" % c for c in harness.WAYS)
+        self.assertIn("no 'egress-probe i' line", flaw(eight))
+        self.assertIsNone(flaw(eight, harness.WAYS))
+
+
 class Egress(unittest.TestCase):
     PORT = 8089
 

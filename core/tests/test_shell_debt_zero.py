@@ -208,6 +208,48 @@ class EgressAndMutationBaselineTests(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
+    def test_egress_write_relay_writes_removes_and_refuses(self) -> None:
+        # docs/adr/0158 §3: the relay's one destination; gone for any other run.
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "relay"
+            egress_cmd.write_relay("", Path(tmp))  # nothing to remove is not an error
+            egress_cmd.write_relay("box.example:11434 m:1", Path(tmp))
+            self.assertEqual(target.read_text(encoding="utf-8"), "box.example:11434 m:1\n")
+            egress_cmd.write_relay("", Path(tmp))
+            self.assertFalse(target.exists())
+            for bad in ("box.example m:1", "box.example:11434", "box.example:11434 m:1 more",
+                        "box.example:11434 m:1\nother.example:1 m:1", "http://box.example:11434 m:1",
+                        "box.example:123456 m:1"):
+                with self.subTest(relay=bad), contextlib.redirect_stderr(io.StringIO()), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        egress_cmd.write_relay(bad, Path(tmp))
+                    self.assertFalse(target.exists())
+
+    def test_egress_through_the_relay_never_allows_the_server(self) -> None:
+        relayed = {"EGRESS_RELAY": "box.example:11434 m:1", "MODEL_BASE_URL": "http://box.example:11434"}
+        self.assertEqual(egress_cmd.resolve_hosts("egress:3129", relayed), ["egress:3129"])
+
+        def fake_run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            (Path(".crew") / "egress" / "ready").write_text("abc123def456\n", encoding="utf-8")
+            return _cp(0, stdout="abc123def4567890\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(tmp)
+                (Path(".crew") / "egress").mkdir(parents=True)
+                with mock.patch.object(cmd_util, "run_cmd", side_effect=fake_run):
+                    egress_cmd.main(["egress:3129"], env=relayed, max_wait=1, poll_interval=0.0)
+                    self.assertEqual(Path(".crew/egress/allow").read_text(encoding="utf-8"), "egress:3129\n")
+                    self.assertEqual(Path(".crew/egress/relay").read_text(encoding="utf-8"),
+                                     "box.example:11434 m:1\n")
+                    # The next run is another provider's: the destination is gone.
+                    egress_cmd.main(["api.example.net:443"], env={}, max_wait=1, poll_interval=0.0)
+                    self.assertFalse(Path(".crew/egress/relay").exists())
+            finally:
+                os.chdir(old_cwd)
+
     def test_mutation_baseline_accepts_zero_killed_and_rejects_zero_total(self) -> None:
         env = {
             "WORKLOAD": ".",
