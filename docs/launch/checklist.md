@@ -430,7 +430,7 @@ mutation runner on 3.11 to 3.14.
   signed images, `lights-out-gates` `1.2.0` on PyPI, synced Actions, wiki,
   and Marketplace drafts.
 
-### Release 1.3.0 (prepared 2026-12-30)
+### Release 1.3.0 (published 2026-12-31)
 
 1.2.0 plus `M108`–`M115` and `M118`: a first suite proposed as a ticket
 (ADR 0154), overlapping tickets that wait under the fleet (ADR 0151), the
@@ -443,7 +443,7 @@ and the test command's own environment (ADR 0042, amendment 2026-12-30).
   `pyproject.toml`, the three plugin manifests, Actions, CI surfaces,
   `site/index.html`, active docs at `1.3.0`, and prose in
   `docs/releases/v1.3.0.md`.
-- [ ] **On `main` through green workflows** (package, self, stranger,
+- [x] **On `main` through green workflows** (package, self, stranger,
   podman, ci, site), then **a dry run** of `package.yml`
   (`workflow_dispatch`, `dry_run`), then **tag `v1.3.0`** to publish both
   signed images, `lights-out-gates` `1.3.0` on PyPI, synced Actions, wiki,

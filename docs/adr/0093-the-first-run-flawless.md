@@ -341,7 +341,9 @@ rough edges. The demo's path was not one of them. Each now has a test:
    410 MB. The wrapper rounds them to 190 and 410. Measured again on
    the 1.1.0 manifests, the same day: gates 188 and 186 MB, full 415 and
    411 MB, so the rounded figures hold. On the 1.2.0 manifests,
-   2026-12-28, the same four sizes again.
+   2026-12-28, the same four sizes again. On the 1.3.0 manifests,
+   2027-01-01: gates 189 and 186 MB, full 415 and 411 MB; the rounded
+   figures still hold.
 3. `lights-out help` printed 56 lines, internal commands among them
    (`m24-check`, `map-brief-eval`, `jury`). It now prints the first day's
    five commands, the guide and `help --all`. `help --all` is the whole
