@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -10,6 +12,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from core import demo_loop
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,13 +42,12 @@ class DemoLoopE2ETests(unittest.TestCase):
 
     def test_shell_entrypoint_go_and_signed_provenance_and_json_mode(self) -> None:
         out_sh = self.tmp / "out-sh"
-        # One run says both: its JSON carries the line that the plain mode
-        # prints, which core/tests/test_demo_loop.py reads in process.
-        proc = self._run_sh("--json", out_dir=out_sh)
+        proc = self._run_sh(out_dir=out_sh)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        parsed = json.loads(proc.stdout)
+        stdout_lines = proc.stdout.strip().splitlines()
+        self.assertEqual(len(stdout_lines), 1, proc.stdout)
         self.assertRegex(
-            parsed["line"],
+            stdout_lines[0],
             r"^GO: demo-loop — closed loop \(alert -> rollback -> postmortem -> ticket -> gates -> canary -> 100%\) in \d+s \(budget 300s\)$",
         )
         self.assertIn("[demo-loop] phase 1:", proc.stderr)
@@ -66,12 +70,20 @@ class DemoLoopE2ETests(unittest.TestCase):
             )
             self.assertEqual(ver.returncode, 0, ver.stdout + ver.stderr)
 
+        parsed = json.loads((out_sh / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(parsed["line"], stdout_lines[0])
         self.assertEqual(parsed["schema"], "lights-out.demo-loop/1")
         self.assertEqual(parsed["verdict"], "GO")
         self.assertEqual(parsed["phases"]["canary_promote"]["delivery_weight"], 100)
         self.assertLessEqual(parsed["elapsed_s"], 300)
-        self.assertEqual(json.loads((out_sh / "summary.json").read_text(encoding="utf-8")), parsed)
         self.assertTrue((out_sh / "console-frozen.html").is_file())
+
+        # --json prints that same report. The loop is not run again for it: the
+        # triage break below goes through the shell with --json.
+        stdout = io.StringIO()
+        with mock.patch.object(demo_loop, "run_demo_loop", return_value=parsed), contextlib.redirect_stdout(stdout):
+            self.assertEqual(demo_loop.main(["--json", "--out", str(out_sh)]), 0)
+        self.assertEqual(json.loads(stdout.getvalue()), parsed)
 
     def test_inject_break_stages_fail_closed_and_clean_stale_go_artifacts(self) -> None:
         # Seed out_dir with stale GO artifacts to prove a subsequent NO-GO cleans them
@@ -88,14 +100,18 @@ class DemoLoopE2ETests(unittest.TestCase):
         }
         for stage, fragment in expected_fragments.items():
             with self.subTest(stage=stage):
-                proc = self._run_sh("--inject-break", stage, out_dir=out_dir)
+                as_json = ["--json"] if stage == "triage" else []
+                proc = self._run_sh(*as_json, "--inject-break", stage, out_dir=out_dir)
                 self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-                lines = proc.stdout.strip().splitlines()
+                printed = json.loads(proc.stdout) if as_json else None
+                lines = [printed["line"]] if printed else proc.stdout.strip().splitlines()
                 self.assertEqual(len(lines), 1, proc.stdout)
                 self.assertTrue(lines[0].startswith("NO-GO: demo-loop — "), lines[0])
                 self.assertIn(fragment, lines[0])
 
                 summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+                if printed:
+                    self.assertEqual(printed, summary)
                 self.assertEqual(summary["verdict"], "NO-GO")
                 self.assertEqual(summary["inject_break"], stage)
                 self.assertFalse((out_dir / "console-frozen.html").exists())

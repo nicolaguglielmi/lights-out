@@ -334,10 +334,13 @@ stages, 31 s at 1.3.0. In `core-tests` the last 50 tests, the python
 stack's own, ran after all the others, one at a time: 136 s with the other
 CPUs idle (run 53152137292). They now go first in the same queue, a module
 a batch. Two more repetitions go, with no assertion lost: the demo loop
-ran to its GO three times and now twice, once through the shell in JSON
-and once in process for the plain line; and `logbook` judged its ten
+ran to its GO three times and now twice, its JSON mode asked on a broken
+stage and on the report of the run before it; and `logbook` judged its ten
 committed schemas again at each of some 50 documents, 0.5 s each time on
-this Mac, and now judges them once a run. The budgets stay as they are.
+this Mac, and now judges them once a run. On a slow machine again (run
+53160856713, `intake` 197 s) the demo took 572 s: `core-tests` 466 s, 584 s
+before, `logbook` 206 s, 271 s before, and the checks were over before the
+plane. The margin is 28 s. The budgets stay as they are.
 
 *Amended 2026-12-14:* the first run on someone's own repository, read as a
 newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six
