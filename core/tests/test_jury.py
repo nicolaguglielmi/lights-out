@@ -185,6 +185,79 @@ class SelectReviewerTests(unittest.TestCase):
         self.assertNotIn(secret_b, serialized)
 
 
+# A server of the user's own is named by its address (`url_var`), not by a key. It
+# stands first, so "the first configured alternate" alone would take it.
+OWN_PROVIDERS = {
+    "providers": {
+        "replay": SYNTH_PROVIDERS["providers"]["replay"],
+        "own": {
+            "label": "Own server",
+            "harnesses": ["alpha-cli"],
+            "default_harness": "alpha-cli",
+            "env_var": "",
+            "url_var": "SYNTH_OWN_URL",
+            "default_model": "own-suggested",
+        },
+        **{k: v for k, v in SYNTH_PROVIDERS["providers"].items() if k != "replay"},
+    }
+}
+
+
+class OwnServerJuryTests(unittest.TestCase):
+    """docs/adr/0158 §10: the jury does not leave the machine by itself."""
+
+    CLOUDS = {"SYNTH_ALPHA_CRED": "a", "SYNTH_BETA_CRED": "b", "SYNTH_GAMMA_CRED": "g"}
+    URL = {"SYNTH_OWN_URL": "http://own.invalid:1"}
+
+    def pick(self, author, env, risk="high"):
+        return jury.select_reviewer(author, "alpha-cli", risk, OWN_PROVIDERS, env)
+
+    def from_own(self, **more):
+        return {**self.URL, **self.CLOUDS, "MODEL_PROVIDER": "own", "MODEL": "own-chosen", **more}
+
+    def assert_stays(self, got):
+        self.assertEqual((got["reviewer_provider"], got["reviewer_model"], got["reviewer_harness"], got["cross_vendor"]),
+                         ("own", "own-chosen", "alpha-cli", False), got)
+
+    def test_auto_keeps_the_diff_on_this_machine(self):
+        for risk in ("medium", "high"):
+            with self.subTest(risk=risk):
+                self.assert_stays(self.pick("own", self.from_own(), risk))
+
+    def test_jury_provider_naming_a_cloud_with_a_key_gets_the_diff(self):
+        got = self.pick("own", self.from_own(JURY_PROVIDER="gamma"))
+        self.assertEqual((got["reviewer_provider"], got["reviewer_model"], got["reviewer_harness"], got["cross_vendor"]),
+                         ("gamma", "gamma-model-v3", "gamma-cli", True), got)
+
+    def test_a_named_cloud_without_its_key_sends_it_to_no_other(self):
+        self.assert_stays(self.pick("own", self.from_own(JURY_PROVIDER="gamma", SYNTH_GAMMA_CRED="")))
+
+    def test_naming_the_own_server_itself_stays(self):
+        self.assert_stays(self.pick("own", self.from_own(JURY_PROVIDER="own")))
+
+    def test_strict_wants_another_vendor_named(self):
+        for more in ({}, {"JURY_PROVIDER": "own"}, {"JURY_PROVIDER": "gamma", "SYNTH_GAMMA_CRED": ""}):
+            with self.subTest(**more):
+                with self.assertRaises(jury.Refused):
+                    self.pick("own", self.from_own(JURY_CROSS_PROVIDER="strict", **more))
+        got = self.pick("own", self.from_own(JURY_CROSS_PROVIDER="strict", JURY_PROVIDER="gamma"))
+        self.assertEqual((got["reviewer_provider"], got["cross_vendor"]), ("gamma", True))
+
+    def test_a_cloud_author_never_gets_the_own_server_unasked(self):
+        alone = {**self.URL, "SYNTH_ALPHA_CRED": "a"}
+        got = self.pick("alpha", alone)
+        self.assertEqual((got["reviewer_provider"], got["cross_vendor"]), ("alpha", False), got)
+        got = self.pick("alpha", {**alone, "SYNTH_BETA_CRED": "b"})
+        self.assertEqual((got["reviewer_provider"], got["cross_vendor"]), ("beta", True), got)
+        with self.assertRaises(jury.Refused):
+            self.pick("alpha", {**alone, "JURY_CROSS_PROVIDER": "strict"})
+
+    def test_a_cloud_author_gets_it_when_jury_provider_names_it(self):
+        got = self.pick("alpha", {**self.URL, **self.CLOUDS, "JURY_PROVIDER": "own"})
+        self.assertEqual((got["reviewer_provider"], got["reviewer_model"], got["cross_vendor"]),
+                         ("own", "own-suggested", True), got)
+
+
 class JuryCliAndProvenanceTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

@@ -15,7 +15,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from core import spend, tower
+from core import cmd_util, spend, tower
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -371,6 +371,96 @@ class Burn(unittest.TestCase):
         self.assertTrue(spend.burn_lines(self.burn(day=31.0), dict(self.NONE, SPEND_BUDGET_DAY_USD=31.0))[1].endswith(
             "SPEND_BUDGET_DAY_USD=$31.00: under"))
         self.assertTrue(spend.burn_lines(self.burn(), "a malformed limit")[1].endswith("; the day's limit cannot be read"))
+
+
+OWN = {"prices": PRICES["prices"], "unmetered": [{"provider": "own", "why": "the user's own machine"}]}
+
+
+def own_run(tin=None, tout=None, **more):
+    return dict(run("any-model", tin, tout, **more), provider="own")
+
+
+class Unmetered(unittest.TestCase):
+    """docs/adr/0158 §7: $0 and `unmetered`, said as such; USD budgets keep working."""
+
+    def setUp(self):
+        self.prices = spend.parse_prices(OWN)
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.path = Path(self._tmp.name) / "prices.json"
+        self.path.write_text(json.dumps(OWN))
+
+    def recorded(self, r, at="2026-11-12T10:00:00Z"):
+        return spend.entries("assign", {"task": dict(r, role="dev-worker")}, 1, at, str(self.path))[0]
+
+    def test_nobody_bills_it_with_or_without_tokens(self):
+        for r in (own_run(1_000_000, 500_000), own_run()):
+            with self.subTest(tokens=r.get("tokens")):
+                self.assertEqual(spend.cost(r, self.prices, "2026-11-12"), (0, None))
+                self.assertEqual(spend.cost_basis(r, self.prices, "2026-11-12"), "unmetered")
+                e = self.recorded(r)
+                self.assertEqual((e["cost_usd"], e["cost_unknown"], e["cost_basis"]), (0, None, "unmetered"))
+
+    def test_another_provider_without_tokens_stays_unknown(self):
+        self.assertIsNone(spend.cost(run("model-a"), self.prices, "2026-11-12")[0])
+
+    def test_a_usd_budget_still_works_beside_it(self):
+        lim = spend.parse_limits("SPEND_BUDGET_TICKET_USD=1.00\n")
+        free = [self.recorded(own_run()), self.recorded(own_run(10, 10))]
+        self.assertEqual(spend.stop(free, [], lim), "")
+        paid = self.recorded(run("model-a", 2_000_000, 100_000))
+        self.assertIn("SPEND_BUDGET_TICKET_USD", spend.stop(free + [paid], [], lim))
+
+    def test_the_summary_says_whose_hardware(self):
+        docs = {"0401": {"id": "0401", "history": [],
+                         "spend": [self.recorded(own_run()), self.recorded(own_run(5, 5)),
+                                   self.recorded(run("model-a", 2_000_000, 100_000))]},
+                "0402": {"id": "0402", "history": [], "spend": [self.recorded(run("model-a", 2_000_000, 100_000))]}}
+        none = {"SPEND_BUDGET_TICKET_USD": None, "SPEND_BUDGET_DAY_USD": None}
+        said = spend.lines(spend.report(docs), none)
+        mine = next(line for line in said if line.startswith("ticket 0401:"))
+        self.assertIn("$2.50 over 3 run(s)", mine)
+        self.assertIn("2 on your own hardware, electricity not counted", mine)
+        self.assertNotIn("your own hardware", next(line for line in said if line.startswith("ticket 0402:")))
+
+
+ROLE_ENV = "TIMEOUT_S=900\nTIMEOUT_S_OWN=3600\nTOKEN_BUDGET=100\nTOKEN_BUDGET_OWN=200\n"
+
+
+class TimeLimit(unittest.TestCase):
+    """docs/adr/0158 §8: TIMEOUT_S_<PROVIDER>, resolved as TOKEN_BUDGET_<PROVIDER> is (docs/adr/0092 §7)."""
+
+    KEYS = {"TIMEOUT_S": "900", "TIMEOUT_S_OWN": "3600"}
+
+    def test_the_providers_limit_else_the_default(self):
+        for provider, want in (("own", 3600), ("other", 900), ("", 900)):
+            with self.subTest(provider=provider):
+                self.assertEqual(spend.role_limit(self.KEYS, "TIMEOUT_S", provider), want)
+                run_env = dict(self.KEYS, MODEL_PROVIDER=provider)
+                spend.set_timeout(run_env)
+                self.assertEqual(run_env["TIMEOUT_S"], str(want))
+
+    def test_the_users_own_setting_counts_as_it_does_for_the_token_budget(self):
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "roles" / "r").mkdir(parents=True)
+            (Path(td) / "roles" / "r" / "role.env").write_text(ROLE_ENV)
+            os.chdir(td)
+            # The user's setting, for the run's provider and beside it: the role's file decides both limits.
+            for suffix in ("", "_OWN", "_OTHER"):
+                for provider, timeout, budget in (("own", "3600", "200"), ("other", "900", "100")):
+                    with self.subTest(user=suffix, provider=provider):
+                        user = {"MODEL_PROVIDER": provider, f"TOKEN_BUDGET{suffix}": "5"}
+                        out = io.StringIO()
+                        with contextlib.redirect_stdout(out):
+                            self.assertEqual(spend.main(["token-budget", "roles/r/role.env"], user), 0)
+                        self.assertEqual(out.getvalue().strip(), budget)
+                        user = {"MODEL_PROVIDER": provider, f"TIMEOUT_S{suffix}": "5"}
+                        run_env = cmd_util.load_role_env("r", user)
+                        spend.set_timeout(run_env)
+                        self.assertEqual(run_env["TIMEOUT_S"], timeout)
+            os.chdir(cwd)
 
 
 FAILING_STEP = """mkdir -p ".crew/$TICKET/out"

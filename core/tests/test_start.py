@@ -706,5 +706,134 @@ class StartWizardTest(unittest.TestCase):
             self.assertIn("AUTO_INCIDENT_ON_ROLLBACK=off", res.stderr)
 
 
+OWN_PROVIDER = {
+    "label": "A server of your own",
+    "harnesses": ["alpha-cli"],
+    "default_harness": "alpha-cli",
+    "env_var": "",
+    "url_var": "SYNTH_OWN_URL",
+    "url_example": "http://localhost:9999",
+    "check": "adapters/own-check/check.py",
+    "default_model": "own-model",
+    "default_profile": "l1",
+    "decide": "structured",
+    "budget_guidance": "Nobody bills it.",
+    "hardware": {
+        "gpu_gb": 24, "unified_gb": 48, "resident_gb": 22, "engine_gb": 6, "download_gb": 1,
+        "serve": "own-server start", "download": "own-server get own-model", "license": "Some Licence",
+        "why": "the suggestion", "sources": ["https://example.invalid/own"], "checked": "2026-12-31",
+    },
+}
+
+# Stands for the provider's check: one line, on stdout when ready and on stderr when not.
+FAKE_CHECK = """import os, sys
+assert sys.argv[1] == "ready"
+model = os.environ.get("MODEL", "")
+if os.environ.get("FAKE_DOWN"):
+    sys.stderr.write("own server: nothing answers for %s\\n" % model)
+    sys.exit(1)
+print("own server ready with %s" % model)
+"""
+
+HARDWARE = "OS=Linux\nARCH=x86_64\nNVIDIA_MIB=24564\n"
+
+
+class OwnServerStartTest(unittest.TestCase):
+    """docs/adr/0158 §4, §6: a provider that wants an address, not a key."""
+
+    ADDRESS = "http://private-address.invalid:1"
+    OTHER_SECRET = "dot-env-value-never-shown"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.ws = _make_workspace(Path(self._tmp.name))
+        providers = dict(SYNTH_PROVIDERS["providers"], own=OWN_PROVIDER)
+        _write(self.ws["root"] / "profiles" / "providers.json", json.dumps({"providers": providers}))
+        _write(self.ws["root"] / "adapters" / "own-check" / "check.py", FAKE_CHECK)
+
+    def dot_env(self, *lines: str) -> None:
+        _write(self.ws["root"] / ".env", "".join(f"{line}\n" for line in (f"SYNTH_UNRELATED={self.OTHER_SECRET}", *lines)))
+
+    def wizard(self, env_extra: dict[str, str]) -> tuple[str, str]:
+        """The interactive wizard on a TTY, choosing the own server: (stdout, stderr)."""
+        master, slave = pty.openpty()
+        try:
+            proc = subprocess.Popen(
+                [sys.executable, str(START_PY), "--root", str(self.ws["root"]), "start"],
+                cwd=self.ws["root"],
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(self.ws["root"]),
+                     "WORKLOAD_CONTRACT": str(self.ws["contract"]), **env_extra},
+                stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            os.write(master, b"junior\nown\n\nlocal-proxy\n")
+            try:
+                out, err = proc.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(proc.returncode, 0, out + err)
+        return out, err
+
+    def start(self, env_extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        return _run_cli(self.ws, "start", "--non-interactive", "--preset", "custom", "--provider", "own",
+                        "--delivery", "local-proxy", env_extra=env_extra)
+
+    def test_no_address_is_a_no_go_that_says_what_to_set_and_the_hardware_comes_first(self) -> None:
+        self.dot_env()
+        out, err = self.wizard({"LIGHTS_OUT_HARDWARE": HARDWARE})
+        self.assertIn("doctor=NO-GO", out)
+        self.assertIn("GO: local-model", err)
+        self.assertLess(err.index("GO: local-model"), err.index("AI provider"), "before the question")
+        doctor = [line for line in err.splitlines() if "doctor" in line]
+        self.assertTrue([line for line in doctor if "GO: local-model" in line], doctor)
+        self.assertTrue([line for line in doctor
+                         if "FAIL" in line and "SYNTH_OWN_URL" in line and "http://localhost:9999" in line], doctor)
+        self.assertNotIn("<secret>", out + err)
+        self.assertNotIn("own server ready", err, "nothing to ask without an address")
+        self.assertNotIn(self.OTHER_SECRET, out + err)
+
+    def test_the_check_says_ok_in_its_one_line_and_no_hardware_is_named_unread(self) -> None:
+        self.dot_env(f"SYNTH_OWN_URL={self.ADDRESS}")
+        # The level's profile names another provider and its model, as ./go exports them.
+        out, err = self.wizard({"SYNTH_OWN_URL": self.ADDRESS, "MODEL_PROVIDER": "alpha", "MODEL": "alpha-fast"})
+        self.assertIn("doctor=GO", out)
+        said = [line for line in err.splitlines() if "own server ready with" in line]
+        self.assertEqual(len(said), 1, err)
+        self.assertIn("own server ready with own-model", said[0])
+        self.assertRegex(said[0], r"\bok\b")
+        self.assertNotIn("local-model", out + err)
+        for value in (self.ADDRESS, self.OTHER_SECRET):
+            self.assertNotIn(value, out + err)
+
+    def test_the_check_says_fail_in_its_one_line(self) -> None:
+        env = {"SYNTH_OWN_URL": self.ADDRESS, "MODEL_PROVIDER": "own", "MODEL": "own-chosen"}
+        self.dot_env(*(f"{k}={v}" for k, v in env.items()))
+        res = self.start({**env, "FAKE_DOWN": "1"})
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("doctor=NO-GO", res.stdout)
+        said = [line for line in res.stderr.splitlines() if "own server: nothing answers" in line]
+        self.assertEqual(len(said), 1, res.stderr)
+        self.assertIn("nothing answers for own-chosen", said[0])
+        self.assertIn("FAIL", said[0])
+        for value in (self.ADDRESS, self.OTHER_SECRET):
+            self.assertNotIn(value, res.stdout + res.stderr)
+
+    def test_next_asks_for_the_address_with_an_example(self) -> None:
+        self.dot_env()
+        _write(self.ws["root"] / ".crew" / "start-plan.env",
+               "START_PROFILE=l1\nMODEL_PROVIDER=own\nAGENT_HARNESS=alpha-cli\nDELIVERY_ADAPTER=local-proxy\n")
+        res = _run_cli(self.ws, "next", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["stage"], 2)
+        self.assertIn("SYNTH_OWN_URL=http://localhost:9999", data["command"])
+        self.assertNotIn("<secret>", res.stdout + res.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

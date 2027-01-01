@@ -38,6 +38,8 @@ def _env(**values):
         "ANTHROPIC_API_KEY": "",
         "OPENAI_API_KEY": "",
         "ZAI_API_KEY": "",
+        "LOCAL_MODEL_URL": "",
+        "LOCAL_MODEL_TOKEN": "",
         "ADK_RECORD": "",
     }
     base.update(values)
@@ -184,6 +186,116 @@ class SelectModelTest(unittest.TestCase):
                 self.assertEqual(args.get("extra_body"), {"reasoning_effort": model.thinking_map("zai", level)})
                 self.assertEqual(args.get("api_key"), "k")
                 self.assertIsNone(model.planner_for(level))
+
+
+def _local(url="http://localhost:11434", **values):
+    base = {"AGENT_HARNESS": "claude-code", "MODEL_PROVIDER": "local", "MODEL": "some-model:30b", "LOCAL_MODEL_URL": url}
+    base.update(values)
+    return _env(**base)
+
+
+class LocalServerTest(unittest.TestCase):
+    """docs/adr/0158 §1, §2: a server of the user's own, reached as an
+    OpenAI-compatible one at <root>/v1."""
+
+    def setUp(self):
+        try:
+            from google.adk.models.lite_llm import LiteLlm
+        except ImportError:
+            self.skipTest("litellm is not installed here; the workbench has it")
+        self.lite_llm = LiteLlm
+
+    def test_loopback_becomes_the_host_as_a_container_names_it(self):
+        cases = {
+            "http://localhost:11434": "http://host.containers.internal:11434/v1",
+            "http://127.0.0.1:11434": "http://host.containers.internal:11434/v1",
+            "http://[::1]:11434": "http://host.containers.internal:11434/v1",
+            "http://192.168.7.2:8080/": "http://192.168.7.2:8080/v1",
+        }
+        for url, base in cases.items():
+            with self.subTest(url=url), _local(url):
+                got = model.select_model("ops-triage", "low")
+                self.assertIsInstance(got, self.lite_llm)
+                self.assertEqual(getattr(got, "_additional_args").get("api_base"), base)
+
+    def test_openai_prefix_the_effort_and_the_word_local_for_a_key(self):
+        for level in LEVELS:
+            with _local():
+                got = model.select_model("ops-triage", level)
+                self.assertEqual(got.model, "openai/some-model:30b")
+                args = getattr(got, "_additional_args")
+                self.assertEqual((args.get("api_key"), args.get("reasoning_effort")), ("local", level))
+                self.assertNotIn("extra_body", args)
+                self.assertIsNone(model.planner_for(level))
+                self.assertEqual(model.thinking_map("local", level), level)
+
+    def test_a_token_is_the_key(self):
+        with _local(LOCAL_MODEL_TOKEN="t0ken"):
+            got = model.select_model("ops-triage", "low")
+            self.assertEqual(getattr(got, "_additional_args").get("api_key"), "t0ken")
+
+    def _refusal(self, names):
+        for ask in (model.provider_from_env, lambda: model.select_model("ops-triage", "low")):
+            with self.assertRaises(RuntimeError) as ctx:
+                ask()
+            said = str(ctx.exception)
+            self.assertIn(names, said)
+            self.assertNotIn("\n", said)
+
+    def test_no_address_is_one_line_naming_the_variable(self):
+        with _local(""):
+            self._refusal("LOCAL_MODEL_URL")
+
+    def test_a_path_user_info_or_https_is_refused_in_one_line(self):
+        for url in ("http://localhost:11434/v1", "http://me:pw@localhost:11434", "https://localhost:11434",
+                    "localhost:11434"):
+            with self.subTest(url=url), _local(url):
+                self._refusal("LOCAL_MODEL_URL")
+
+    def test_model_stays_mandatory(self):
+        with _local(MODEL=""):
+            self._refusal("MODEL is empty")
+
+    def test_litellm_sends_the_effort_as_is_for_an_id_it_does_not_know(self):
+        # docs/adr/0158 §2, §Verified: litellm 1.106.6, against a local listener.
+        import http.server
+        import json
+        import threading
+
+        import litellm
+
+        got = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                sent = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                got.append((self.path, self.headers["authorization"], sent))
+                body = json.dumps({"id": "x", "object": "chat.completion", "created": 1, "model": "some-model:30b",
+                                   "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"},
+                                                "finish_reason": "stop"}],
+                                   "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with _local():
+                chosen = model.select_model("ops-triage", "high")
+            args = dict(getattr(chosen, "_additional_args"), api_base=f"http://127.0.0.1:{server.server_port}/v1")
+            litellm.completion(model=chosen.model, messages=[{"role": "user", "content": "hi"}], **args)
+        finally:
+            server.shutdown()
+            server.server_close()
+        path, authorization, body = got[-1]
+        self.assertEqual((path, authorization), ("/v1/chat/completions", "Bearer local"))
+        self.assertEqual((body["model"], body.get("reasoning_effort")), ("some-model:30b", "high"))
 
 
 class LiteLlmTransformationTest(unittest.TestCase):
