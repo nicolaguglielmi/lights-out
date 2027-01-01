@@ -24,7 +24,8 @@ class FakePlane:
         self.record, self.brk = record, brk
         self.freeze, self.ks_on = False, True
         self.stable, self.canary, self.weight = "1.0.0", None, 0
-        self.calls = []
+        self.calls, self.urls = [], []
+        self.healthy = None  # a version the outage rule does not name
 
     def write(self, **doc):
         with open(self.record, "w") as fh:
@@ -40,7 +41,7 @@ class FakePlane:
                 return 2, "NO-GO: launchpad — release-freeze is on"
             if tag == "sha-" + "0" * 40 and self.brk != "unsigned-accepted":
                 return 2, "NO-GO: launchpad — unsigned image"
-            if self.ks_on:
+            if self.ks_on and version != self.healthy:
                 self.weight = 5 if self.brk == "no-rollback" else 0
                 self.write(verdict="rolled-back", stable=self.stable, version=version)
                 return 2, "NO-GO: launchpad — 5%: the error rate is over the SLO"
@@ -57,7 +58,7 @@ class FakePlane:
             return 0, "abc123"
         verb, args = os.path.basename(argv[1])[:-3], argv[2:]
         if verb == "evaluate":
-            on = self.freeze if args[0] == "release-freeze" else self.ks_on
+            on = self.freeze if args[0] == "release-freeze" else self.ks_on and args[1] != self.healthy
             return 0, "true" if on else "false"
         if verb == "set":
             if args[0] == "release-freeze":
@@ -71,6 +72,7 @@ class FakePlane:
         raise AssertionError(argv)
 
     def healthz(self, url):
+        self.urls.append(url)
         return self.canary if self.weight == 100 else self.stable
 
 
@@ -131,6 +133,31 @@ class DeliveryTest(unittest.TestCase):
         plane = FakePlane("release.json")
         plane.weight = 25
         self.assertIn("reports weight 25, want 0; run: sh adapters/canary/rollback.sh", self.suite(plane)[1])
+
+    def test_the_version_is_read_where_the_workload_answers(self):
+        """docs/adr/0159 §4: the path of WORKLOAD_HEALTH_PROBE; Cloud Run keeps /healthz for itself."""
+        for probe, path in (("", "/healthz"), ("http:/health", "/health"), ("tcp:8000", "/healthz")):
+            with self.subTest(probe=probe):
+                self.assertEqual(self.suite(WORKLOAD_HEALTH_PROBE=probe, APP_URL="http://app"), ("GO", None))
+                self.assertEqual(set(self.plane.urls), {"http://app" + path})
+
+    def test_a_good_version_is_promoted_with_the_kill_switch_untouched(self):
+        """docs/adr/0159 §5: where the service does not read the flags this suite writes."""
+        plane = FakePlane("release.json")
+        plane.healthy = "3.0.0"
+        self.assertEqual(self.suite(plane, CONFORMANCE_GOOD_VERSION="3.0.0"), ("GO", None))
+        versions = [c[3].split("=")[1] for c in plane.calls if c[:3] == ["make", "--no-print-directory", "release"]]
+        self.assertEqual(versions[:2], ["2.0.0", "3.0.0"])
+        self.assertEqual([c for c in plane.calls if c[1].endswith("/set.sh") and c[2] == "kill"], [])
+        self.assertTrue(plane.ks_on)
+
+    def test_a_good_version_the_kill_switch_names_is_refused_before_any_release(self):
+        plane = FakePlane("release.json")
+        verdict, reason = self.suite(plane, CONFORMANCE_GOOD_VERSION="3.0.0")
+        self.assertEqual(verdict, "NO-GO")
+        self.assertIn("CONFORMANCE_GOOD_VERSION", reason)
+        self.assertIn("3.0.0", reason)
+        self.assertEqual([c for c in plane.calls if c[0] == "make"], [])
 
     def test_required_settings(self):
         for key in ("DELIVERY", "FLAGS", "WORKLOAD_KILL_SWITCH", "CANARY_VERSION"):

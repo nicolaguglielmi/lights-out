@@ -204,6 +204,12 @@ class EvidenceAnchor(Tmp):
                 self.assertEqual(rc, 1)
                 self.assertIn('timeline entry 2: anchor "%s"' % anchor, out)
 
+    def test_the_role_is_told_that_every_number_starts_at_1(self):
+        """docs/adr/0159 §7: a model that counts from 0 names an alert the incident does not hold."""
+        self.assertEqual(self.check(self.investigated(), ["alert:0"])[0], 1)
+        prompt = " ".join((ROOT / "roles/ops-triage/prompt.md").read_text(encoding="utf-8").split())
+        self.assertIn("`log:<n>`, `alert:<n>` and `evidence:<n>` are numbered from 1", prompt)
+
     def test_the_other_anchors_are_unchanged_by_the_evidence(self):
         rc, out, checked = self.check(self.investigated(), ["log:1", "alert:1", "release:0.2.0-candidate@25"])
         self.assertEqual(rc, 0, out)

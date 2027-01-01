@@ -4,6 +4,7 @@ registry/flags conformance gates, and cloud ingress/proxy SLO templates.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import http.server
 import io
@@ -205,7 +206,7 @@ def _install_oci_cli_stubs(
     del record
 
 
-class OciRegistryAdapterTest(unittest.TestCase):
+class RegistryCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -393,6 +394,8 @@ else:
     sys.exit(1)
 """)
 
+
+class OciRegistryAdapterTest(RegistryCase):
     def test_env_validation_and_static_key_refusal(self):
         wl = self.root / "wl"
         wl.mkdir()
@@ -595,6 +598,109 @@ else:
         )
         self.assertEqual(conf.returncode, 0, conf.stdout + conf.stderr)
         self.assertTrue(conf.stdout.startswith("GO: registry-conformance — oci-registry"), conf.stdout)
+
+
+class RegistryClientTest(RegistryCase):
+    """docs/adr/0159 §1 and §2: what the container client and cosign are handed."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin_dir = self.root / "bin-client"
+        self.bin_dir.mkdir()
+        self.log_file = self.root / "client.log"
+        self.seen = self.root / "seen.log"
+        self.key = self.root / "k.key"
+        self.key.write_text("key\n", encoding="utf-8")
+        wl = self.root / "wl-client"
+        wl.mkdir()
+        (wl / "Containerfile").write_text("FROM scratch\n", encoding="utf-8")
+        self.env = {
+            **{k: v for k, v in os.environ.items() if k not in ("DOCKER_CONFIG", "REGISTRY_AUTH_FILE", "OCI_PLATFORM")},
+            "PATH": f"{self.bin_dir}:{os.environ['PATH']}",
+            "WORKLOAD": str(wl),
+            "OCI_REGISTRY_REPO": f"{self.host}/org/svc",
+            "OCI_REGISTRY_TOKEN": "tok-5e1f",
+            "OCI_REGISTRY_USER": "oauth2accesstoken",
+            "COSIGN_KEY": str(self.key),
+        }
+
+    def record_clients(self, *names):
+        """Each stub also writes down the login it would have used, and that file's mode."""
+        probe = f"""
+import os
+cfg = os.environ.get("DOCKER_CONFIG", "")
+f = os.path.join(cfg, "config.json")
+got = [args[0], cfg, oct(os.stat(f).st_mode & 0o777), json.load(open(f))] if cfg and os.path.isfile(f) else [args[0], cfg, None, None]
+over = [a for a in args if a.endswith("oci-override.yml")]
+got.append(open(over[0]).read() if over else None)
+Path({str(self.seen)!r}).open("a").write(json.dumps(got) + "\\n")
+"""
+        for name in names:
+            f = self.bin_dir / name
+            f.write_text(f.read_text(encoding="utf-8").replace("args = sys.argv[1:]\n", "args = sys.argv[1:]" + probe, 1),
+                         encoding="utf-8")
+
+    def run_verb(self, *argv, adapter="oci-registry", **env):
+        self.seen.write_text("", encoding="utf-8")
+        r = subprocess.run(["sh", f"adapters/{adapter}/{argv[0]}", *argv[1:]], cwd=ROOT, env={**self.env, **env},
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("tok-5e1f", r.stdout + r.stderr + self.log_file.read_text(encoding="utf-8"))
+        return [json.loads(line) for line in self.seen.read_text(encoding="utf-8").splitlines()]
+
+    def test_the_token_reaches_the_client_and_cosign_in_a_private_file_that_goes_away(self):
+        self._make_stubs(self.bin_dir, self.log_file)
+        self.record_clients("docker", "cosign")
+        login = base64.b64encode(b"oauth2accesstoken:tok-5e1f").decode()
+        for argv in (("publish.sh", "sha-1"), ("verify.sh", "sha-1")):
+            with self.subTest(verb=argv[0]):
+                seen = self.run_verb(*argv)
+                self.assertTrue(seen)
+                for cmd, cfg, mode, doc, _ in seen:
+                    self.assertEqual((mode, doc), ("0o600", {"auths": {self.host: {"auth": login}}}), cmd)
+                    self.assertFalse(os.path.exists(cfg), "the login is still on disk")
+
+    def test_a_login_of_ones_own_is_left_alone_and_no_token_writes_none(self):
+        self._make_stubs(self.bin_dir, self.log_file)
+        self.record_clients("docker", "cosign")
+        own = self.root / "own"
+        own.mkdir()
+        for env, want in (({"DOCKER_CONFIG": str(own)}, str(own)), ({"OCI_REGISTRY_TOKEN": ""}, ""), ({"OCI_REGISTRY_USER": ""}, "")):
+            with self.subTest(env=env):
+                self.assertEqual({cfg for _, cfg, *_ in self.run_verb("publish.sh", "sha-1", **env)}, {want})
+        self.assertEqual(list(own.iterdir()), [])
+
+    def test_the_image_is_built_for_the_platform_asked_for(self):
+        self._make_stubs(self.bin_dir, self.log_file)
+        for adapter, env, want in (("oci-registry", {}, ""), ("oci-registry", {"OCI_PLATFORM": "linux/arm64"}, "linux/arm64"),
+                                   ("artifact-registry", {}, "linux/amd64"),
+                                   ("artifact-registry", {"OCI_PLATFORM": "linux/arm64"}, "linux/arm64")):
+            with self.subTest(adapter=adapter, env=env):
+                self.log_file.write_text("", encoding="utf-8")
+                self.run_verb("publish.sh", "sha-1", adapter=adapter, **env)
+                build = [line for line in self.log_file.read_text(encoding="utf-8").splitlines() if line.startswith("docker build")]
+                self.assertEqual(len(build), 1)
+                self.assertEqual(f"--platform {want}" in build[0] if want else "--platform" not in build[0], True, build[0])
+
+    def test_compose_builds_for_it_too(self):
+        self._make_stubs(self.bin_dir, self.log_file, engine_cli="", with_compose=True)
+        self.record_clients("docker-compose")
+        compose = self.root / "c.yml"
+        compose.write_text("services:\n  backend:\n    image: x\n", encoding="utf-8")
+        # No docker and no podman on PATH: the workbench has neither, the machine running this may.
+        tools = self.root / "tools"
+        tools.mkdir()
+        for tool in ("sh", "awk", "sed", "grep", "tr", "cat", "head", "mktemp", "rm", "chmod", "find", "dirname", "env",
+                     "curl", "jq", "python3", "sha256sum"):
+            found = shutil.which(tool)
+            if found:
+                (tools / tool).symlink_to(found)
+        env = {"COMPOSE_FILE": str(compose), "DOCKER_HOST": "unix:///nowhere", "PATH": f"{self.bin_dir}:{tools}"}
+        for platform in ("", "linux/amd64"):
+            with self.subTest(platform=platform):
+                overrides = {over for *_, over in self.run_verb("publish.sh", "sha-1", OCI_PLATFORM=platform, **env)}
+                self.assertEqual(len(overrides), 1)
+                self.assertEqual("platform: linux/amd64" in overrides.pop(), bool(platform))
 
 
 class FlagsAdaptersAndConformanceTest(unittest.TestCase):

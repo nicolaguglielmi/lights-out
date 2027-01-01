@@ -41,7 +41,7 @@ def file_postmortem(
     `timeline` is oldest first: each item has `event` (one sentence) and
     `anchor`, one id the document holds (`release:<version>`,
     `release:<version>@<pct>`, `pr:<n>`, `merge:<sha>`, `ticket:<id>`,
-    `log:<n>`, `alert:<n>`). `causes` are the contributing causes: each
+    `log:<n>`, `alert:<n>`, numbered from 1). `causes` are the contributing causes: each
     has `cause` and `evidence`. `actions` are the fixes: each has `title`,
     `problem` and `acceptance`, one per cause worth fixing. Write no
     times: the document has none to check them against."""

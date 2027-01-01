@@ -37,7 +37,7 @@ while :; do
   fi
   case "$phase" in
     Healthy|Paused)
-      if [ -n "$check_url" ] && curl -fsS --connect-timeout 2 --max-time 5 "$check_url$probe_path" >/dev/null 2>&1; then
+      if [ -n "$check_url" ] && curl -fsS --connect-timeout 5 --max-time 10 "$check_url$probe_path" >/dev/null 2>&1; then
         exit 0
       fi ;;
   esac

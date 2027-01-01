@@ -13,9 +13,9 @@ query=${1:?usage: query.sh '<promql>'}
 [ -n "${METRICS_URL:-}" ] || { printf 'query-promql: METRICS_URL is not set; point it at a Prometheus-compatible endpoint (docs/adr/0044)\n' >&2; exit 1; }
 
 if [ -n "${METRICS_AUTH_HEADER:-}" ]; then
-  printf '%s\n' "$METRICS_AUTH_HEADER" | curl -fsS --connect-timeout 1 --max-time 3 -H @- \
+  printf '%s\n' "$METRICS_AUTH_HEADER" | curl -fsS --connect-timeout 5 --max-time 10 -H @- \
     -G "$METRICS_URL/api/v1/query" --data-urlencode "query=$query"
 else
-  curl -fsS --connect-timeout 1 --max-time 3 -G "$METRICS_URL/api/v1/query" \
+  curl -fsS --connect-timeout 5 --max-time 10 -G "$METRICS_URL/api/v1/query" \
     --data-urlencode "query=$query"
 fi

@@ -62,7 +62,8 @@ action item.
   `ticket:<id>` when `chain` is not null, `log:<n>`, `alert:<n>`, and
   `evidence:<n>` when the document has an `evidence` list (findings an
   investigation admitted, each the verbatim output of a read-only
-  command, numbered from 1). Anchor
+  command). `log:<n>`, `alert:<n>` and `evidence:<n>` are numbered from 1,
+  in the order of their list. Anchor
   the release itself; when `chain` is not null, anchor its PR as well. Do
   not write times: the document gives none you could check.
 - `causes`: the contributing causes, each with `cause` and the `evidence`

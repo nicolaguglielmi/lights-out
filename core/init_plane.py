@@ -598,7 +598,7 @@ def _render_smoke(info: dict) -> str:
         'trap \'rm -rf "$tmp"\' EXIT\n'
         "\n"
         '# Optional auth header (e.g. SMOKE_AUTH_HEADER="Authorization: Bearer <token>"), never embedded.\n'
-        'set -- -sS -o "$tmp/out" -w \'%{http_code}\' --connect-timeout 1 --max-time 3\n'
+        'set -- -sS -o "$tmp/out" -w \'%{http_code}\' --connect-timeout 3 --max-time 3\n'
         'if [ -n "${SMOKE_AUTH_HEADER:-}" ]; then\n'
         '  set -- "$@" -H "$SMOKE_AUTH_HEADER"\n'
         "fi\n"
@@ -624,7 +624,7 @@ def _render_load() -> str:
         ': "${APP_URL:=http://$PLANE_HOST:8080}"\n'
         ': "${WORKLOAD_SAMPLE_PATH:=/}"\n'
         "\n"
-        "set -- -s -o /dev/null --connect-timeout 1 --max-time 3\n"
+        "set -- -s -o /dev/null --connect-timeout 3 --max-time 3\n"
         'if [ -n "${SMOKE_AUTH_HEADER:-}" ]; then\n'
         '  set -- "$@" -H "$SMOKE_AUTH_HEADER"\n'
         "fi\n"

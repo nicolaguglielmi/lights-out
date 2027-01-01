@@ -11,6 +11,6 @@ set -eu
 : "${APP_URL:=http://$PLANE_HOST:8080}"
 
 while true; do
-  curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$APP_URL/ping" || true
+  curl -s -o /dev/null --connect-timeout 3 --max-time 3 "$APP_URL/ping" || true
   sleep 0.2
 done

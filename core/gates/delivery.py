@@ -9,18 +9,22 @@ each through `make release` / `make promote`, never an adapter script by
 hand (ADR 0024 §2); cases 5-6 stage nothing and sit last. Every assertion
 goes through adapters/$DELIVERY/status.sh (§2's three keys: stable a
 string, canary a string or null, weight an integer 0-100) and
-$APP_URL/healthz (10 GETs, ADR 0013 §4's count), never a vendor's admin API.
+$APP_URL plus WORKLOAD_HEALTH_PROBE's path, /healthz by default (10 GETs, ADR
+0013 §4's count), never a vendor's admin API.
 `make release` reports a failed recipe as 2, whatever the launchpad's own
 exit, so a refused release is 2.
 
   preflight  release-freeze evaluates false, the kill switch
              (WORKLOAD_KILL_SWITCH) evaluates true for CANARY_VERSION, the
-             weight is 0: each unmet one its own NO-GO naming the fix
+             weight is 0: each unmet one its own NO-GO naming the fix. With
+             CONFORMANCE_GOOD_VERSION, false for that version
   1 rejects and rolls back: `NO-GO: launchpad — 5%: ...`, the record's
     verdict rolled-back, weight 0, stable the record's, 10/10 healthz on it
   2 promotes: the kill switch off, held at 25 with the record's stable and
     canary, then GO_FOR_LAUNCH=GO make promote to 100 and 10/10 healthz on
-    the new version
+    the new version. With CONFORMANCE_GOOD_VERSION the kill switch stays and
+    that version is released: a service on Cloud Run does not read the flags
+    this suite writes (docs/adr/0159 §5)
   3 respects the freeze: `NO-GO: launchpad — release-freeze is on`, weight
     0 and stable unchanged from a snapshot
   4 the same frozen release again: the same, against the same snapshot
@@ -87,6 +91,9 @@ class Suite:
                 raise NoGo(why)
         self.delivery, self.flags = env["DELIVERY"], env["FLAGS"]
         self.ks, self.cv = env["WORKLOAD_KILL_SWITCH"], env["CANARY_VERSION"]
+        self.good = env.get("CONFORMANCE_GOOD_VERSION") or ""
+        probe = env.get("WORKLOAD_HEALTH_PROBE") or ""
+        self.health_url = self.app_url + (probe[len("http:"):] if probe.startswith("http:/") else "/healthz")
         self.tag = env.get("CANARY_TAG") or ""
         if not self.tag:
             rc, sha = plane.run(["git", "rev-parse", "HEAD"])
@@ -144,7 +151,7 @@ class Suite:
                                f"CANARY_TAG={tag}"])
 
     def healthz(self, want):
-        return sum(1 for _ in range(10) if self.plane.healthz(f"{self.app_url}/healthz") == want)
+        return sum(1 for _ in range(10) if self.plane.healthz(self.health_url) == want)
 
     def expect(self, label, what, got, want, why=""):
         if got != want:
@@ -163,6 +170,11 @@ class Suite:
         if ks != "true":
             raise NoGo(f"{self.ks} {self.cv} already evaluates {ks}, want true; the workload's committed "
                        "flags/flags.json targeting rule may be missing")
+        if self.good:
+            rc, ks = self.plane.run(["sh", f"{self.flags_dir}/evaluate.sh", self.ks, self.good])
+            if rc != 0 or ks != "false":
+                raise NoGo(f"{self.ks} {self.good} evaluates {ks or 'nothing'}, want false; CONFORMANCE_GOOD_VERSION is the "
+                           "version case 2 promotes, one the kill switch does not name")
         status = self.status("preflight")
         if status["weight"] != 0:
             raise NoGo(f"preflight: adapters/{self.delivery}/status.sh reports weight {jq_r(status['weight'])}, "
@@ -196,8 +208,9 @@ class Suite:
 
     def case2(self):
         label = "case2 promotes"
-        self.set_flag(self.ks, "off", label)
-        rc, out = self.release(label, self.cv, self.tag)
+        if not self.good:
+            self.set_flag(self.ks, "off", label)
+        rc, out = self.release(label, self.good or self.cv, self.tag)
         if rc != 0:
             raise NoGo(f"{label}: make release exited {rc}, want 0 (stdout: {out})")
         record = self.record(label)

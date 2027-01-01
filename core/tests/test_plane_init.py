@@ -306,6 +306,9 @@ class DraftPlaneTest(unittest.TestCase):
             self.assertIn("2??|3??", smoke_text)
             load_text = load.read_text(encoding="utf-8")
             self.assertIn("$APP_URL$WORKLOAD_SAMPLE_PATH", load_text)
+            # A name lookup may take two seconds (docs/adr/0159 §6).
+            for text in (smoke_text, load_text):
+                self.assertIn("--connect-timeout 3 --max-time 3", text)
 
             self.assertEqual(keys["CANARY_VERSION"][0], "0.2.0-canary")
             self.assertEqual(keys["WORKLOAD_KILL_SWITCH"][0], "")

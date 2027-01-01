@@ -49,10 +49,10 @@ fi
 cm_curl_post() {
   _url=$1 _body=$2 _out=$3
   if [ -n "$CM_AUTH_HEADER" ]; then
-    printf '%s\n' "$CM_AUTH_HEADER" | curl -fsS --connect-timeout 2 --max-time 5 \
+    printf '%s\n' "$CM_AUTH_HEADER" | curl -fsS --connect-timeout 5 --max-time 10 \
       -X POST -H 'Content-Type: application/json' -H @- --data-binary "$_body" -o "$_out" "$_url"
   else
-    curl -fsS --connect-timeout 2 --max-time 5 \
+    curl -fsS --connect-timeout 5 --max-time 10 \
       -X POST -H 'Content-Type: application/json' --data-binary "$_body" -o "$_out" "$_url"
   fi
 }

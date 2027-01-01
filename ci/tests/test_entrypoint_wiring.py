@@ -1065,6 +1065,12 @@ class CloudWorkbenchTest(_Workspace):
                 builds, run, _ = self.go(*args, **env)
                 self.assertEqual((builds, self.image(run)), ([], cloud))
 
+    def test_the_investigation_is_given_the_engine_it_runs_its_harness_with(self) -> None:
+        """docs/adr/0159 §7: `./go investigate` starts a container of its own, so it gets the socket."""
+        _, run, _ = self.go("investigate", "INCIDENT=incident.json", PROFILE="l2")
+        self.assertIn("DOCKER_HOST=unix:///var/run/docker.sock", _extract_env_flags(run))
+        self.assertIn(f"{self.tmp / 'podman.sock'}:/var/run/docker.sock", run)
+
     def test_a_setting_that_is_not_set_is_not_passed(self) -> None:
         self.SETTINGS = {k: v for k, v in self.SETTINGS.items() if k != "CLOUDSDK_AUTH_ACCESS_TOKEN"}
         _, run, _ = self.go("release", PROFILE="l2")

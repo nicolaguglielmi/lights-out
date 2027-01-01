@@ -986,10 +986,48 @@ class PipelineTerraformTest(unittest.TestCase):
         self.assertRegex(public[0][1], r"count\s*=\s*var\.public_service\s*\?\s*1\s*:\s*0")
         self.assertRegex(public[0][1], r'role\s*=\s*"roles/run\.invoker"')
 
+    def test_the_budget_is_asked_for_with_the_projects_own_quota(self):
+        """docs/adr/0159 §3: with a person's login the Billing Budgets API answers 403 without it."""
+        self.assertRegex(self.only("google_billing_budget"), r"(?m)^\s*provider\s*=\s*google\.billing$")
+        alias = [b for b in re.findall(r'(?ms)^provider "google" \{(.*?)^\}', self.tf["main.tf"]) if re.search(r'alias\s*=\s*"billing"', b)]
+        self.assertEqual(len(alias), 1)
+        self.assertRegex(alias[0], r"user_project_override\s*=\s*true")
+        self.assertRegex(alias[0], r"billing_project\s*=\s*var\.project_id")
+
+    def test_the_service_is_sent_requests_on_the_port_the_workload_declares(self):
+        """docs/adr/0159 §3: 8000 is what WORKLOAD_PORT means when it is not set."""
+        self.assertRegex(self.only("google_cloud_run_v2_service"), r"ports\s*\{\s*container_port\s*=\s*var\.container_port\s*\}")
+        var = re.search(r'variable\s+"container_port"\s*\{(.*?)\n\}', self.tf["variables.tf"], re.DOTALL)
+        self.assertIsNotNone(var)
+        self.assertRegex(var.group(1), r"default\s*=\s*8000\b")
+
     def test_an_apply_leaves_the_pipelines_template_and_traffic_alone(self):
         ignored = re.search(r"ignore_changes\s*=\s*\[([^\]]*)\]", self.only("google_cloud_run_v2_service"))
         self.assertIsNotNone(ignored)
         self.assertLessEqual({"template", "traffic"}, set(re.findall(r"\w+", ignored.group(1))))
+
+
+class RemoteConnectTest(unittest.TestCase):
+    """docs/adr/0159 §6: what talks to a remote host gives the name lookup time to answer."""
+
+    def test_no_remote_call_gives_up_connecting_in_under_five_seconds(self):
+        files = ["adapters/oci-registry/env.sh", "adapters/cloud-monitoring/env.sh", "adapters/promql/query.sh",
+                 "adapters/flags-http/env.sh", "adapters/grafana/env.sh",
+                 *(str(p.relative_to(ROOT)) for p in sorted(PLUGINS_DIR.glob("*/ready.sh")))]
+        for rel in files:
+            with self.subTest(rel):
+                # A metadata server is next door or not there: those calls stay short.
+                calls = re.sub(r"curl[^\n]*\\\n\s*-H 'Metadata-Flavor", "", (ROOT / rel).read_text(encoding="utf-8"))
+                limits = [int(n) for n in re.findall(r"--connect-timeout (\d+)", calls)]
+                self.assertTrue(limits, "no connect limit at all")
+                self.assertGreaterEqual(min(limits), 5)
+
+    def test_the_load_and_the_smoke_check_bear_a_slow_lookup(self):
+        for f in sorted((ROOT / "workloads").glob("*/.lights-out/*.sh")):
+            text = f.read_text(encoding="utf-8")
+            if f.name in ("load.sh", "smoke.sh") and "--connect-timeout" in text:
+                with self.subTest(str(f.relative_to(ROOT))):
+                    self.assertGreaterEqual(min(int(n) for n in re.findall(r"--connect-timeout (\d+)", text)), 3)
 
 
 if __name__ == "__main__":

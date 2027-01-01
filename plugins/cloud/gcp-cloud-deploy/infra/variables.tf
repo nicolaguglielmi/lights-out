@@ -55,6 +55,12 @@ variable "initial_image" {
   description = "Initial Cloud Run container image before first lights-out deploy"
 }
 
+variable "container_port" {
+  type        = number
+  default     = 8000
+  description = "Port the application listens on: WORKLOAD_PORT in its workload.env, 8000 when that is not set. Cloud Run also passes it as PORT"
+}
+
 variable "public_service" {
   type        = bool
   description = "Whether the Cloud Run service answers anyone on the internet, with no login. No default: say it. With false, lights-out's probes need an APP_URL they can reach (docs/adr/0157 §7)"
