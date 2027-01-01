@@ -10,7 +10,7 @@ set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! code=$(curl -sS -o "$tmp/ping.json" -w '%{http_code}' --connect-timeout 1 --max-time 3 \
+if ! code=$(curl -sS -o "$tmp/ping.json" -w '%{http_code}' --connect-timeout 3 --max-time 3 \
     "$APP_URL/ping" 2>"$tmp/ping.err")
 then
   printf 'smoke: ping failed: %s\n' "$(cat "$tmp/ping.err")" >&2

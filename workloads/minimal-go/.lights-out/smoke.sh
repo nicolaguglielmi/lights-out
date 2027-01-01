@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 for path in /ok /; do
-  if ! code=$(curl -sS -o "$tmp/out" -w '%{http_code}' --connect-timeout 1 --max-time 3 "$APP_URL$path" 2>"$tmp/err"); then
+  if ! code=$(curl -sS -o "$tmp/out" -w '%{http_code}' --connect-timeout 3 --max-time 3 "$APP_URL$path" 2>"$tmp/err"); then
     printf 'smoke: GET %s failed: %s\n' "$path" "$(cat "$tmp/err")" >&2
     exit 1
   fi

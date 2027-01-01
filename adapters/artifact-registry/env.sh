@@ -88,3 +88,8 @@ if [ -n "$_ar_token" ]; then
   OCI_REGISTRY_TOKEN=$_ar_token
   export OCI_REGISTRY_TOKEN
 fi
+
+# Cloud Run runs linux/amd64 and nothing else, whatever builds the image
+# (docs/adr/0159 §2).
+OCI_PLATFORM=${OCI_PLATFORM:-linux/amd64}
+export OCI_PLATFORM

@@ -486,6 +486,13 @@ class ReadyAndErrorsTest(ReadyCase):
         self.health = 500
         self.assertNotIn("public_service", self.fails("ready.sh"))
 
+    def test_a_404_on_a_path_cloud_run_keeps_for_itself_says_so(self):
+        """docs/adr/0159 §4."""
+        self.stub()
+        self.health = 404
+        self.assertIn("WORKLOAD_HEALTH_PROBE", self.fails("ready.sh"))
+        self.assertNotIn("WORKLOAD_HEALTH_PROBE", self.fails("ready.sh", WORKLOAD_HEALTH_PROBE="http:/health"))
+
     def test_when_gcloud_fails_there_is_one_line_and_nothing_on_stdout(self):
         self.stub(released=True)
         for args in (("status.sh",), ("canary-url.sh",), ("deploy.sh", NEW, IMAGE), ("shift.sh", "5"), ("rollback.sh",), ("ready.sh",)):

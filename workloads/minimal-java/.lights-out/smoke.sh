@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # Optional auth header (e.g. SMOKE_AUTH_HEADER="Authorization: Bearer <token>"), never embedded.
-set -- -sS -o "$tmp/out" -w '%{http_code}' --connect-timeout 1 --max-time 3
+set -- -sS -o "$tmp/out" -w '%{http_code}' --connect-timeout 3 --max-time 3
 if [ -n "${SMOKE_AUTH_HEADER:-}" ]; then
   set -- "$@" -H "$SMOKE_AUTH_HEADER"
 fi

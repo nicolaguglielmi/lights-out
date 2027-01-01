@@ -16,6 +16,7 @@ oci_auth || exit 1
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+oci_client_login "$tmp" || { printf 'publish-oci-registry: could not write the registry login\n' >&2; exit 1; }
 
 pick_engine_cli() {
   if [ -n "${CONTAINER_ENGINE:-}" ] && command -v "$CONTAINER_ENGINE" >/dev/null 2>&1; then
@@ -41,10 +42,10 @@ if [ "${OCI_SKIP_PUSH:-0}" != "1" ]; then
         || { printf 'publish-oci-registry: %s tag %s -> %s failed\n' "$engine_cli" "$OCI_SOURCE_IMAGE" "$target_ref" >&2; exit 1; }
     elif [ "${OCI_SKIP_BUILD:-0}" != "1" ] && [ -n "${WORKLOAD:-}" ] && [ -d "${WORKLOAD:-}" ]; then
       if [ -f "$WORKLOAD/Containerfile" ]; then
-        "$engine_cli" build -t "$target_ref" -f "$WORKLOAD/Containerfile" "$WORKLOAD" >&2 \
+        "$engine_cli" build ${OCI_PLATFORM:+--platform "$OCI_PLATFORM"} -t "$target_ref" -f "$WORKLOAD/Containerfile" "$WORKLOAD" >&2 \
           || { printf 'publish-oci-registry: %s build %s failed\n' "$engine_cli" "$target_ref" >&2; exit 1; }
       elif [ -f "$WORKLOAD/Dockerfile" ]; then
-        "$engine_cli" build -t "$target_ref" -f "$WORKLOAD/Dockerfile" "$WORKLOAD" >&2 \
+        "$engine_cli" build ${OCI_PLATFORM:+--platform "$OCI_PLATFORM"} -t "$target_ref" -f "$WORKLOAD/Dockerfile" "$WORKLOAD" >&2 \
           || { printf 'publish-oci-registry: %s build %s failed\n' "$engine_cli" "$target_ref" >&2; exit 1; }
       fi
     fi
@@ -55,6 +56,7 @@ if [ "${OCI_SKIP_PUSH:-0}" != "1" ]; then
     [ -n "$compose_list" ] || [ ! -f compose.yaml ] || compose_list=compose.yaml
     [ -n "$compose_list" ] || { printf 'publish-oci-registry: COMPOSE_FILE not set and no container CLI on PATH\n' >&2; exit 1; }
     printf 'services:\n  backend:\n    image: %s\n' "$target_ref" > "$tmp/oci-override.yml"
+    [ -z "${OCI_PLATFORM:-}" ] || printf '    platform: %s\n' "$OCI_PLATFORM" >> "$tmp/oci-override.yml"
     old_ifs=$IFS
     IFS=:
     set --
@@ -91,7 +93,7 @@ if [ -z "$archive_path" ] && [ -n "${DOCKER_HOST:-}" ]; then
   sock=${DOCKER_HOST#unix://}
   if [ -S "$sock" ]; then
     enc_ref=$(oci_url_encode "$target_ref")
-    if curl -fsS --unix-socket "$sock" -o "$tmp/image.tar" "http://engine/images/$enc_ref/get" 2>/dev/null; then
+    if curl -fsS --unix-socket "$sock" -o "$tmp/image.tar" "http://engine/images/$enc_ref/get"; then
       archive_path="$tmp/image.tar"
     fi
   fi

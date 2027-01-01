@@ -13,6 +13,16 @@ provider "google" {
   region  = var.region
 }
 
+# The Billing Budgets API refuses a person's login (403) unless the request
+# names a project to count against. Only the budget needs it (docs/adr/0159 §3).
+provider "google" {
+  alias                 = "billing"
+  project               = var.project_id
+  region                = var.region
+  user_project_override = true
+  billing_project       = var.project_id
+}
+
 locals {
   apis = toset([
     "run.googleapis.com",
@@ -33,6 +43,7 @@ resource "google_project_service" "enabled" {
 }
 
 resource "google_billing_budget" "monthly_guard" {
+  provider        = google.billing
   billing_account = var.billing_account
   display_name    = "${var.service_name}-lights-out-budget"
 
@@ -229,6 +240,9 @@ resource "google_cloud_run_v2_service" "app" {
     service_account = google_service_account.runtime.email
     containers {
       image = var.initial_image
+      ports {
+        container_port = var.container_port
+      }
       env {
         name  = "APP_VERSION"
         value = "0.1.0"

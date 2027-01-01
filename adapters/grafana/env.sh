@@ -38,8 +38,8 @@ fi
 
 grafana_curl_get() {
   if [ -n "$GRAFANA_AUTH_HEADER" ]; then
-    printf '%s\n' "$GRAFANA_AUTH_HEADER" | curl -fsS --connect-timeout 2 --max-time 5 -H @- "$@"
+    printf '%s\n' "$GRAFANA_AUTH_HEADER" | curl -fsS --connect-timeout 5 --max-time 5 -H @- "$@"
   else
-    curl -fsS --connect-timeout 2 --max-time 5 "$@"
+    curl -fsS --connect-timeout 5 --max-time 5 "$@"
   fi
 }

@@ -50,7 +50,7 @@ flags_http_post() {
     chmod 600 "$_hdr_file"
     printf '%s\n' "$FLAGS_AUTH_HEADER" > "$_hdr_file"
   fi
-  set -- -fsS --connect-timeout 2 --max-time 5 -X POST -H 'Content-Type: application/json'
+  set -- -fsS --connect-timeout 5 --max-time 5 -X POST -H 'Content-Type: application/json'
   [ -z "$_hdr_file" ] || set -- "$@" -H @"$_hdr_file"
   set -- "$@" -d "$_json" -o "$_out" "$_url"
   _rc=0

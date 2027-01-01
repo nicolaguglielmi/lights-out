@@ -12,6 +12,9 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$here/env.sh"
 
 oci_auth || exit 1
+login=$(mktemp -d)
+trap 'rm -rf "$login"' EXIT
+oci_client_login "$login" || { printf 'verify-oci-registry: could not write the registry login\n' >&2; exit 1; }
 
 case "$ref_in" in
   sha256:*)

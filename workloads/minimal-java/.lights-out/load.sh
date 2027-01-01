@@ -5,7 +5,7 @@ set -eu
 : "${APP_URL:=http://$PLANE_HOST:8080}"
 : "${WORKLOAD_SAMPLE_PATH:=/}"
 
-set -- -s -o /dev/null --connect-timeout 1 --max-time 3
+set -- -s -o /dev/null --connect-timeout 3 --max-time 3
 if [ -n "${SMOKE_AUTH_HEADER:-}" ]; then
   set -- "$@" -H "$SMOKE_AUTH_HEADER"
 fi

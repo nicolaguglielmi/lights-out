@@ -31,7 +31,7 @@ while :; do
     fqdn=$(printf '%s' "$app_json" | jq -r '.properties.configuration.ingress.fqdn // empty')
     check_url=${APP_URL:-${fqdn:+https://$fqdn}}
     if [ "$prov" = "Succeeded" ] && [ "$running" = "Running" ] && [ -n "$check_url" ] \
-       && curl -fsS --connect-timeout 2 --max-time 5 "$check_url$probe_path" >/dev/null 2>&1; then
+       && curl -fsS --connect-timeout 5 --max-time 5 "$check_url$probe_path" >/dev/null 2>&1; then
       exit 0
     fi
   fi

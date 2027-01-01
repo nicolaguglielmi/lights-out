@@ -138,6 +138,17 @@ oci_auth() {
   return 0
 }
 
+# oci_client_login DIR: in DIR (the caller's own, removed on exit), the login
+# the container client and cosign read (docs/adr/0159 §1). One registry, mode
+# 600, never in argv. A DOCKER_CONFIG the caller set is used as it is.
+oci_client_login() {
+  [ -n "$_OCI_BEARER_TOKEN" ] && [ -n "${OCI_REGISTRY_USER:-}" ] && [ -z "${DOCKER_CONFIG:-}" ] || return 0
+  (umask 077; printf '%s:%s' "$OCI_REGISTRY_USER" "$_OCI_BEARER_TOKEN" \
+    | jq -Rs --arg host "$OCI_REGISTRY_HOST" '{auths: {($host): {auth: @base64}}}' > "$1/config.json") || return 1
+  DOCKER_CONFIG=$1 REGISTRY_AUTH_FILE=$1/config.json
+  export DOCKER_CONFIG REGISTRY_AUTH_FILE
+}
+
 oci_url_encode() {
   printf '%s' "$1" | jq -Rr @uri
 }
@@ -157,10 +168,10 @@ oci_exchange_bearer() {
     _tok_hdr=$(mktemp)
     chmod 600 "$_tok_hdr"
     printf 'Authorization: Bearer %s\n' "$_OCI_BEARER_TOKEN" > "$_tok_hdr"
-    _tok_json=$(curl -fsS --connect-timeout 2 --max-time 10 -H @"$_tok_hdr" "$_tok_url" 2>/dev/null) || _tok_json=""
+    _tok_json=$(curl -fsS --connect-timeout 5 --max-time 10 -H @"$_tok_hdr" "$_tok_url" 2>/dev/null) || _tok_json=""
     rm -f "$_tok_hdr"
   else
-    _tok_json=$(curl -fsS --connect-timeout 2 --max-time 10 "$_tok_url" 2>/dev/null) || _tok_json=""
+    _tok_json=$(curl -fsS --connect-timeout 5 --max-time 10 "$_tok_url" 2>/dev/null) || _tok_json=""
   fi
   [ -n "$_tok_json" ] || return 1
   _exchanged=$(printf '%s' "$_tok_json" | jq -r '.token // .access_token // empty' 2>/dev/null) || _exchanged=""
@@ -182,9 +193,9 @@ oci_curl() {
       printf 'Authorization: Bearer %s\n' "$_OCI_BEARER_TOKEN" > "$_auth_file"
     fi
     if [ "$_method" = "HEAD" ]; then
-      set -- -sS --connect-timeout 2 --max-time 15 --head -D "$_hdrs" -o /dev/null -w '%{http_code}'
+      set -- -sS --connect-timeout 5 --max-time 15 --head -D "$_hdrs" -o /dev/null -w '%{http_code}'
     else
-      set -- -sS --connect-timeout 2 --max-time 15 -X "$_method" -D "$_hdrs" -o "$_body" -w '%{http_code}'
+      set -- -sS --connect-timeout 5 --max-time 15 -X "$_method" -D "$_hdrs" -o "$_body" -w '%{http_code}'
     fi
     [ -z "$_accept" ] || set -- "$@" -H "Accept: $_accept"
     [ -z "$_auth_file" ] || set -- "$@" -H @"$_auth_file"

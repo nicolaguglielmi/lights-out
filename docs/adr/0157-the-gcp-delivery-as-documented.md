@@ -1,6 +1,6 @@
 # ADR 0157 — The Google Cloud delivery as Google documents it: a canary that starts at 0 %, a rollback that moves traffic first, and Cloud Run's own metrics
 
-- Status: accepted (written on 2026-12-31 after a review against the documentation; the owner accepted it the same day, the tag `previous` of §3 included; nothing here has run on Google Cloud)
+- Status: accepted (written on 2026-12-31 after a review against the documentation; the owner accepted it the same day, the tag `previous` of §3 included; first run on Google Cloud on 2027-01-01: [ADR 0159](0159-what-the-first-live-run-on-google-cloud-changed.md) §8 answers the questions below)
 - Date: 2026-12-31
 - Milestone: M119
 - Amends:
