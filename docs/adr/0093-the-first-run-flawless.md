@@ -337,7 +337,7 @@ a batch. Two more repetitions go, with no assertion lost: the demo loop
 ran to its GO three times and now twice, once through the shell in JSON
 and once in process for the plain line; and `logbook` judged its ten
 committed schemas again at each of some 50 documents, 0.5 s each time on
-this Mac, and now judges them once, first. The budgets stay as they are.
+this Mac, and now judges them once a run. The budgets stay as they are.
 
 *Amended 2026-12-14:* the first run on someone's own repository, read as a
 newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six

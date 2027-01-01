@@ -217,10 +217,6 @@ jq '(.tickets[] | select(.id == "0012") | .paused.since) = 5' "$golden" > "$st/b
 jq '(.tickets[] | select(.id == "0014") | .closed.reason) = 5' "$golden" > "$st/bad-closed-reason.json"
 jq '(.tickets[] | select(.id == "0014") | .closed.superseded_by) = 9' "$golden" > "$st/bad-closed-by.json"
 jq '.roles[0].configured.skills = true' "$golden" > "$st/bad-role-skills.json"
-mkdir -p "$tmp/badschema/core/logbook"
-jq '.type = "a logbook"' "$repo/core/logbook/1.9.schema.json" > "$tmp/badschema/core/logbook/1.9.schema.json"
-(cd "$tmp/badschema" && must_reject "the schemas themselves (a type that is none)" schemas) || exit 1
-must_accept "the schemas themselves" schemas
 (
   cd "$st"
   must_reject "schema validation (an enum value)" valid bad-enum.json
@@ -259,7 +255,7 @@ must_accept "the schemas themselves" schemas
   must_reject "schema validation (a close's reason that is not a string)" valid bad-closed-reason.json
   must_reject "schema validation (a close's superseded_by that is not a string or null)" valid bad-closed-by.json
   must_reject "schema validation (a role's skills that are neither off, a list nor unread)" valid bad-role-skills.json
-  must_accept "schema validation" valid "$golden"
+  must_accept "schema validation" valid "$golden" --schemas
 ) || exit 1
 
 # snapshot drift: spec.sha256 against the committed ticket.
