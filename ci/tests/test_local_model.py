@@ -6,14 +6,18 @@ core/tests may not (ci/model-free.sh).
 """
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
 import re
 import subprocess  # nosec B404 - the scripts under test
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from core import local_model, spend
 
@@ -299,6 +303,100 @@ class Wrapper(unittest.TestCase):
         done, _ = self.wrapper("doctor", PROFILE="l1", MODEL_PROVIDER="local", LOCAL_MODEL_URL=self.URL)
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "GO: doctor"), done.stderr)
         self.assertNotIn("sentinel", done.stdout + done.stderr)
+
+
+class Doctor(unittest.TestCase):
+    """§4: `./go doctor` asks the server from a container, on `local` only."""
+
+    def doctor(self, env_file, engine_run):
+        """doctor.sh --level l1 in a tree with ENV_FILE as its .env and a stub engine."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for part in ("ci", "core", "workbench", "profiles", "adapters"):
+                (root / part).symlink_to(REPO / part)
+            (root / ".env").write_text(env_file, encoding="utf-8")
+            engine = root / "docker"
+            engine.write_text(f'#!/bin/sh\ncase "$1" in run) shift; printf "%s " "$@" >> "{root}/ran"; {engine_run} ;; esac\n',
+                              encoding="utf-8")
+            engine.chmod(0o755)
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("WORKLOAD_CONTRACT", "PROFILE") and not k.startswith("LOCAL_MODEL")}
+            env.update(PATH=f"{root}:{env['PATH']}", CONTAINER_ENGINE="docker", NO_COLOR="1")
+            got = subprocess.run(["sh", "core/doctor.sh", "--level", "l1"], cwd=root, env=env, capture_output=True,
+                                 text=True, check=False)
+            ran = (root / "ran").read_text(encoding="utf-8") if (root / "ran").exists() else ""
+        line = next((ln for ln in got.stderr.splitlines() if ln.split()[1:2] == ["model"]), "")
+        return got, line, ran
+
+    SET = ("MODEL_PROVIDER=local\nMODEL=m:1\nAGENT_HARNESS=claude-code\nDECIDE=structured\n"
+           "LOCAL_MODEL_URL=http://localhost:1\nLOCAL_MODEL_TOKEN=tok-1\n")
+
+    def test_what_the_server_says_is_shown(self):
+        got, line, ran = self.doctor(self.SET, "echo 'a server at h:1, m:1'")
+        self.assertIn("ok, a server at h:1, m:1", line, got.stderr)
+        self.assertNotIn("model", got.stdout)
+        # docker needs the host's name; the token goes by name, never on a command line.
+        self.assertIn("--add-host host.containers.internal:host-gateway", ran)
+        self.assertNotIn("tok-1", ran + got.stderr + got.stdout)
+
+    def test_a_refusal_fails_with_its_own_line(self):
+        got, line, _ = self.doctor(self.SET, "echo 'local model: no model server answers' >&2; exit 1")
+        self.assertIn("FAIL, local model: no model server answers", line, got.stderr)
+        self.assertEqual(got.returncode, 1)
+        self.assertRegex(got.stdout, r"\ANO-GO: doctor — .*model.*\n\Z")
+
+    def test_the_settings_local_cannot_run_with(self):
+        for name, value, said in (("AGENT_HARNESS", "codex", "AGENT_HARNESS=claude-code"),
+                                  ("DECIDE", "gemini-decision", "DECIDE=structured")):
+            env_file = re.sub(rf"(?m)^{name}=.*$", f"{name}={value}", self.SET)
+            got, line, ran = self.doctor(env_file, "echo asked")
+            self.assertIn("FAIL", line, got.stderr)
+            self.assertIn(said, line)
+            self.assertEqual(ran, "", "nothing is asked of the server")
+
+
+class Decide(unittest.TestCase):
+    """§2, §8: DECIDE=structured on `local`, with LiteLLM's answer scripted."""
+
+    def asked(self, provider, env):
+        calls = []
+
+        def completion(**kw):
+            calls.append(kw)
+            message = types.SimpleNamespace(content='{"q": {"p_yes": 0.9}}')
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)], usage=None, model="m:1")
+
+        class Refusal(RuntimeError):
+            pass
+
+        routes = {"local": ("openai/m:1", "http://h:1/v1")}
+        model = types.SimpleNamespace(
+            BadProvider=Refusal, NoKey=Refusal, NoModel=Refusal, ThinkingMapMissing=Refusal,
+            provider_from_env=lambda: (provider, "m:1", "local"), thinking_map=lambda p, level: level,
+            litellm_route=lambda p, m: routes.get(p, (f"{p}/{m}", None)))
+        spec = importlib.util.spec_from_file_location("structured_decide", REPO / "adapters/structured/decide.py")
+        decide = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(decide)
+        request = '{"input": "x", "questions": {"q": {"type": "yes_no", "instructions": "y?"}}}'
+        fakes = {"litellm": types.SimpleNamespace(completion=completion),
+                 "lights_out_adk": types.SimpleNamespace(model=model), "lights_out_adk.model": model}
+        clean = {k: v for k, v in os.environ.items() if k not in ("DECIDE_TIMEOUT_S", "MODEL_BASE_URL")}
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, fakes), mock.patch.dict(os.environ, {**clean, **env}, clear=True), \
+                mock.patch.object(sys, "stdin", io.StringIO(request)), contextlib.redirect_stdout(out):
+            self.assertEqual(decide.main(), 0)
+        self.assertEqual(json.loads(out.getvalue())["provider"], provider)
+        return calls[0]
+
+    def test_it_asks_the_users_server_and_waits_ten_minutes(self):
+        call = self.asked("local", {})
+        self.assertEqual((call["model"], call["api_base"], call["timeout"]), ("openai/m:1", "http://h:1/v1", 600))
+        self.assertEqual(self.asked("local", {"DECIDE_TIMEOUT_S": "30"})["timeout"], 30)
+
+    def test_another_provider_keeps_its_wait_and_its_own_address(self):
+        call = self.asked("zai", {})
+        self.assertEqual((call["model"], call["api_base"], call["timeout"]), ("zai/m:1", None, 120))
+
 
 
 if __name__ == "__main__":

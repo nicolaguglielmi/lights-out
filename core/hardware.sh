@@ -7,7 +7,7 @@
 # give has no line.
 set -u
 put() { [ -z "$2" ] || printf '%s=%s\n' "$1" "$2"; }
-most() { sort -rn 2>/dev/null | head -n 1; }
+most() { grep -E '^[0-9]+$' | sort -rn | head -n 1; }  # nvidia-smi without its driver prints words
 
 os=$(uname -s)
 arch=$(uname -m)

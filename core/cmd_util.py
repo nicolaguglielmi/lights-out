@@ -124,7 +124,9 @@ def load_role_env(
             fail_msg(step, msg)
         raise SystemExit(1)
     vars_map = parse_env_file(role_env_path)
-    merged = dict(env)
+    # A time limit per provider is the role's alone, as its token budget is
+    # (docs/adr/0158 §8): one left in the environment is not the role's.
+    merged = {k: v for k, v in env.items() if not k.startswith("TIMEOUT_S_")}
     merged.update(vars_map)
     return merged
 
