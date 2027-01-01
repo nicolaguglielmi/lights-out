@@ -41,7 +41,7 @@ Every live provider needs a key. Ollama, llama.cpp, LM Studio and vLLM now serve
    - sends a new request built only from the top-level fields it knows, the ones the pinned CLI sends; another one is left out and logged as `DROP <field>`, never forwarded; streams the answer and closes. No raw pipe, so nothing can follow the first request;
    - moves the words of a `system` message found after the first one into the user's turn beside it, where they were said (measured above).
 
-   It reads the server's address and the model from `.crew/egress/relay` on every connection and answers 403 without it. `core/egress.sh` removes that file for every other provider. `egress` gains `extra_hosts: host.containers.internal:host-gateway`, which docker needs.
+   It reads the server's address and the model from `.crew/egress/relay` on every connection and answers 403 without it. `core/egress.sh` removes that file for every other provider. A contract whose `crew-egress.txt` names the server is refused: that would be the allowlist again. `egress` gains `extra_hosts: host.containers.internal:host-gateway`, which docker needs.
 4. **The server check**, `adapters/claude-code/local/check.py`, runs where the calls leave from: inside `egress` before a coding run's container starts, and in the workbench for ADK roles, `./go start` and `./go doctor`. The first failure stops it, in one line:
 
    | Step | Refusal |
