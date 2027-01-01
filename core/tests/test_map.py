@@ -768,6 +768,66 @@ class Imports(MapCase):
         self.assertTrue({src for src, _ in edges(self.out, "tests")} <= names(self.out, "test"))
 
 
+NESTED = """\
+import at_top
+def f():
+    import in_def
+    async def g():
+        async with x:
+            import in_async_with
+        async for _ in x:
+            import in_async_for
+class C:
+    import in_class
+    def m(self):
+        import in_method
+if x:
+    import in_if
+elif y:
+    import in_elif
+else:
+    import in_else
+for _ in x:
+    import in_for
+else:
+    import in_for_else
+while x:
+    import in_while
+with x:
+    import in_with
+try:
+    import in_try
+except ImportError:
+    import in_except
+else:
+    import in_try_else
+finally:
+    import in_finally
+match x:
+    case 1:
+        import in_case
+"""
+
+
+class EveryPythonFile(MapCase):
+    """docs/adr/0054 §1: a Python file's imports are all of them, wherever one stands."""
+
+    def test_an_import_counts_wherever_it_stands(self):
+        modules = {f"{name}.py" for name in re.findall(r"import (\w+)$", NESTED, re.MULTILINE)}
+        self.assertEqual(len(modules), 18)
+        _, out = self.built({"main.py": NESTED, **dict.fromkeys(modules, "x = 1\n")})
+        self.assertEqual({dst for src, dst in edges(out, "imports") if src == "main.py"}, modules)
+
+    def test_each_file_is_parsed_once(self):
+        """docs/adr/0093 §6, amended 2027-01-01: its symbols and its imports come from one reading."""
+        files = {"a.py": "import b\n\n\ndef f():\n    pass\n", "b.py": "x = 1\n", "broken.py": "def broken(:\n"}
+        with mock.patch.object(projmap.ast, "parse", wraps=projmap.ast.parse) as parse:
+            _, out = self.built(files)
+        self.assertEqual(sorted(call.args[0] for call in parse.call_args_list), sorted(files.values()))
+        self.assertEqual(names(out, "symbol"), {"a.py::f"})
+        self.assertEqual(edges(out, "imports"), {("a.py", "b.py")})
+
+
 # ------------------------------------------- §1 perimeter, declares, history
 
 TICKET_ONE = """\

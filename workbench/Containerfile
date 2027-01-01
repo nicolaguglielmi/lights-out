@@ -143,7 +143,11 @@ RUN cd /opt/workbench-py \
 ENV PATH=/opt/workbench-venv/bin:$PATH \
     LIGHTS_OUT_WORKBENCH=1
 
+# The last import leaves the bytecode of what an agent's start loads: a
+# container that does not run as root cannot keep it, and compiled it again at
+# every start, 755 ms against 391 (docs/adr/0093 §6, amended 2027-01-01).
 RUN docker-compose version && actionlint -version && shellcheck --version \
- && cosign version && kubectl version --client && adk --version </dev/null
+ && cosign version && kubectl version --client && adk --version </dev/null \
+ && python3 -c 'import google.adk.runners, google.genai, jsonschema, yaml'
 
 CMD ["make", "help"]

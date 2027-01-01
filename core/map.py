@@ -202,13 +202,30 @@ def features(text):
 
 # --- code (§1): ast for Python, a line parser for JS ---
 
-def py_symbols(text):
+def py_parse(text):
+    """The module TEXT is, or an empty one when it is not Python: read once, for its symbols and its imports."""
     try:
-        tree = ast.parse(text or "")
+        return ast.parse(text or "")
     except (SyntaxError, ValueError):
-        return []
+        return ast.Module(body=[], type_ignores=[])
+
+
+def py_statements(parsed):
+    """Every statement of PARSED, each level before the one inside it, as ast.walk has them: an import is one,
+    so no expression is opened."""
+    level = list(parsed.body)
+    while level:
+        inner = []
+        for node in level:
+            yield node
+            for field in ("body", "handlers", "orelse", "finalbody", "cases"):
+                inner += getattr(node, field, [])
+        level = inner
+
+
+def py_symbols(parsed):
     names = []
-    for node in tree.body:
+    for node in parsed.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.append(node.name)
         if isinstance(node, ast.ClassDef):
@@ -217,14 +234,10 @@ def py_symbols(text):
     return names
 
 
-def py_imports(path, text, tree):
-    try:
-        parsed = ast.parse(text or "")
-    except (SyntaxError, ValueError):
-        return []
+def py_imports(path, parsed, tree):
     found = []
     here = posixpath.dirname(path)
-    for node in ast.walk(parsed):
+    for node in py_statements(parsed):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 found += _py_module(alias.name, here, 0, tree)
@@ -407,8 +420,8 @@ def build(repo, rev, out, tickets="tickets", targets=None, exclude=()):
     for path in tree.paths:
         src, text = path_ids[path], None
         if path.endswith(".py"):
-            text = tree.text(path)
-            symbols, imports = py_symbols(text), py_imports(path, text, tree)
+            parsed = py_parse(tree.text(path))
+            symbols, imports = py_symbols(parsed), py_imports(path, parsed, tree)
         elif JS.search(path):
             text = tree.text(path)
             symbols, imports = js_symbols(text), js_imports(path, text, tree)

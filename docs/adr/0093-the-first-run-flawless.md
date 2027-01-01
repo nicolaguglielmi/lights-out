@@ -342,6 +342,20 @@ this Mac, and now judges them once a run. On a slow machine again (run
 before, `logbook` 206 s, 271 s before, and the checks were over before the
 plane. The margin is 28 s. The budgets stay as they are.
 
+*Amended 2027-01-01, the margin:* with the checks over before the plane,
+what slows the ticket is the CPU the two share (stage 5 took 305 s in run
+53163714637, and the demo announces 3 min 24 s for it), so the work itself
+goes down. Measured on this Mac. Dealt case by case, a class of tests built
+its `setUpClass` fixture once in every batch that held one of its cases:
+60 s of CPU for fixtures that take 9 s, so such a class is now dealt
+whole; the 4092 cases are all still dealt. `core/map.py` parsed each Python
+file twice and walked every expression to find its imports: it parses once
+and walks the statements, 2.70 s to 1.55 s for this repository, the same
+39790 rows. The workbench image keeps the bytecode of what an agent's start
+loads, 7 MB, because a container that is not root cannot: 755 ms to 391 ms
+a start. Each is work saved for whoever runs the gates too, and no check,
+case or assertion is gone.
+
 *Amended 2026-12-14:* the first run on someone's own repository, read as a
 newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six
 rough edges. The demo's path was not one of them. Each now has a test:
