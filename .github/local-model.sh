@@ -111,9 +111,18 @@ run() {
   done
   docker-compose --profile crew rm -sf egress > /dev/null 2>&1 || :
 
-  printf '%s' '{"input":"The build is green.","questions":{"q":{"type":"yes_no","instructions":"Is the build green?"}}}' |
-    sh adapters/structured/decide.sh > "$run/decide.json" ||
-    { echo "NO-GO: local-model — DECIDE=structured got no answer"; exit 1; }
+  # Three tries again: on Ollama nothing ends this model's thinking, and the
+  # same question took 148 s, 309 s and more than 600 s (docs/adr/0158,
+  # "Measured"). A try gets 400 s, so that the three fit the job's 45 minutes.
+  try_q=0
+  until printf '%s' '{"input":"The build is green.","questions":{"q":{"type":"yes_no","instructions":"Is the build green?"}}}' |
+    DECIDE_TIMEOUT_S=400 sh adapters/structured/decide.sh > "$run/decide.json" 2> "$run/decide.err"; do
+    cat "$run/decide.err" >&2
+    try_q=$((try_q + 1))
+    # Only the time limit is the model's: any other refusal is ours.
+    grep -q Timeout "$run/decide.err" && [ "$try_q" -lt 3 ] ||
+      { echo "NO-GO: local-model — DECIDE=structured got no answer"; exit 1; }
+  done
   cat "$run/decide.json"
   echo "GO: local-model — hello.txt written through the relay at try $try, $(jq -r '.tokens.total' "$run/out/run.json") tokens, $(jq -r .duration_s "$run/out/run.json") s"
 }

@@ -30,7 +30,7 @@ Every live provider needs a key. Ollama, llama.cpp, LM Studio and vLLM now serve
 - **The request.** Claude Code 2.1.311 sends only `POST /v1/messages?beta=true`, a plain body with a length, a bearer token. With `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` it leaves out `context_management`. It honours `NO_PROXY` and the output limit, and retries a 5xx ten times.
 - **Not as expected: a `system` message in mid-conversation.** The CLI puts one after the first user message. Ollama takes it. llama.cpp answers 500, "System message must be at the beginning", so every run failed after ten retries. Hence the fold in §3.
 - **Through the relay**, on both servers, the same run ends well and the Write call arrives whole. That is the plumbing, on a 2.7 GB model that often named the wrong directory: it says nothing of a ticket.
-- **Thinking without end.** On llama.cpp with no `--reasoning-budget`, one yes/no question of `DECIDE=structured` was still thinking after 600 s and 7,000 tokens, and our limit cut it. The server owns that setting: the guide names it.
+- **Thinking without end.** On llama.cpp with no `--reasoning-budget`, one yes/no question of `DECIDE=structured` was still thinking after 600 s and 7,000 tokens, and our limit cut it. The server owns that setting: the guide names it. Ollama documents no such limit: there the same question took 148 s, 309 s, and once more than 600 s.
 
 ## Decision
 
