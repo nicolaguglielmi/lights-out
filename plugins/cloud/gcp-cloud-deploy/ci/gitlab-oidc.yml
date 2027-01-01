@@ -28,4 +28,10 @@ gcp-delivery-conformance:
       EOF
       printf '%s' "$GCP_OIDC_JWT" > "$oidc_dir/jwt"
       gcloud auth login --cred-file="$oidc_dir/cred.json" --quiet
-      ./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH="$CI_PROJECT_DIR/plugins/cloud"
+      # The one-hour token is all ./go hands to its container, which brings
+      # its own gcloud. The runner needs podman or docker for ./go.
+      CLOUDSDK_AUTH_ACCESS_TOKEN=$(gcloud auth print-access-token)
+      APP_URL=$CLOUD_RUN_URL
+      export CLOUDSDK_AUTH_ACCESS_TOKEN APP_URL WORKBENCH_FLAVOUR=cloud ADAPTERS_PATH="$CI_PROJECT_DIR/plugins/cloud"
+      ./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy \
+        REGISTRY=artifact-registry FLAGS=flags-file METRICS=managed-prometheus STAGE_SECONDS=300

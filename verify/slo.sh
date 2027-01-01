@@ -39,13 +39,20 @@ fi
 # provenance are in policy/merge.env since 2026-11-03; a workload's
 # policy.env may override them (docs/adr/0037 §5).
 policy=$(mktemp)
-trap 'rm -f "$policy"' EXIT
+rendered=$(mktemp)
+trap 'rm -f "$policy" "$rendered"' EXIT
 effective_policy "$policy"
 ERROR_RATE_MAX_DELTA=$(sed -n 's/^ERROR_RATE_MAX_DELTA=//p' "$policy")
 LATENCY_P95_MAX_DELTA=$(sed -n 's/^LATENCY_P95_MAX_DELTA=//p' "$policy")
 
 if [ -n "${SLO_PROMQL:-}" ]; then
   promql=$SLO_PROMQL
+elif [ -n "${DELIVERY:-}" ] && [ -f "adapters/$DELIVERY/slo-promql.sh" ]; then
+  # An adapter whose metrics name something other than a version renders the
+  # queries for the release at hand (docs/adr/0157 §4).
+  why=$(sh "adapters/$DELIVERY/slo-promql.sh" 2>&1 >"$rendered") \
+    || nogo "cannot judge: adapters/$DELIVERY/slo-promql.sh gave no queries: $(printf '%s' "${why:-no reason given}" | tr '\n' ' ')"
+  promql=$rendered
 elif [ -n "${DELIVERY:-}" ] && [ -f "adapters/$DELIVERY/slo.promql" ]; then
   promql="adapters/$DELIVERY/slo.promql"
 else

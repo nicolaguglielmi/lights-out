@@ -172,7 +172,8 @@ def discover_adapters(root: Path, providers: dict[str, dict] | None = None) -> d
                 (entry / "deploy.sh").is_file() or (entry / "README.md").is_file()
             ):
                 cloud_plugins.append(entry.name)
-                if (entry / "slo-ingress.promql").is_file():
+                # One that renders its own queries needs no file named (docs/adr/0157 §4).
+                if (entry / "slo-ingress.promql").is_file() and not (entry / "slo-promql.sh").is_file():
                     cloud_slo_ingress.append(entry.name)
 
     return {

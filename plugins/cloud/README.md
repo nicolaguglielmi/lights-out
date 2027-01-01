@@ -2,7 +2,7 @@
 
 Four external Delivery plugins implementing the `lights-out` Delivery port (`ready.sh`, `deploy.sh`, `shift.sh`, `rollback.sh`, `status.sh`, `canary-url.sh`, `slo.promql`) via [ADR 0058](../../docs/adr/0058-outside-adapters-and-other-cis-as-surfaces.md) (`ADAPTERS_PATH` and `DELIVERY=outside/<provider>`) and [ADR 0104](../../docs/adr/0104-cloud-delivery-plugins-and-outside-conformance.md), paired with native managed L2/L3 GCP adapters ([ADR 0128](../../docs/adr/0128-managed-l2-l3-cloud-adapters-and-live-conformance.md)) matching [profiles/l2.env](../../profiles/l2.env) and [profiles/l3.env](../../profiles/l3.env).
 
-> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/<provider> ADAPTERS_PATH=...`.
+> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/<provider> ADAPTERS_PATH=...`. On Google Cloud use `PROFILE=l2`, which brings `gcloud` into the workbench ([ADR 0157](../../docs/adr/0157-the-gcp-delivery-as-documented.md)).
 
 ## Available external plugins (`outside/*`)
 
@@ -26,7 +26,7 @@ Four external Delivery plugins implementing the `lights-out` Delivery port (`rea
 
 ## Quick start
 
-Stage the Terraform + OIDC starter files for a provider into `.crew/cloud/<provider>/` without touching your workload repository (`SLO_MODE=proxy` is the default, selecting `slo-ingress.promql`; pass `SLO_MODE=otel` or `--slo-mode otel` for `slo.promql` when your app exports `/metrics` and `target_info`):
+Stage the Terraform + OIDC starter files for a provider into `.crew/cloud/<provider>/` without touching your workload repository (`SLO_MODE=proxy` is the default, selecting `slo-ingress.promql`, except on Google Cloud, where the queries read Cloud Run's own metrics; pass `SLO_MODE=otel` or `--slo-mode otel` for `slo.promql` when your app exports `/metrics` and `target_info`):
 
 ```sh
 ./go cloud-setup CLOUD=gcp-cloud-deploy
@@ -35,18 +35,18 @@ Stage the Terraform + OIDC starter files for a provider into `.crew/cloud/<provi
 Then provision infrastructure with Terraform, configure OIDC federation in your CI provider (`ci/github-oidc.yml` or `ci/gitlab-oidc.yml`), pair with the remote Registry (`REGISTRY=oci-registry`, see [oci-registry](../../adapters/oci-registry/README.md), or `REGISTRY=artifact-registry` at L2/L3) and daemonless Flags (`FLAGS=flags-file` in [flags-file](../../adapters/flags-file/README.md) or `FLAGS=flags-http` in [flags-http](../../adapters/flags-http/README.md)), and verify conformance against your real cloud account:
 
 ```sh
-./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=/abs/path/to/plugins/cloud
+./go delivery-conformance PROFILE=l2 FLAGS=flags-file
 CONFORMANCE=1 REGISTRY=oci-registry sh gates/registry-conformance.sh
 CONFORMANCE=1 FLAGS=flags-file sh gates/flags-conformance.sh
 ```
 
 ## Nightly keyless OIDC conformance workflow
 
-[.github/workflows/cloud-conformance.yml](../../.github/workflows/cloud-conformance.yml) runs on a nightly schedule and via `workflow_dispatch` with `id-token: write` permissions. Forks and unconfigured repositories skip cleanly; set repository variable `CLOUD_CONFORMANCE_ENABLED=true` together with your OIDC target variables (`GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`, `GCP_PROJECT`, `GCP_REGION`, `AWS_DEPLOY_ROLE_ARN`, `AZURE_CLIENT_ID`, `OCI_REGISTRY_REPO`) to enable the live matrix (`gcp`, `oci-registry`, `aws`, `azure`).
+[.github/workflows/cloud-conformance.yml](../../.github/workflows/cloud-conformance.yml) runs on a nightly schedule and via `workflow_dispatch` with `id-token: write` permissions. Forks and unconfigured repositories skip cleanly; set repository variable `CLOUD_CONFORMANCE_ENABLED=true` together with your OIDC target variables (`GCP_WIF_PROVIDER`, `GCP_DEPLOYER_SA`, `GCP_PROJECT`, `GCP_REGION`, `CLOUD_DEPLOY_PIPELINE`, `CLOUD_RUN_SERVICE`, `CLOUD_RUN_URL`, `CLOUD_DEPLOY_SOURCE_BUCKET`, `AWS_DEPLOY_ROLE_ARN`, `AZURE_CLIENT_ID`, `OCI_REGISTRY_REPO`) to enable the live matrix (`gcp`, `oci-registry`, `aws`, `azure`).
 
 ## SLO modes (`proxy` vs `otel`)
 
-- **Proxy / Ingress SLO mode (`slo-ingress.promql`, default)**: reads upstream proxy/ingress counters and latency buckets (`traffic`, `error_rate`, `latency_p95`) with no app `/metrics` or `target_info` required (ADR 0098, ADR 0107).
+- **Proxy / Ingress SLO mode (`slo-ingress.promql`, default)**: reads upstream proxy/ingress counters and latency buckets (`traffic`, `error_rate`, `latency_p95`) with no app `/metrics` or `target_info` required (ADR 0098, ADR 0107). Cloud Run exports no Envoy counters: there `slo-promql.sh` renders the queries over the platform's request metrics (ADR 0157).
 - **OTel app SLO mode (`slo.promql`)**: queries app-emitted `http_server_request_duration_seconds_*` joined with `target_info{service_version=...}`.
 
 ## Read-only investigator (`gcp-cloud-deploy`)

@@ -49,7 +49,7 @@ BASE_ENV = {
 }
 
 
-class ManagedMetricsReadinessTest(unittest.TestCase):
+class _ReadinessCase(unittest.TestCase):
     def setUp(self):
         self.t = _Tree(self)
         self.t.write("adapters/stagehand/rollback.sh", "echo rollback\n")
@@ -63,6 +63,8 @@ class ManagedMetricsReadinessTest(unittest.TestCase):
         digest = readiness.adapter_hash("adapters/stagehand")
         self.t.write("records/delivery-stagehand.env", f"ADAPTER=stagehand\nHASH={digest}\nAT=2026-11-24T00:00:00Z\n")
 
+
+class ManagedMetricsReadinessTest(_ReadinessCase):
     def _run_gate(self, env, answer=_promql("3")):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -148,6 +150,76 @@ class ManagedMetricsReadinessTest(unittest.TestCase):
         self.assertIn("2 target_info series", text)
         self.assertEqual(received_auth, ["Bearer tok-mp-readiness"])
         self.assertNotIn("tok-mp-readiness", text + err.getvalue())
+
+
+class QuerySourceTest(_ReadinessCase):
+    """docs/adr/0157 §4: SLO_PROMQL, then the adapter's slo-promql.sh, then its slo.promql, as verify/slo.sh
+    does; and a count that keeps `monitored_resource`, without which the endpoint refuses the query."""
+
+    SELECTOR = 'monitored_resource="acme_revision"'
+
+    def setUp(self):
+        super().setUp()
+        self.source("adapters/stagehand/slo.promql", "static")
+        self.source("script.promql", "script")
+        self.source("named.promql", "named")
+        self.script("cat script.promql")
+
+    def source(self, path, name):
+        self.t.write(path, "# name: traffic\nsum by (service_version) (label_replace(rate(%s_com:request_count{%s,service_name=\"svc\"}[300s]), "
+                           "\"service_version\", \"1.0\", \"revision_name\", \"r1\"))\n" % (name, self.SELECTOR))
+
+    def script(self, body):
+        self.t.write("adapters/stagehand/slo-promql.sh", "#!/bin/sh\necho ran >> ran\n%s\n" % body)
+        os.chmod("adapters/stagehand/slo-promql.sh", 0o755)
+        digest = readiness.adapter_hash("adapters/stagehand")
+        self.t.write("records/delivery-stagehand.env", f"ADAPTER=stagehand\nHASH={digest}\nAT=2026-11-24T00:00:00Z\n")
+
+    def asked(self, **env):
+        """(verdict, text, the queries sent)."""
+        sent = []
+
+        def query(expr, **_kwargs):
+            sent.append(expr)
+            return _promql("2")
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                return "GO", readiness.judge([], env=dict(BASE_ENV, PATH=os.environ["PATH"], **env), query=query), sent
+            except NoGo as no:
+                return "NO-GO", no.reason, sent
+
+    def assert_counts(self, name, sent):
+        self.assertEqual(len(sent), 1)
+        self.assertRegex(sent[0], r"^count\s*\(\s*%s_com:request_count\s*\{" % name)
+        self.assertIn(self.SELECTOR, sent[0])
+
+    def test_the_order_of_the_three_and_the_selector_each_keeps(self):
+        verdict, text, sent = self.asked(SLO_PROMQL="named.promql")
+        self.assertEqual(verdict, "GO", text)
+        self.assert_counts("named", sent)
+        self.assertFalse(os.path.exists("ran"), "the script ran though SLO_PROMQL names a file")
+        verdict, text, sent = self.asked()
+        self.assertEqual(verdict, "GO", text)
+        self.assert_counts("script", sent)
+        os.remove("adapters/stagehand/slo-promql.sh")
+        self.t.write("records/delivery-stagehand.env", "ADAPTER=stagehand\nHASH=%s\nAT=x\n" % readiness.adapter_hash("adapters/stagehand"))
+        verdict, text, sent = self.asked()
+        self.assertEqual(verdict, "GO", text)
+        self.assert_counts("static", sent)
+
+    def test_the_script_gets_the_gates_own_environment(self):
+        self.script('[ "$STAGE_SECONDS" = 300 ] && [ "$METRICS" = managed-prometheus ] && cat script.promql')
+        verdict, text, _ = self.asked(STAGE_SECONDS="300")
+        self.assertEqual(verdict, "GO", text)
+
+    def test_a_script_that_fails_is_no_go_on_metrics_and_nothing_takes_its_place(self):
+        for body in ("echo 'no such service' >&2; exit 1", "cat script.promql; exit 1", ":"):
+            with self.subTest(body=body):
+                self.script(body)
+                verdict, text, sent = self.asked()
+                self.assertEqual((verdict, sent), ("NO-GO", []), text)
+                self.assertIn("metrics (", text)
+                self.assertNotIn("\n", text)
 
 
 if __name__ == "__main__":

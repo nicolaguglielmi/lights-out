@@ -11,12 +11,8 @@ require_cli gcloud jq
 
 url=${CANARY_URL:-}
 if [ -z "$url" ]; then
-  url=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
-    --region="$GCP_REGION" --project="$GCP_PROJECT" --format=json \
-    | jq -r '[.status.traffic[]? | select(.tag == "canary") | .url] | first // empty')
+  svc=$(describe_service) || exit 1
+  url=$(printf '%s' "$svc" | jq -r '[.status.traffic[]? | select(.tag == "canary") | .url] | first // empty')
 fi
-[ -n "$url" ] || {
-  printf 'canary-url-gcp-cloud-deploy: no canary tag URL found on Cloud Run service %s\n' "$CLOUD_RUN_SERVICE" >&2
-  exit 1
-}
+[ -n "$url" ] || fail "no canary tag URL found on Cloud Run service $CLOUD_RUN_SERVICE"
 printf '%s\n' "$url"

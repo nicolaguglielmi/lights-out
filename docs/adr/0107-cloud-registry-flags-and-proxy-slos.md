@@ -1,6 +1,6 @@
 # ADR 0107 — Cloud OCI Registry (`oci-registry`), File/HTTP Flags (`flags-file`, `flags-http`), Registry/Flags Conformance Suites, and Cloud Proxy/Ingress SLO Templates
 
-- Status: accepted (amends [ADR 0024](0024-delivery-as-a-plugin.md) §4, [ADR 0025](0025-release-artefact-build-sign-verify.md), [ADR 0058](0058-outside-adapters-and-other-cis-as-surfaces.md) §1/§5, [ADR 0072](0072-security-scanning-sast-sca-dast-sbom.md) §2, [ADR 0098](0098-verify-from-the-proxy.md) §6, and [ADR 0104](0104-cloud-delivery-plugins-and-outside-conformance.md))
+- Status: accepted (amends [ADR 0024](0024-delivery-as-a-plugin.md) §4, [ADR 0025](0025-release-artefact-build-sign-verify.md), [ADR 0058](0058-outside-adapters-and-other-cis-as-surfaces.md) §1/§5, [ADR 0072](0072-security-scanning-sast-sca-dast-sbom.md) §2, [ADR 0098](0098-verify-from-the-proxy.md) §6, and [ADR 0104](0104-cloud-delivery-plugins-and-outside-conformance.md)). [ADR 0157](0157-the-gcp-delivery-as-documented.md) §4 replaces the proxy template on Google Cloud: Cloud Run exports no Envoy counters
 - Date: 2026-11-24
 - Track: Cloud E2E Bridge
 

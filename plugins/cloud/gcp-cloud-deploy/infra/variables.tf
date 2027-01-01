@@ -55,6 +55,23 @@ variable "initial_image" {
   description = "Initial Cloud Run container image before first lights-out deploy"
 }
 
+variable "public_service" {
+  type        = bool
+  description = "Whether the Cloud Run service answers anyone on the internet, with no login. No default: say it. With false, lights-out's probes need an APP_URL they can reach (docs/adr/0157 §7)"
+}
+
+variable "artifact_repository" {
+  type        = string
+  default     = "lights-out"
+  description = "Artifact Registry repository for the images lights-out releases"
+}
+
+variable "deletion_protection" {
+  type        = bool
+  default     = true
+  description = "Refuse to destroy the Cloud Run service; set false and apply before terraform destroy"
+}
+
 variable "investigator_members" {
   type        = list(string)
   default     = []

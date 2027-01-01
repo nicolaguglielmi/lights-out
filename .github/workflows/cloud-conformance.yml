@@ -7,7 +7,8 @@ name: cloud-conformance
 # Disabled by default so forks and unconfigured repositories skip cleanly:
 # set repository variable CLOUD_CONFORMANCE_ENABLED=true and the OIDC target
 # variables (never static JSON/secret keys) in repository settings.
-# GCP_PROJECT, GCP_WIF_PROVIDER and GCP_DEPLOYER_SA are read from a secret of
+# GCP_PROJECT, GCP_WIF_PROVIDER, GCP_DEPLOYER_SA, CLOUD_DEPLOY_SOURCE_BUCKET and
+# CLOUD_RUN_URL are read from a secret of
 # that name first, then from the variable: a public repository's run logs
 # print variables in clear, and a secret is masked there.
 
@@ -139,6 +140,9 @@ jobs:
           CLOUD_DEPLOY_PIPELINE: ${{ vars.CLOUD_DEPLOY_PIPELINE }}
           CLOUD_DEPLOY_TARGET: ${{ vars.CLOUD_DEPLOY_TARGET }}
           CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          CLOUD_DEPLOY_SOURCE_BUCKET: ${{ secrets.CLOUD_DEPLOY_SOURCE_BUCKET || vars.CLOUD_DEPLOY_SOURCE_BUCKET }}
+          # The service's public address (the Terraform output cloud_run_url).
+          APP_URL: ${{ secrets.CLOUD_RUN_URL || vars.CLOUD_RUN_URL }}
           CLOUD_WORKFLOW_NAME: ${{ vars.CLOUD_WORKFLOW_NAME }}
           OCI_REGISTRY_REPO: ${{ vars.OCI_REGISTRY_REPO }}
           COSIGN_KMS_KEY: ${{ vars.COSIGN_KMS_KEY }}
@@ -179,7 +183,10 @@ jobs:
                 sh adapters/cloud-workflows/ready.sh
               fi
               if [ -n "${CLOUD_DEPLOY_PIPELINE:-}" ]; then
-                METRICS=managed-prometheus ./go delivery-conformance DELIVERY=cloud-deploy
+                # PROFILE=l2 brings gcloud into the workbench, Artifact
+                # Registry, Cloud Run's metrics and their 300 s stages
+                # (docs/adr/0157); the flags stay in a file, with no plane.
+                ./go delivery-conformance PROFILE=l2 FLAGS=flags-file
               fi
               ;;
             oci-registry)

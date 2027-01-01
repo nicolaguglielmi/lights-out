@@ -23,9 +23,12 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 import yaml
+
+from ci.tests.fake_promql import FakePrometheus, revision_series
+from ci.tests.gcloud_stub import Gcloud
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -669,60 +672,11 @@ sys.exit(1)
 
     def test_managed_prometheus_query_slo_readiness_and_auth_hygiene(self):
         token = "tok-prom-secret-666"
-        seen_auth: list[str] = []
-
-        class PromHandler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *_args):
-                return
-
-            def do_GET(self):  # noqa: N802
-                auth = self.headers.get("Authorization", "")
-                seen_auth.append(auth)
-                if auth != f"Bearer {token}":
-                    self.send_response(401)
-                    self.end_headers()
-                    return
-                parsed = urlparse(self.path)
-                if parsed.path != "/api/v1/query":
-                    self.send_response(404)
-                    self.end_headers()
-                    return
-                q = parse_qs(parsed.query).get("query", [""])[0]
-                if "nan_metric" in q:
-                    res = [{"metric": {"service_version": "v-canary"}, "value": [1, "NaN"]}]
-                elif "5.." in q:
-                    res = [
-                        {"metric": {"service_version": "v-canary"}, "value": [1, "0.001"]},
-                        {"metric": {"service_version": "v-stable"}, "value": [1, "0.001"]},
-                    ]
-                elif "histogram_quantile" in q:
-                    res = [
-                        {"metric": {"service_version": "v-canary"}, "value": [1, "0.04"]},
-                        {"metric": {"service_version": "v-stable"}, "value": [1, "0.03"]},
-                    ]
-                elif "count(" in q:
-                    res = [{"metric": {}, "value": [1, "2"]}]
-                else:
-                    res = [
-                        {"metric": {"service_version": "v-canary"}, "value": [1, "10.0"]},
-                        {"metric": {"service_version": "v-stable"}, "value": [1, "20.0"]},
-                    ]
-                body = json.dumps({"status": "success", "data": {"resultType": "vector", "result": res}}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PromHandler)
-        self.addCleanup(srv.shutdown)
-        self.addCleanup(srv.server_close)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        metrics_url = f"http://127.0.0.1:{srv.server_port}"
-
+        prom = FakePrometheus(self, token=token)
         bin_dir = self.root / "bin-mp"
         argv_log = self.root / "mp-curl-argv.log"
         _install_curl_argv_spy(bin_dir, argv_log)
+        gcloud = Gcloud(bin_dir, self.root / "mp-state.json", self.root / "mp-gcloud.log", "http://127.0.0.1:1", released=True)
 
         env = {
             **os.environ,
@@ -730,13 +684,27 @@ sys.exit(1)
             "WORKLOAD_CONTRACT": str(ROOT / "app"),
             "METRICS": "managed-prometheus",
             "DELIVERY": "cloud-deploy",
-            "METRICS_URL": metrics_url,
+            "METRICS_URL": prom.url,
             "MANAGED_PROMETHEUS_ACCESS_TOKEN": token,
             "READY_TIMEOUT": "5",
-            "CANARY_VERSION": "v-canary",
-            "STABLE_VERSION": "v-stable",
+            "GCP_PROJECT": "demo-proj",
+            "GCP_REGION": "europe-west1",
+            "CLOUD_DEPLOY_PIPELINE": "backend-pipe",
+            "CLOUD_DEPLOY_TARGET": "prod",
+            "CLOUD_RUN_SERVICE": "backend",
+            "STAGE_SECONDS": "300",
+            "CANARY_VERSION": "0.2.0-rc1",
+            "STABLE_VERSION": "0.1.0",
         }
-        env.pop("METRICS_QUERY", None)
+        for key in ("METRICS_QUERY", "SLO_PROMQL", "GOOGLE_APPLICATION_CREDENTIALS"):
+            env.pop(key, None)
+        for verb in (["deploy.sh", "0.2.0-rc1", "repo/app@sha256:" + "a" * 64], ["shift.sh", "5"]):
+            r = subprocess.run(["sh", "adapters/cloud-deploy/" + verb[0], *verb[1:]], cwd=ROOT, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        canary = gcloud.tags()["canary"]
+        stable = next(rev for rev in gcloud.split() if rev != canary)
+        prom.series = [({"__name__": "nan_metric", "service_version": "v"}, float("nan")),
+                       *revision_series(stable, ok=20.0, p95_ms=30), *revision_series(canary, ok=10.0, p95_ms=40)]
         ready = subprocess.run(["sh", "adapters/managed-prometheus/ready.sh"], cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertEqual(ready.returncode, 0, ready.stderr)
         self.assertEqual(ready.stdout, "")
@@ -774,7 +742,8 @@ sys.exit(1)
         pr = subprocess.run(["sh", "gates/production-readiness.sh"], cwd=ROOT, env=pr_env, capture_output=True, text=True)
         self.assertEqual(pr.returncode, 0, pr.stdout + "\n" + pr.stderr)
         self.assertTrue(pr.stdout.startswith("GO: production-readiness — "), pr.stdout)
-        self.assertTrue(all(h == f"Bearer {token}" for h in seen_auth))
+        self.assertTrue(prom.auth)
+        self.assertEqual([h for h in prom.auth if h != f"Bearer {token}"], [])
         self._assert_token_not_in_argv(argv_log, token)
 
     def test_cloud_deploy_native_delivery_verbs_against_stateful_gcloud(self):
@@ -801,85 +770,7 @@ sys.exit(1)
         app_url = f"http://127.0.0.1:{srv.server_port}"
 
         bin_dir = self.root / "bin-cd"
-        state_file = self.root / "cd-state.json"
-        log_file = self.root / "cd-gcloud.log"
-        state_file.write_text(
-            json.dumps({
-                "stable_rev": "backend-00001",
-                "stable_ver": "0.1.0",
-                "canary_rev": None,
-                "canary_ver": None,
-                "weight": 0,
-                "release": None,
-                "rollout": None,
-                "canary_url": "https://canary---backend-stub.a.run.app",
-                "app_url": app_url,
-            }),
-            encoding="utf-8",
-        )
-        _write_exe(
-            bin_dir / "gcloud",
-            f"""#!/usr/bin/env python3
-import json, sys
-from pathlib import Path
-
-sp = Path({str(state_file)!r})
-lp = Path({str(log_file)!r})
-args = sys.argv[1:]
-with lp.open("a", encoding="utf-8") as fh:
-    fh.write("gcloud " + " ".join(args) + "\\n")
-st = json.loads(sp.read_text(encoding="utf-8"))
-
-def opt(flag):
-    for i, a in enumerate(args):
-        if a.startswith(flag + "="):
-            return a.split("=", 1)[1]
-        if a == flag and i + 1 < len(args):
-            return args[i + 1]
-    return ""
-
-cmd = args[:3]
-if cmd == ["deploy", "targets", "describe"]:
-    print(json.dumps({{"targetId": args[3]}}))
-elif cmd == ["deploy", "targets", "rollback"]:
-    st["weight"] = 0
-    st["canary_rev"] = None
-    st["canary_ver"] = None
-    sp.write_text(json.dumps(st))
-    print(json.dumps({{"status": "SUCCEEDED"}}))
-elif cmd == ["deploy", "releases", "create"]:
-    rel = args[3]
-    ann = opt("--annotations")
-    ver = ann.split("lights-out.version=", 1)[1].split(",", 1)[0]
-    st["release"] = rel
-    st["canary_rev"] = "backend-00002"
-    st["canary_ver"] = ver
-    st["weight"] = 0
-    st["rollout"] = rel + "-to-prod-0001"
-    sp.write_text(json.dumps(st))
-    print(json.dumps({{"name": rel}}))
-elif cmd == ["deploy", "releases", "list"]:
-    print(json.dumps([{{"name": "projects/p/locations/r/deliveryPipelines/pipe/releases/" + st["release"]}}] if st["release"] else []))
-elif cmd == ["deploy", "rollouts", "list"]:
-    print(json.dumps([{{"name": "projects/p/locations/r/deliveryPipelines/pipe/releases/r/rollouts/" + st["rollout"]}}] if st["rollout"] else []))
-elif cmd == ["deploy", "rollouts", "advance"]:
-    phase = opt("--phase-id")
-    st["weight"] = {{"canary-5": 5, "canary-25": 25, "stable": 100}}[phase]
-    sp.write_text(json.dumps(st))
-    print(json.dumps({{"status": "SUCCEEDED"}}))
-elif cmd == ["run", "services", "describe"]:
-    traffic = [{{"revisionName": st["stable_rev"], "percent": 100 - st["weight"]}}]
-    if st["canary_rev"]:
-        traffic.append({{"revisionName": st["canary_rev"], "percent": st["weight"], "tag": "canary", "url": st["canary_url"]}})
-    print(json.dumps({{"status": {{"url": st["app_url"], "conditions": [{{"type": "Ready", "status": "True"}}], "traffic": traffic}}}}))
-elif cmd == ["run", "revisions", "describe"]:
-    rev = args[3]
-    ver = st["canary_ver"] if rev == st["canary_rev"] else st["stable_ver"]
-    print(json.dumps({{"metadata": {{"labels": {{"lights-out.version": ver}}}}}}))
-else:
-    sys.exit(1)
-""",
-        )
+        gcloud = Gcloud(bin_dir, self.root / "cd-state.json", self.root / "cd-gcloud.log", app_url)
 
         wl = self.root / "wl-cd"
         wl.mkdir()
@@ -910,6 +801,11 @@ else:
         )
         self.assertEqual(d.returncode, 0, d.stderr)
 
+        # At staging, where the launchpad reads it: Cloud Deploy takes the tag away at `stable` (docs/adr/0157).
+        cu = subprocess.run(["sh", "adapters/cloud-deploy/canary-url.sh"], cwd=ROOT, env=env, capture_output=True, text=True)
+        self.assertEqual(cu.returncode, 0, cu.stderr)
+        self.assertEqual(cu.stdout.strip(), "https://canary---backend-stub.a.run.app")
+
         for pct in (5, 25, 100):
             sh_r = subprocess.run(["sh", "adapters/cloud-deploy/shift.sh", str(pct)], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(sh_r.returncode, 0, sh_r.stderr)
@@ -918,15 +814,13 @@ else:
             st = json.loads(st_r.stdout)
             self.assertEqual(st, {"stable": "0.1.0", "canary": "0.2.0-rc1", "weight": pct})
 
-        cu = subprocess.run(["sh", "adapters/cloud-deploy/canary-url.sh"], cwd=ROOT, env=env, capture_output=True, text=True)
-        self.assertEqual(cu.returncode, 0, cu.stderr)
-        self.assertEqual(cu.stdout.strip(), "https://canary---backend-stub.a.run.app")
-
         for _ in range(2):
             rb = subprocess.run(["sh", "adapters/cloud-deploy/rollback.sh"], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(rb.returncode, 0, rb.stderr)
             st = json.loads(subprocess.check_output(["sh", "adapters/cloud-deploy/status.sh"], cwd=ROOT, env=env, text=True))
             self.assertEqual(st, {"stable": "0.1.0", "canary": None, "weight": 0})
+        self.assertEqual((gcloud.split_by_version(), gcloud.open_rollouts()), ({"0.1.0": 100}, []))
+        self.assertEqual(gcloud.calls("deploy", "targets", "rollback"), [])
 
         # Static credential env var must refuse
         bad_env = dict(env, GOOGLE_APPLICATION_CREDENTIALS="/tmp/fake-sa.json")

@@ -516,3 +516,20 @@ jobs:
           fetch-depth: 0
       - run: ./go package-gates
       - run: ./go demo-circleci
+
+  # docs/adr/0157 §8: the delivery's Terraform against the Google provider's
+  # own schema, and the image with gcloud, whose build runs `gcloud --version`.
+  # No credential and no state: nothing is planned, applied or called.
+  cloud:
+    runs-on: ubuntu-latest
+    needs: plan
+    if: github.server_url == 'https://github.com' && needs.plan.outputs.run == 'true' && needs.plan.outputs.full == 'true'
+    env:
+      # hashicorp/terraform:1.17.3
+      TERRAFORM: docker.io/hashicorp/terraform@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          docker run --rm -v "$PWD/plugins/cloud/gcp-cloud-deploy/infra:/infra" -w /infra --entrypoint sh "$TERRAFORM" \
+            -c 'terraform init -backend=false -input=false -no-color && terraform validate -no-color'
+      - run: WORKBENCH_FLAVOUR=cloud ./go help

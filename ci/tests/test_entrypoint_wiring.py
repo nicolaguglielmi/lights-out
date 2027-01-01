@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -61,7 +62,9 @@ def _extract_port_flags(argv: list[str]) -> list[str]:
     return ports
 
 
-class MakefileAndGoWiringTest(unittest.TestCase):
+class _Workspace(unittest.TestCase):
+    """A copy of the repository under git, and a podman that only records what it is asked."""
+
     def setUp(self) -> None:
         if not shutil.which("make"):
             self.fail("make is required")
@@ -125,6 +128,8 @@ exit 0
         podman.chmod(0o755)
         return bindir, tools, go_log
 
+
+class MakefileAndGoWiringTest(_Workspace):
     def test_make_help_and_go_header_document_all_targets(self) -> None:
         help_res = subprocess.run(
             ["make", "--no-print-directory", "help"],
@@ -980,6 +985,131 @@ exit 0
         self.assertIn("LIGHTS_OUT_CLI_ARGS", envs_po)
         self.assertIn("PORTFOLIO_REPOS", envs_po)
         self.assertEqual(argv_po[-2:], ["make", "portfolio"])
+
+
+class CloudWorkbenchTest(_Workspace):
+    """docs/adr/0157 §6: gcloud arrives with the profile that needs it, and so do the pipeline's settings."""
+
+    TOKEN = "sample-access-token-000"
+    SETTINGS = {
+        "CLOUD_DEPLOY_PIPELINE": "backend-pipe", "GCP_REGION": "europe-west1", "CLOUD_RUN_SERVICE": "backend",
+        "CLOUDSDK_AUTH_ACCESS_TOKEN": TOKEN, "APP_URL": "https://backend-stub.a.run.app", "CLOUD_DEPLOY_TARGET": "prod",
+        "CLOUD_DEPLOY_SOURCE_BUCKET": "demo-proj-backend-releases", "CLOUD_DEPLOY_PHASE_TIMEOUT": "600",
+    }
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bindir, self.tools, self.log = self._setup_fake_podman()
+        # This podman has the images it built and no other.
+        podman = self.bindir / "podman"
+        text = podman.read_text(encoding="utf-8")
+        self.assertIn("  image) exit 0 ;;\n", text)
+        built = self.tmp / "built"
+        built.write_text("", encoding="utf-8")
+        podman.write_text(text.replace("  image) exit 0 ;;\n", f"""  image)
+    for a in "$@"; do last=$a; done
+    grep -qxF -- "$last" {str(built)!r}; exit $? ;;
+  build)
+    while [ $# -gt 0 ]; do [ "$1" != -t ] || printf '%s\\n' "$2" >> {str(built)!r}; shift; done
+    exit 0 ;;
+"""), encoding="utf-8")
+
+    def go(self, *args, **env):
+        """./go ARGS with every setting of the pipeline in the environment: (builds, run, every argv)."""
+        self.log.unlink(missing_ok=True)
+        res = subprocess.run(["sh", "./go", *args], cwd=self.ws, capture_output=True, text=True, check=False,
+                             env={"PATH": f"{self.bindir}:{self.tools}", "HOME": str(self.tmp), **self.SETTINGS, **env})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = _read_calls(self.log)
+        self.assertNotIn(self.TOKEN, "\n".join(" ".join(c) for c in calls) + res.stdout + res.stderr)
+        runs = [c for c in calls if c[0] == "run"]
+        self.assertEqual(len(runs), 1, runs)
+        return [self.build(c) for c in calls if c[0] == "build"], runs[0], calls
+
+    def build(self, argv):
+        """(the Containerfile from the repository's root, the tag, the whole argv) of a build."""
+        file = Path(argv[argv.index("-f") + 1]).resolve().relative_to(self.ws)
+        return str(file), argv[argv.index("-t") + 1], argv
+
+    @staticmethod
+    def image(run):
+        """The image a `run … IMAGE make TARGET` runs in."""
+        return run[run.index("make") - 1]
+
+    def test_the_default_profile_never_sees_the_cloud_image_or_the_pipelines_settings(self) -> None:
+        for args, env in ((("ci",), {}), (("release",), {}), (("release",), {"PROFILE": "l0"}), (("release", "PROFILE=l1"), {})):
+            with self.subTest(args=args, env=env):
+                (self.tmp / "built").write_text("", encoding="utf-8")
+                builds, run, calls = self.go(*args, **env)
+                self.assertEqual([file for file, _, _ in builds], ["workbench/Containerfile"])
+                self.assertEqual(self.image(run), builds[0][1])
+                self.assertNotIn("workbench/cloud", "\n".join(" ".join(c) for c in calls))
+                passed = {e.split("=", 1)[0] for e in _extract_env_flags(run)}
+                self.assertEqual(sorted(passed & set(self.SETTINGS)), [])
+
+    def test_a_cloud_run_builds_its_image_on_the_base_and_gets_the_settings_by_name(self) -> None:
+        for args, env in ((("release",), {"WORKBENCH_FLAVOUR": "cloud"}), (("release",), {"PROFILE": "l2"}),
+                          (("release", "PROFILE=l2"), {}), (("release",), {"PROFILE": "l3"})):
+            with self.subTest(args=args, env=env):
+                (self.tmp / "built").write_text("", encoding="utf-8")
+                builds, run, _ = self.go(*args, **env)
+                self.assertEqual([file for file, _, _ in builds], ["workbench/Containerfile", "workbench/cloud/Containerfile"])
+                (_, base, _), (_, cloud, argv) = builds
+                self.assertTrue([a for a in argv if a.endswith("=" + base)], "the cloud image is not built on %s: %s" % (base, argv))
+                self.assertNotEqual(base, cloud)
+                self.assertEqual(self.image(run), cloud)
+                passed = _extract_env_flags(run)
+                self.assertEqual([k for k in self.SETTINGS if k not in passed], [], "passed by name, with no value")
+                self.assertEqual([e for e in passed if e.split("=", 1)[0] in self.SETTINGS and "=" in e], [])
+                # Both are there now: nothing is built twice.
+                builds, run, _ = self.go(*args, **env)
+                self.assertEqual((builds, self.image(run)), ([], cloud))
+
+    def test_a_setting_that_is_not_set_is_not_passed(self) -> None:
+        self.SETTINGS = {k: v for k, v in self.SETTINGS.items() if k != "CLOUDSDK_AUTH_ACCESS_TOKEN"}
+        _, run, _ = self.go("release", PROFILE="l2")
+        self.assertNotIn("CLOUDSDK_AUTH_ACCESS_TOKEN", _extract_env_flags(run))
+
+    def test_each_image_is_rebuilt_when_what_it_is_made_of_changes(self) -> None:
+        def touch(rel):
+            path = self.ws / rel
+            path.write_text(path.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+        first, _, _ = self.go("release", PROFILE="l2")
+        touch("workbench/cloud/Containerfile")
+        builds, run, _ = self.go("release", PROFILE="l2")
+        self.assertEqual([file for file, _, _ in builds], ["workbench/cloud/Containerfile"])
+        self.assertNotEqual(self.image(run), first[1][1])
+        touch("workbench/Containerfile")
+        builds, _, _ = self.go("release", PROFILE="l2")
+        self.assertEqual([file for file, _, _ in builds], ["workbench/Containerfile", "workbench/cloud/Containerfile"])
+
+
+class CloudWorkbenchFilesTest(unittest.TestCase):
+    """docs/adr/0157 §5 and §6, in the files."""
+
+    def code(self, rel):
+        return "\n".join(line.split("#", 1)[0] for line in (ROOT / rel).read_text(encoding="utf-8").splitlines())
+
+    def test_the_cloud_image_is_the_workbench_plus_gcloud_at_the_digest_already_pinned(self) -> None:
+        pinned = r"[\w./-]*google-cloud-cli[\w.:-]*@sha256:[0-9a-f]{64}"
+        want = {ref.split("@")[1] for ref in re.findall(pinned, self.code("adapters/gemini-cli/Containerfile"))}
+        self.assertEqual(len(want), 1)
+        cloud = self.code("workbench/cloud/Containerfile")
+        self.assertEqual({ref.split("@")[1] for ref in re.findall(pinned, cloud)}, want)
+        self.assertRegex(cloud, r"(?m)^FROM\s+\$\{?WORKBENCH_IMAGE\}?")
+        self.assertNotIn("terraform", cloud.lower())
+        self.assertNotIn("google-cloud", self.code("workbench/Containerfile"))
+
+    def test_the_profiles_keep_one_key_set_and_say_flavour_and_stage(self) -> None:
+        profiles = {}
+        for path in sorted((ROOT / "profiles").glob("*.env")):
+            profiles[path.stem] = dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines()
+                                       if line and not line.startswith("#"))
+        self.assertEqual(sorted(profiles), ["l0", "l1", "l2", "l3"])
+        for name, values in profiles.items():
+            self.assertEqual(sorted(values), sorted(profiles["l0"]), name)
+        self.assertEqual({n: (v.get("WORKBENCH_FLAVOUR"), v.get("STAGE_SECONDS")) for n, v in profiles.items()},
+                         {"l0": ("base", "60"), "l1": ("base", "60"), "l2": ("cloud", "300"), "l3": ("cloud", "300")})
 
 
 if __name__ == "__main__":
