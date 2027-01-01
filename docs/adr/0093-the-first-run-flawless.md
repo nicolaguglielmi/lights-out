@@ -326,6 +326,19 @@ checks in any. The target is not met: the slowest is 568 s, and what
 remains is the plane's own stages beside the checks, not the checks'
 verdict. The budgets stay as they are.
 
+*Amended 2027-01-01:* over the budget again, on GitHub's slower machines.
+On them the demo took 586 s at 1.3.0 and 646 to 687 s with M119, M120 and
+M121 on top (six runs, 53131961946 to 53152137321); on the faster ones it
+stays at 446 to 511 s. The checks now end 77 to 94 s after the plane's
+stages, 31 s at 1.3.0. In `core-tests` the last 50 tests, the python
+stack's own, ran after all the others, one at a time: 136 s with the other
+CPUs idle (run 53152137292). They now go first in the same queue, a module
+a batch. Two more repetitions go, with no assertion lost: the demo loop
+ran to its GO three times and now twice, once through the shell in JSON
+and once in process for the plain line; and `logbook` judged its ten
+committed schemas again at each of some 50 documents, 0.5 s each time on
+this Mac, and now judges them once, first. The budgets stay as they are.
+
 *Amended 2026-12-14:* the first run on someone's own repository, read as a
 newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six
 rough edges. The demo's path was not one of them. Each now has a test:

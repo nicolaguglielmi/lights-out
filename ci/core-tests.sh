@@ -14,9 +14,18 @@ name=core-tests
 # demo's budget on a runner, and the six slowest cases sit in one module.
 # Ids are dotted from the repo root, as under `unittest discover -t .`; a
 # module that fails to import shows up as a failing id.
+#
+# The python stack's runners, run for real (docs/adr/0074, amendment of
+# 2026-11-11; docs/adr/0076), go first in the same queue, a module a batch:
+# after the others they ran alone, 136 s on a runner with its other CPUs
+# idle (docs/adr/0093 §6, amended 2027-01-01).
 cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
-python3 - "$cpus" <<'PY' | xargs -P "$cpus" -L 1 python3 -m unittest --durations 3 >&2 || nogo "unittest reported failures"
+python3 - "$cpus" <<'PY' | xargs -P "$cpus" -L 1 python3 -m unittest >&2 || nogo "unittest reported failures"
 import sys, unittest
+from pathlib import Path
+# No module found: a discover that fails, never a silent nothing.
+for m in sorted(p.name for p in Path("stacks/python/tests").glob("test_*.py")) or ["test_*.py"]:
+    print("discover -s stacks/python/tests -t stacks/python -p", m, "--durations 3")
 def ids(s):
     for t in s:
         yield from (ids(t) if isinstance(t, unittest.TestSuite) else [t.id()])
@@ -24,10 +33,7 @@ every = [i for d in ("core/tests", "ci/tests") for i in ids(unittest.defaultTest
 n = 8 * int(sys.argv[1])
 for b in range(n):
     if every[b::n]:
-        print(" ".join(every[b::n]))
+        print("--durations 3", " ".join(every[b::n]))
 PY
-# The python stack's runners, run for real (docs/adr/0074, amendment of
-# 2026-11-11; docs/adr/0076).
-python3 -m unittest discover -s stacks/python/tests -t stacks/python >&2 || nogo "stacks/python/tests reported failures"
 
 go

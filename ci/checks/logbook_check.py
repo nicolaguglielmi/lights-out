@@ -4,7 +4,7 @@
 ci/logbook.sh runs `python3 ci/checks/logbook_check.py NAME ARGS...` from
 whatever directory a case stands in, so relative paths are the caller's: exit 0
 when the input holds, exit 1 with why on stdout. The gate runs each checker on a
-bad input first and fails if it is accepted. `valid` and `snapshot` need
+bad input first and fails if it is accepted. `schemas`, `valid` and `snapshot` need
 jsonschema, which the workbench lock carries (docs/adr/0047 §2).
 """
 
@@ -26,6 +26,19 @@ def load(path):
         die(f"{path}: {exc}")
 
 
+def cmd_schemas():
+    """Every committed schema is itself a valid one: asked once a run, before
+    the documents, not again at each of them (docs/adr/0093 §6)."""
+    files = sorted(glob.glob("core/logbook/*.schema.json"))
+    if not files:
+        die("no core/logbook/*.schema.json")
+    for schema_file in files:
+        try:
+            jsonschema.Draft202012Validator.check_schema(load(schema_file))
+        except jsonschema.SchemaError as exc:
+            die(f"{schema_file} is not a valid JSON schema: {exc.message[:160]}")
+
+
 def validate(path):
     """The document against every committed schema of its own major."""
     doc = load(path)
@@ -40,7 +53,6 @@ def validate(path):
         die(f"{path} says {doc['schema']}, but {own} is not committed")
     for schema_file in files:
         schema = load(schema_file)
-        jsonschema.Draft202012Validator.check_schema(schema)
         errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(map(str, e.path)))
         if errors:
             e = errors[0]

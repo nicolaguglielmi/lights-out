@@ -101,10 +101,13 @@ class DemoLoopFullIntegrationTests(unittest.TestCase):
     def test_full_closed_loop_produces_go_provenance_and_frozen_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "demo-out"
-            with contextlib.redirect_stderr(io.StringIO()):
-                report = demo_loop.run_demo_loop(out_dir=out_dir, budget_s=300)
+            stdout = io.StringIO()
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(stdout):
+                rc = demo_loop.main(["--out", str(out_dir), "--budget", "300"])
+            report = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
 
             self.assertEqual(report["verdict"], "GO", report.get("reason"))
+            self.assertEqual((rc, stdout.getvalue()), (0, report["line"] + "\n"))
             self.assertRegex(
                 report["line"],
                 r"^GO: demo-loop — closed loop \(alert -> rollback -> postmortem -> ticket -> gates -> canary -> 100%\) in \d+s \(budget 300s\)$",

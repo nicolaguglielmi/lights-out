@@ -37,12 +37,13 @@ class DemoLoopE2ETests(unittest.TestCase):
 
     def test_shell_entrypoint_go_and_signed_provenance_and_json_mode(self) -> None:
         out_sh = self.tmp / "out-sh"
-        proc = self._run_sh(out_dir=out_sh)
+        # One run says both: its JSON carries the line that the plain mode
+        # prints, which core/tests/test_demo_loop.py reads in process.
+        proc = self._run_sh("--json", out_dir=out_sh)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        stdout_lines = proc.stdout.strip().splitlines()
-        self.assertEqual(len(stdout_lines), 1, proc.stdout)
+        parsed = json.loads(proc.stdout)
         self.assertRegex(
-            stdout_lines[0],
+            parsed["line"],
             r"^GO: demo-loop — closed loop \(alert -> rollback -> postmortem -> ticket -> gates -> canary -> 100%\) in \d+s \(budget 300s\)$",
         )
         self.assertIn("[demo-loop] phase 1:", proc.stderr)
@@ -65,22 +66,12 @@ class DemoLoopE2ETests(unittest.TestCase):
             )
             self.assertEqual(ver.returncode, 0, ver.stdout + ver.stderr)
 
-        out_json = self.tmp / "out-json"
-        jproc = subprocess.run(
-            [sys.executable, "core/demo_loop.py", "--json", "--out", str(out_json)],
-            cwd=ROOT,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=300,
-        )
-        self.assertEqual(jproc.returncode, 0, jproc.stdout + jproc.stderr)
-        parsed = json.loads(jproc.stdout)
         self.assertEqual(parsed["schema"], "lights-out.demo-loop/1")
         self.assertEqual(parsed["verdict"], "GO")
         self.assertEqual(parsed["phases"]["canary_promote"]["delivery_weight"], 100)
-        self.assertTrue((out_json / "console-frozen.html").is_file())
+        self.assertLessEqual(parsed["elapsed_s"], 300)
+        self.assertEqual(json.loads((out_sh / "summary.json").read_text(encoding="utf-8")), parsed)
+        self.assertTrue((out_sh / "console-frozen.html").is_file())
 
     def test_inject_break_stages_fail_closed_and_clean_stale_go_artifacts(self) -> None:
         # Seed out_dir with stale GO artifacts to prove a subsequent NO-GO cleans them
