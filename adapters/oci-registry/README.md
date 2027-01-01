@@ -11,6 +11,8 @@ Generic remote OCI Distribution v2 Registry adapter supporting GHCR (`ghcr.io`),
 ## Optional configuration
 
 - `OCI_AUTH_CMD`: shell command executed to authenticate (such as `docker login` via cloud OIDC helper or a command printing a single bearer token on stdout).
+- `OCI_REGISTRY_USER` with a token (`OCI_REGISTRY_TOKEN`, or what `OCI_AUTH_CMD` prints): the login `publish.sh` and `verify.sh` hand to the container client and cosign, in a temporary file they remove. Ignored when `DOCKER_CONFIG` is set ([ADR 0159](../../docs/adr/0159-what-the-first-live-run-on-google-cloud-changed.md) §1).
+- `OCI_PLATFORM`: the platform to build for, for example `linux/amd64`. Empty: the builder's own.
 - `OCI_REGISTRY_SCHEME`: `https` (default everywhere except loopback hosts) or `http`.
 - Keyless OIDC verification: `COSIGN_CERT_IDENTITY_REGEXP` (or `COSIGN_CERT_IDENTITY`) paired with `COSIGN_CERT_OIDC_ISSUER` (or `COSIGN_CERT_OIDC_ISSUER_REGEXP`).
 - Key/KMS signing & verification: `COSIGN_KMS_KEY` (for example `gcpkms://...`, `awskms://...`, `azurekms://...`) or `COSIGN_KEY` / `COSIGN_PUB_KEY` stored outside `$WORKLOAD`.

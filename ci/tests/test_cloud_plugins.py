@@ -1010,7 +1010,7 @@ class PipelineTerraformTest(unittest.TestCase):
 class RemoteConnectTest(unittest.TestCase):
     """docs/adr/0159 §6: what talks to a remote host gives the name lookup time to answer."""
 
-    def test_no_remote_call_gives_up_connecting_in_under_five_seconds(self):
+    def test_a_connection_may_take_five_seconds_or_all_the_request_has(self):
         files = ["adapters/oci-registry/env.sh", "adapters/cloud-monitoring/env.sh", "adapters/promql/query.sh",
                  "adapters/flags-http/env.sh", "adapters/grafana/env.sh",
                  *(str(p.relative_to(ROOT)) for p in sorted(PLUGINS_DIR.glob("*/ready.sh")))]
@@ -1018,9 +1018,11 @@ class RemoteConnectTest(unittest.TestCase):
             with self.subTest(rel):
                 # A metadata server is next door or not there: those calls stay short.
                 calls = re.sub(r"curl[^\n]*\\\n\s*-H 'Metadata-Flavor", "", (ROOT / rel).read_text(encoding="utf-8"))
-                limits = [int(n) for n in re.findall(r"--connect-timeout (\d+)", calls)]
+                limits = re.findall(r"--connect-timeout (\d+) --max-time (\d+)", calls)
+                self.assertEqual(len(limits), calls.count("--connect-timeout"))
                 self.assertTrue(limits, "no connect limit at all")
-                self.assertGreaterEqual(min(limits), 5)
+                for connect, whole in limits:
+                    self.assertEqual(int(connect), min(5, int(whole)))
 
     def test_the_load_and_the_smoke_check_bear_a_slow_lookup(self):
         for f in sorted((ROOT / "workloads").glob("*/.lights-out/*.sh")):

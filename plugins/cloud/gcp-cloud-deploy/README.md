@@ -2,7 +2,7 @@
 
 External Delivery plugin (`DELIVERY=outside/gcp-cloud-deploy`, or natively `DELIVERY=cloud-deploy`) driving Google Cloud Deploy's automated canary and Cloud Run's traffic split via `gcloud`. [ADR 0157](../../../docs/adr/0157-the-gcp-delivery-as-documented.md) says why each verb does what it does.
 
-> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=...` with `WORKBENCH_FLAVOUR=cloud`, or `PROFILE=l2` (below). The stub `gcloud` follows Google's documentation; nothing here has run on a real project yet, and ADR 0157 lists what only a live run can say.
+> Contract-tested locally against stub CLIs; live cloud conformance requires your own cloud account via `./go delivery-conformance DELIVERY=outside/gcp-cloud-deploy ADAPTERS_PATH=...` with `WORKBENCH_FLAVOUR=cloud`, or `PROFILE=l2` (below). The stub `gcloud` follows Google's documentation. A release, an automatic rollback and a promotion ran on a real project on 2027-01-01: [ADR 0159](../../../docs/adr/0159-what-the-first-live-run-on-google-cloud-changed.md) has the measurements and what had to change.
 
 ## Setup
 
@@ -13,6 +13,21 @@ Stage Terraform and OIDC templates into `.crew/cloud/gcp-cloud-deploy/`:
 ```
 
 Review `infra/main.tf`, `infra/variables.tf`, and `infra/outputs.tf`, then apply with your `billing_account` and repository identity. `public_service` has no default, so Terraform asks: `true` lets anyone on the internet call the service, which lights-out's health probe needs unless `APP_URL` names an address it can reach. The first apply creates the service with a placeholder image; Cloud Deploy owns its revisions and its traffic from then on, and Terraform leaves both alone. `deletion_protection` (default `true`) must be `false` before a `terraform destroy`.
+
+## What your application must do
+
+- Listen on `0.0.0.0`, on `container_port` (default `8000`, the same default as `WORKLOAD_PORT`). Cloud Run also passes the port as `PORT`. A service created before this variable existed keeps its port: change it with `gcloud run services update <service> --port=<port>`.
+- Answer its health check on a path that does not end in `z`: Cloud Run keeps some of those for itself, and `/healthz` gets Google's 404. Say which in `workload.env`, for example `WORKLOAD_HEALTH_PROBE=http:/health`.
+- Build for `linux/amd64`, the only platform Cloud Run runs. `REGISTRY=artifact-registry` asks for it. On an Apple computer that means emulation, where `uv sync` crashes: build on an amd64 machine, such as a CI runner, or install the exported requirements with `pip`.
+
+## A release from your computer
+
+```sh
+export CLOUDSDK_AUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account=<deployer_service_account>)"
+./go release PROFILE=l2 FLAGS=flags-file STATE_STORE= TRACKER=file
+```
+
+It needs the settings below and a signing key ([oci-registry](../../../adapters/oci-registry/README.md)). `PROFILE=l2` alone expects flagd, Firestore and GitHub issues. `FLAGS=flags-file` reads the release freeze from a file, an empty `STATE_STORE` keeps the state on disk, and `TRACKER=file` writes tickets here instead of opening issues. Your account needs the Service Account Token Creator role on the deployer.
 
 ## What a release does
 
@@ -69,8 +84,8 @@ Mint a token as in the README at the repository root. In CI, use the auth action
 See [ADR 0104](../../../docs/adr/0104-cloud-delivery-plugins-and-outside-conformance.md) and [ADR 0058](../../../docs/adr/0058-outside-adapters-and-other-cis-as-surfaces.md). Run live against your GCP project:
 
 ```sh
-export CLOUDSDK_AUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
-./go delivery-conformance PROFILE=l2 FLAGS=flags-file
+export CLOUDSDK_AUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account=<deployer_service_account>)"
+./go delivery-conformance PROFILE=l2 FLAGS=flags-file STATE_STORE= CONFORMANCE_GOOD_VERSION=<a version the kill switch does not name>
 ```
 
-It releases several times and waits for every phase. The service must already exist and serve a revision.
+It releases several times and waits for every phase. The service must already serve a version of your application, not the placeholder. `FLAGS=flags-file` writes a file on your computer, which a service on Cloud Run does not read: `CONFORMANCE_GOOD_VERSION` is the healthy version the suite promotes instead of turning the kill switch off (ADR 0159 §5).

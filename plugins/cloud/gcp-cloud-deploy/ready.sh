@@ -30,7 +30,7 @@ while :; do
     svc_url=$(printf '%s' "$svc_json" | jq -r '.status.url // empty')
     check_url=${APP_URL:-$svc_url}
     if [ "$svc_state" = "True" ] && [ -n "$check_url" ]; then
-      code=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 10 "$check_url$probe_path" 2>/dev/null) || :
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 5 "$check_url$probe_path" 2>/dev/null) || :
       case "$code" in 2??|3??) exit 0 ;; esac
     fi
   fi

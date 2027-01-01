@@ -10,7 +10,7 @@ Native L2/L3 `Delivery` port adapter (`profiles/l2.env`, `profiles/l3.env`) dele
 - `GCP_REGION` (or `GOOGLE_CLOUD_LOCATION`)
 - `CLOUD_DEPLOY_PIPELINE`
 
-Optional: `CLOUD_DEPLOY_TARGET` (default `prod`), `CLOUD_RUN_SERVICE` (default `backend`), `CLOUD_DEPLOY_SOURCE_BUCKET`, `CLOUD_DEPLOY_PHASE_TIMEOUT` (default `900`), `GCP_AR_HOST`, `READY_TIMEOUT` (default `180`), `APP_URL`, `CANARY_URL`, `WORKLOAD_HEALTH_PROBE` (default `http:/healthz`).
+Optional: `CLOUD_DEPLOY_TARGET` (default `prod`), `CLOUD_RUN_SERVICE` (default `backend`), `CLOUD_DEPLOY_SOURCE_BUCKET`, `CLOUD_DEPLOY_PHASE_TIMEOUT` (default `900`), `GCP_AR_HOST`, `READY_TIMEOUT` (default `180`), `APP_URL`, `CANARY_URL`, `WORKLOAD_HEALTH_PROBE` (default `http:/healthz`, which Cloud Run does not serve: set a path that does not end in `z`).
 
 ## Verbs
 

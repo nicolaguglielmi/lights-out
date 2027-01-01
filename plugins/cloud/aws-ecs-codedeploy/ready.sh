@@ -33,7 +33,7 @@ while :; do
       fi
     fi
     if [ "$svc_status" = "ACTIVE" ] && [ "$running" -ge 1 ] && [ -n "$check_url" ] \
-       && curl -fsS --connect-timeout 5 --max-time 10 "$check_url$probe_path" >/dev/null 2>&1; then
+       && curl -fsS --connect-timeout 5 --max-time 5 "$check_url$probe_path" >/dev/null 2>&1; then
       exit 0
     fi
   fi
