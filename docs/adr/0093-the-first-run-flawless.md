@@ -356,6 +356,27 @@ loads, 7 MB, because a container that is not root cannot: 755 ms to 391 ms
 a start. Each is work saved for whoever runs the gates too, and no check,
 case or assertion is gone.
 
+*Amended 2027-01-01, a lower priority for the checks, measured and
+rejected:* the commit with that margin (1091cf2) took 497, 593 and 556 s on
+three machines (runs 53166809868, 53176261996, 53176272985), so one run
+says little. To compare on the same machine, six runners each ran the demo
+three times, in the six orders, the images already there (run 53195410774):
+the checks as they are, under `nice -n 19`, and at 128 CPU shares where a
+container has 1024.
+
+| The checks beside the demo | Demo, mean of 6 | Ticket stage, mean |
+|---|---|---|
+| as they are | 437 s | 286 s |
+| `nice -n 19` | 439 s | 285 s |
+| 128 CPU shares | 431 s | 275 s |
+
+Fewer shares give the ticket 11 s and the checks then end last, so the
+demo gains 6 s, less than two runs on one kind of machine differ. The
+machine decides: 355 to 388 s on an Intel 6975P-C, 540 to 544 s on an AMD
+EPYC 7763, where the demo waits for the checks whatever their priority.
+Only less work in the checks makes a slow machine faster. The slowest of
+the three runs above leaves 7 s, and the budgets stay as they are.
+
 *Amended 2026-12-14:* the first run on someone's own repository, read as a
 newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six
 rough edges. The demo's path was not one of them. Each now has a test:
