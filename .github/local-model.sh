@@ -100,8 +100,12 @@ run() {
     jq -c 'select(.type == "assistant") | .message.content[] | select(.type == "tool_use") | [.name, .input]' \
       "$run/out/transcript.jsonl" || :
     grep -E 'ALLOW|REFUSE|DROP|FAIL' "$run/egress.log" | sed 's/^[^|]*| *//' | sort | uniq -c || :
-    [ "$rc" -eq 0 ] || { echo "NO-GO: local-model — run.sh exited $rc"; exit 1; }
     if grep -q DROP "$run/egress.log"; then echo "NO-GO: local-model — the relay left a field of the CLI out"; exit 1; fi
+    # Out of turns is the model lost in a directory it made up: it costs a
+    # try. Any other exit is the adapter's or the server's.
+    [ "$rc" -eq 0 ] ||
+      jq -e 'select(.type == "result" and .subtype == "error_max_turns")' "$run/out/transcript.jsonl" > /dev/null ||
+      { echo "NO-GO: local-model — run.sh exited $rc"; exit 1; }
     if grep -q '^+hello' "$run/out/patch"; then break; fi
     [ "$try" -lt 3 ] || { echo "NO-GO: local-model — three runs ended and none wrote hello.txt in the workspace"; exit 1; }
   done
