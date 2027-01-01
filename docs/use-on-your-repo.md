@@ -756,7 +756,7 @@ be inferred.
 | Your thresholds | `policy.env` | Nine keys (section 3) |
 | The hosts the worker may reach | `crew-egress.txt` | One `name:port` per line (section 2). A remote MCP server must be one of them |
 | The model and provider | the profile: `MODEL_PROVIDER`, `MODEL` | Per profile (`profiles/`), on the command line or in `.env` |
-| The harness | `AGENT_HARNESS` | `claude-code`, `codex`, `gemini-cli` (the default) or `antigravity-cli`; each takes one provider, except `claude-code`, which takes `anthropic` (`ANTHROPIC_API_KEY`) `zai` (`ZAI_API_KEY`, GLM by Z.ai) or `local` ([a model on your own machine](#a-model-on-your-own-machine)) |
+| The harness | `AGENT_HARNESS` | `claude-code`, `codex`, `gemini-cli` (the default) or `antigravity-cli`; each takes one provider, except `claude-code`, which takes `anthropic` (`ANTHROPIC_API_KEY`), `zai` (`ZAI_API_KEY`, GLM by Z.ai) or `local` ([a model on your own machine](#a-model-on-your-own-machine)) |
 
 Every file under `.lights-out/` is high risk: a change to it goes to a
 human review whatever `RISK_AUTO_MERGE_LEVELS` says.
