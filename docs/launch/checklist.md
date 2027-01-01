@@ -449,6 +449,24 @@ and the test command's own environment (ADR 0042, amendment 2026-12-30).
   signed images, `lights-out-gates` `1.3.0` on PyPI, synced Actions, wiki,
   and Marketplace drafts.
 
+### Release 1.4.0 (prepared 2027-01-01)
+
+1.3.0 plus `M119`–`M121`: the Google Cloud delivery as Google documents it
+(ADR 0157) and the first live run with its nine fixes (ADR 0159), the roles
+on a model the user's own machine serves (ADR 0158), and the demo back
+within its budget (ADR 0093 §6). A minor, not 1.3.1: it adds a provider and
+a command (ADR 0045 §7).
+
+- [x] **The release commit**: wrapper `lights-out` (`version=1.4.0`),
+  `pyproject.toml`, the three plugin manifests, Actions, CI surfaces,
+  `site/index.html`, active docs at `1.4.0`, and prose in
+  `docs/releases/v1.4.0.md`.
+- [ ] **On `main` through green workflows** (package, self, stranger,
+  podman, ci, site), then **a dry run** of `package.yml`
+  (`workflow_dispatch`, `dry_run`), then **tag `v1.4.0`** to publish both
+  signed images, `lights-out-gates` `1.4.0` on PyPI, synced Actions, wiki,
+  and Marketplace drafts.
+
 ### The Python package on PyPI (M35)
 
 The light tier, `lights-out-gates --light`, is a Python package built from

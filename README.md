@@ -163,7 +163,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/lights-out@v1.3.0
+  - uses: nicolaguglielmi/lights-out@v1.4.0
 ```
 
 The gates read a contract committed in your repository, `.lights-out/`, and judge a range by the contract at its base. On a repository with none, the first check is NO-GO, because nothing may judge without a contract at the base. That check also carries the fix: a contract drafted from the base, its three small files in the check's summary, the whole draft attached to the run, and the two commands that commit it. One commit, and the next check is judged.
@@ -174,13 +174,13 @@ The gates read a contract committed in your repository, `.lights-out/`, and judg
 [![gated by lights-out](https://img.shields.io/badge/gated_by-lights--out-1f2328)](https://github.com/nicolaguglielmi/lights-out)
 ```
 
-`gates: test-proof` or `gates: test-integrity` runs one part. Each is also an Action of its own, `nicolaguglielmi/lights-out/actions/test-proof@v1.3.0` and `nicolaguglielmi/lights-out/actions/test-integrity@v1.3.0`, with a Marketplace page of its own (`nicolaguglielmi/test-proof`, `nicolaguglielmi/test-integrity`). On [the probe's pull request](https://github.com/nicolaguglielmi/lights-out-probe/pull/1), each in a job of its own with the first pull of the published 0.3.0 image inside the time, the Action posted its check in 27 s, `test-proof` in 14 s and `test-integrity` in 25 s ([probe run 42589663783](https://github.com/nicolaguglielmi/lights-out-probe/actions/runs/42589663783), 2026-11-09). [The guide](docs/use-on-your-repo.md#the-action) has the details.
+`gates: test-proof` or `gates: test-integrity` runs one part. Each is also an Action of its own, `nicolaguglielmi/lights-out/actions/test-proof@v1.4.0` and `nicolaguglielmi/lights-out/actions/test-integrity@v1.4.0`, with a Marketplace page of its own (`nicolaguglielmi/test-proof`, `nicolaguglielmi/test-integrity`). On [the probe's pull request](https://github.com/nicolaguglielmi/lights-out-probe/pull/1), each in a job of its own with the first pull of the published 0.3.0 image inside the time, the Action posted its check in 27 s, `test-proof` in 14 s and `test-integrity` in 25 s ([probe run 42589663783](https://github.com/nicolaguglielmi/lights-out-probe/actions/runs/42589663783), 2026-11-09). [The guide](docs/use-on-your-repo.md#the-action) has the details.
 
-**On your machine**, the `lights-out` wrapper runs `init` and the gates from the gates image, `ghcr.io/nicolaguglielmi/lights-out-gates:1.3.0` (amd64 and arm64, about 190 MB to download), inside your repository, with the commands at the top of this page. `uv tool install lights-out-gates` installs it with the light tier. Without Python, the wrapper alone is one POSIX `sh` file:
+**On your machine**, the `lights-out` wrapper runs `init` and the gates from the gates image, `ghcr.io/nicolaguglielmi/lights-out-gates:1.4.0` (amd64 and arm64, about 190 MB to download), inside your repository, with the commands at the top of this page. `uv tool install lights-out-gates` installs it with the light tier. Without Python, the wrapper alone is one POSIX `sh` file:
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.3.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.4.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 

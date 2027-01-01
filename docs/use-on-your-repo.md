@@ -27,7 +27,7 @@ The plane half (section 2) adds the services, the canary and the rollback.
 | The light tier, `lights-out-gates --light` (ADR 0061) | Proven in `./go ci` (`ci/gates-light.sh`): on the eleven fixtures of `./go demo-gates` it agrees with the full gates where both run, and it answers on this repository in under 10 s. On PyPI as `lights-out-gates` since 2026-11-09, and `uvx lights-out-gates --light` from PyPI answered GO on this repository that day |
 | The Claude Code plugin and `lights-out-gates mcp` (ADR 0069) | **Verified** once on 2026-11-10, Claude Code 2.1.311 with the scripted model, the plugin from a local marketplace directory: `claude plugin validate --strict` passed, `/lights-out:gates` answered its line, the MCP server answered a tool call, the hook stopped a commit that weakened a test. Not listed anywhere yet; `/lights-out:spec` and the MCP server are in the published package since 0.4.0 (section 5) |
 | The Codex plugin and the Gemini CLI extension (ADR 0069, amendment 2026-11-11) | **Verified** once on 2026-11-11, Codex 0.166.0 and Gemini CLI 0.61.0-preview.0 with the scripted model, each from a local copy of this repository: the gates line reached the model, and the hook stopped a commit that weakened a test. Not listed anywhere yet; the trust steps a person takes were not run |
-| An adapter outside the repository, admitted by the hash of its tree and a conformance GO (ADR 0058, ADR 0104) | Proven for `STATE_STORE`, `DELIVERY` and `CODE_HOST` by `ci/outside.sh` in `./go ci`. Four cloud Delivery plugins (`plugins/cloud/`) are contract-tested locally against stateful stub CLIs (`ci/tests/test_cloud_plugins.py`), not yet run against live cloud accounts. Not proven: `EVENT_BUS`; `AGENT_HARNESS` is refused |
+| An adapter outside the repository, admitted by the hash of its tree and a conformance GO (ADR 0058, ADR 0104) | Proven for `STATE_STORE`, `DELIVERY` and `CODE_HOST` by `ci/outside.sh` in `./go ci`. Four cloud Delivery plugins (`plugins/cloud/`) are contract-tested locally against stateful stub CLIs (`ci/tests/test_cloud_plugins.py`), and the Google Cloud one ran on a real project on 2027-01-01, six cases of six ([ADR 0159](adr/0159-what-the-first-live-run-on-google-cloud-changed.md)); the other three have not yet run on a live account. Not proven: `EVENT_BUS`; `AGENT_HARNESS` is refused |
 | Jenkins as a surface: the line posted as `lights-out/jenkins` | Proven with Jenkinsfile Runner by `./go demo-jenkins`. Not proven on a real Jenkins controller |
 | A codebase that was not written for lights-out | **Tried once**, M24 on tenacity: ten small, low-risk tickets, one run per provider, merged 10 of 10 on Anthropic (`claude-code`) and 7 of 10 on Gemini (`gemini-cli`, three stopped at `TOKEN_BUDGET`). No review and no human gate ran; nothing was released ([the scoreboard](scoreboard/m24-tenacity.json)) |
 | The wrapper, from `init` to the automatic rollback, on eight open-source repositories (ADR 0142) | **Measured weekly**, on podman. Latest board, 2026-12-26: 7 of 8 reach the rollback; `init` passes on 4 of 8 and drafts a contract without a mutation baseline on 3 more. The first, 2026-12-10: 1 of 8. [The board](scoreboard/real-repos.md) says where each one stops |
@@ -410,7 +410,7 @@ Without Python, download the wrapper of the same version directly:
 
 ```sh
 mkdir -p ~/.local/bin   # any directory on your PATH
-curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.3.0/lights-out
+curl -fsSL -o ~/.local/bin/lights-out https://raw.githubusercontent.com/nicolaguglielmi/lights-out/v1.4.0/lights-out
 chmod +x ~/.local/bin/lights-out
 ```
 
@@ -964,7 +964,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: nicolaguglielmi/lights-out@v1.3.0
+  - uses: nicolaguglielmi/lights-out@v1.4.0
 ```
 
 - **A whole workflow to copy**: [`surfaces/github-actions/lights-out.yml`](../surfaces/github-actions/lights-out.yml)
@@ -1008,12 +1008,12 @@ steps:
   that the tests a change adds or changes fail on its base.
   `test-integrity` runs test-weakening, then mutation on the changed lines.
 - **Two standalone Actions** run one of those each:
-  `nicolaguglielmi/lights-out/actions/test-proof@v1.3.0` and
-  `nicolaguglielmi/lights-out/actions/test-integrity@v1.3.0`. Their sources
+  `nicolaguglielmi/lights-out/actions/test-proof@v1.4.0` and
+  `nicolaguglielmi/lights-out/actions/test-integrity@v1.4.0`. Their sources
   are `actions/test-proof/` and `actions/test-integrity/`. Each also has a
   repository of its own for its Marketplace page, with a copy at the same
-  version: `nicolaguglielmi/test-proof@v1.3.0` and
-  `nicolaguglielmi/test-integrity@v1.3.0`. They take `fail-on` and `comment`
+  version: `nicolaguglielmi/test-proof@v1.4.0` and
+  `nicolaguglielmi/test-integrity@v1.4.0`. They take `fail-on` and `comment`
   too.
 - `fail-on`, `comment`, the footer and `init --ci` need 1.3.0 or later. At
   an earlier tag GitHub warns that the two inputs are unexpected and ignores
