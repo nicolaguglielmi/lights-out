@@ -43,6 +43,7 @@ except ImportError:  # run as a script: core/ is sys.path[0]
     import resolved_lock
 
 WORKBENCH_PYTHON = (3, 13)
+WORKBENCH_UV = (0, 12, 13)  # workbench/Containerfile's UV_VERSION
 # The full version, workbench/Containerfile's NODE_VERSION: a range can name a
 # minor (docs/adr/0160 §6).
 WORKBENCH_NODE_VERSION = (24, 21, 0)
@@ -267,6 +268,52 @@ def _pytest_selector(pyproject):
     return ""
 
 
+def _uv_required_version(repo, pyproject):
+    """The uv version REPO asks for, '' when it asks for none: uv.toml's
+    required-version, which wins over pyproject.toml's [tool.uv]."""
+    path = os.path.join(repo, "uv.toml")
+    if os.path.isfile(path):
+        with open(path, "rb") as fh:
+            return str(tomllib.load(fh).get("required-version") or "")
+    return str(pyproject.get("tool", {}).get("uv", {}).get("required-version") or "")
+
+
+def _python_pin(repo):
+    """The first request in REPO's .python-version, '' without one: the
+    Python uv insists on, whatever requires-python admits."""
+    path = os.path.join(repo, ".python-version")
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        lines = (line.split("#", 1)[0].strip() for line in fh)
+        return next((line for line in lines if line), "")
+
+
+def python_of(toolchain):
+    """The X.Y a drafted toolchain runs: the workbench's, or the image's tag."""
+    m = re.search(r":python(\d+\.\d+)-", toolchain)
+    return m.group(1) if m else ".".join(map(str, WORKBENCH_PYTHON))
+
+
+def uv_run(repo, pyproject, toolchain):
+    """`uv run` as the versions this repository pins let it start in
+    TOOLCHAIN, and why it is not plain (docs/adr/0161)."""
+    uv, options, why, python = "uv", "", [], python_of(toolchain)
+    wanted = _uv_required_version(repo, pyproject)
+    spec = f"=={wanted}" if re.match(r"\d", wanted) else wanted.replace(" ", "")
+    if spec and (toolchain != "workbench" or not python_admits(spec, WORKBENCH_UV)):
+        if not re.fullmatch(r"(?:[=!<>~]=?|===)[0-9][0-9A-Za-z.*]*(?:,(?:[=!<>~]=?|===)[0-9][0-9A-Za-z.*]*)*", spec):
+            raise Undraftable(f"required-version = {wanted!r} is not a uv version init can read; write it as >=X.Y or ==X.Y.Z")
+        uv = f"uv tool run --from 'uv{spec}' uv"
+        why.append(f"uv {spec} from PyPI, the required-version this repository sets")
+    pin = _python_pin(repo)
+    if pin and pin != python:
+        options = f" --python {python}"
+        why.append(f".python-version asks for {pin}, which the toolchain does not have: --python {python}, "
+                   "which requires-python admits")
+    return f"{uv} run{options}", why
+
+
 def infer_python(repo, runners_dir=".lights-out/runners"):
     with open(os.path.join(repo, "pyproject.toml"), "rb") as fh:
         pyproject = tomllib.load(fh)
@@ -313,24 +360,6 @@ def infer_python(repo, runners_dir=".lights-out/runners"):
         if os.path.isdir(os.path.join(repo, candidate)):
             tests = candidate
             break
-    test_target = tests or ""
-    if _uv_has_pytest(repo):
-        sel = _pytest_selector(pyproject)
-        test_cmd = f"uv run --locked{sel} pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
-        mutant_test_cmd = f"uv run --locked{sel} pytest {test_target} -q -x -p no:cacheprovider".replace("  ", " ")
-        test_evidence = (
-            f"{tests}/ exists; pytest through uv, the lock honoured"
-            if tests
-            else "no tests/ or test/ directory: pytest's own discovery, the lock honoured"
-        ) + (f"; pytest is declared outside uv's default groups, so{sel}" if sel else "")
-    else:
-        discover_dir = f" -s {tests}" if tests else ""
-        test_cmd = f"uv run --locked python3 -m unittest discover{discover_dir} -q"
-        mutant_test_cmd = f"uv run --locked python3 -m unittest discover{discover_dir} -q -f"
-        test_evidence = (
-            f"{tests or '.'}/ has no pytest in uv.lock; stdlib unittest discovery through uv, the lock honoured"
-        )
-
     requires = project.get("requires-python", "")
     if python_admits(requires, WORKBENCH_PYTHON):
         toolchain = "workbench"
@@ -354,6 +383,26 @@ def infer_python(repo, runners_dir=".lights-out/runners"):
             f"{WORKBENCH_PYTHON[0]}.{WORKBENCH_PYTHON[1]}; astral's image with Python "
             f"{chosen[0]}.{chosen[1]} and uv, a tag: pin it by digest before committing"
         )
+    uv, pins = uv_run(repo, pyproject, toolchain)
+
+    test_target = tests or ""
+    if _uv_has_pytest(repo):
+        sel = _pytest_selector(pyproject)
+        test_cmd = f"{uv} --locked{sel} pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
+        mutant_test_cmd = f"{uv} --locked{sel} pytest {test_target} -q -x -p no:cacheprovider".replace("  ", " ")
+        test_evidence = (
+            f"{tests}/ exists; pytest through uv, the lock honoured"
+            if tests
+            else "no tests/ or test/ directory: pytest's own discovery, the lock honoured"
+        ) + (f"; pytest is declared outside uv's default groups, so{sel}" if sel else "")
+    else:
+        discover_dir = f" -s {tests}" if tests else ""
+        test_cmd = f"{uv} --locked python3 -m unittest discover{discover_dir} -q"
+        mutant_test_cmd = f"{uv} --locked python3 -m unittest discover{discover_dir} -q -f"
+        test_evidence = (
+            f"{tests or '.'}/ has no pytest in uv.lock; stdlib unittest discovery through uv, the lock honoured"
+        )
+    test_evidence = "; ".join([test_evidence, *pins])
 
     notes.append(f"stack python: package {package}/, tests {tests or '(discovery)'}, toolchain {toolchain}")
     return {

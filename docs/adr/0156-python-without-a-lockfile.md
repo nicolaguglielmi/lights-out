@@ -1,6 +1,7 @@
 # ADR 0156 — Python without a lockfile: the repository's own pdm and Pipenv locks, or a lock init resolves and declares
 
 - Status: accepted (M113, built on 2026-12-30 in an autonomous run the owner authorized; the owner approved landing it, and the reversal of ADR 0143 §5 and ADR 0146 §4, on 2026-12-30)
+- Amended by [ADR 0161](0161-the-versions-a-python-repository-pins.md) (2027-01-02): the same, for a lock init resolved and for the other tools' locks
 - Date: 2026-12-30
 - Milestone: M113
 - Amends:

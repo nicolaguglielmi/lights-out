@@ -309,6 +309,13 @@ NO-GO that names the socket. It never falls back to the workbench.
   mutation gate with no baseline, and a change is then refused until you
   measure one; try `--baseline-mode incremental`
   ([ADR 0160](adr/0160-one-contract-at-a-workspaces-root.md)).
+- **The versions a Python project pins.** When `.python-version` names a
+  Python the toolchain does not have and `requires-python` admits the one it
+  has, the drafted command says `uv run --python <X.Y>`. When `[tool.uv]`'s
+  `required-version` does not admit the workbench's uv, the command takes one
+  that fits from PyPI (`uv tool run --from 'uv>=…' uv run`). The comment above
+  `TEST_CMD` says which and why
+  ([ADR 0161](adr/0161-the-versions-a-python-repository-pins.md)).
 - **The JavaScript package manager.** `pnpm` and `yarn` come through
   corepack, at the version `packageManager` names, and your scripts can call
   them by name. Bun comes from npm, at the version in `packageManager`, else

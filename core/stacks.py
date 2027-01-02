@@ -793,16 +793,12 @@ def _build_python_result(package, evidence, tests, lockfiles, lockfiles_evidence
     }
 
 
-def _python_of(toolchain):
-    """The X.Y a drafted toolchain runs: the workbench's, or the image's tag."""
-    m = re.search(r":python(\d+\.\d+)-", toolchain)
-    return m.group(1) if m else f"{init.WORKBENCH_PYTHON[0]}.{init.WORKBENCH_PYTHON[1]}"
-
-
 def _locked_venv_result(repo, pyproject, tests, runners_dir, lockfile, lockfile_evidence, install_cmd, via, requires, source_label):
     """A repository's own lock installed by its own tool into .venv (docs/adr/0102 §1, 0156 §1)."""
     package, evidence = _find_python_package(repo, pyproject)
     toolchain, toolchain_evidence = _python_toolchain(requires, source_label)
+    uv, pins = init.uv_run(repo, pyproject, toolchain)
+    install_cmd = f"{uv} {install_cmd}"
     test_target = tests or ""
     pytest_prefix = "env PYTHONPATH=src " if package.startswith("src" + os.sep) or package.startswith("src/") else ""
     run_pytest = f"{pytest_prefix}.venv/bin/python -m pytest {test_target} -q -p no:cacheprovider".replace("  ", " ")
@@ -812,6 +808,7 @@ def _locked_venv_result(repo, pyproject, tests, runners_dir, lockfile, lockfile_
         if tests
         else f"no tests/ or test/ directory: pytest's own discovery via {via}"
     )
+    test_evidence = "; ".join([test_evidence, *pins])
     return _build_python_result(
         package,
         evidence,
@@ -851,7 +848,8 @@ def _resolved_result(repo, manifest, pyproject, tests, runners_dir, workspace_ro
     recorded = posixpath.normpath(posixpath.join(svc, manifest))
     test_target = tests or ""
     pytest_prefix = "env PYTHONPATH=src " if package.startswith("src" + os.sep) or package.startswith("src/") else ""
-    uv_run = f"{pytest_prefix}uv run --no-project --with-requirements {lock_here} --with pytest python -m pytest {test_target}"
+    uv, pins = init.uv_run(repo, pyproject, toolchain)
+    uv_run = f"{pytest_prefix}{uv} --no-project --with-requirements {lock_here} --with pytest python -m pytest {test_target}"
     test_cmd = f"{uv_run} -q -p no:cacheprovider".replace("  ", " ")
     mutant_test_cmd = f"{uv_run} -q -x -p no:cacheprovider".replace("  ", " ")
     test_evidence = (
@@ -859,6 +857,7 @@ def _resolved_result(repo, manifest, pyproject, tests, runners_dir, workspace_ro
         if tests
         else f"no tests/ or test/ directory: pytest's own discovery against the lock init resolved from {manifest}"
     )
+    test_evidence = "; ".join([test_evidence, *pins])
     d = _build_python_result(
         package,
         evidence,
@@ -879,7 +878,7 @@ def _resolved_result(repo, manifest, pyproject, tests, runners_dir, workspace_ro
         "manifest": manifest,
         "recorded": recorded,
         "lock": lock,
-        "python": _python_of(toolchain),
+        "python": init.python_of(toolchain),
         "groups": sorted(pyproject.get("dependency-groups") or {}) if manifest == "pyproject.toml" else [],
     }
     return d
@@ -906,7 +905,7 @@ def infer_python_fallback(repo, runners_dir="runners", workspace_root=None):
         return _locked_venv_result(
             repo, pyproject, tests, runners_dir,
             "poetry.lock", "poetry.lock at the root (no uv.lock)",
-            "uv run --no-project --with poetry env -u VIRTUAL_ENV "
+            "--no-project --with poetry env -u VIRTUAL_ENV "
             "POETRY_VIRTUALENVS_IN_PROJECT=true python -m poetry install --no-interaction",
             "poetry lock", requires, source_label,
         )
@@ -915,7 +914,7 @@ def infer_python_fallback(repo, runners_dir="runners", workspace_root=None):
         return _locked_venv_result(
             repo, pyproject, tests, runners_dir,
             "pdm.lock", "pdm.lock at the root (no uv.lock or poetry.lock); pdm refuses a lock pyproject.toml no longer matches",
-            "uv run --no-project --with pdm env -u VIRTUAL_ENV python -m pdm install --check --frozen-lockfile",
+            "--no-project --with pdm env -u VIRTUAL_ENV python -m pdm install --check --frozen-lockfile",
             "pdm lock", project.get("requires-python", ""), "requires-python",
         )
 
@@ -931,7 +930,7 @@ def infer_python_fallback(repo, runners_dir="runners", workspace_root=None):
         return _locked_venv_result(
             repo, pyproject, tests, runners_dir,
             "Pipfile.lock", "Pipfile.lock beside Pipfile (no uv.lock, poetry.lock or pdm.lock); pipenv aborts on a lock the Pipfile no longer matches",
-            "uv run --no-project --with pipenv env -u VIRTUAL_ENV PIPENV_VENV_IN_PROJECT=1 "
+            "--no-project --with pipenv env -u VIRTUAL_ENV PIPENV_VENV_IN_PROJECT=1 "
             "python -m pipenv install --deploy --dev",
             "Pipfile.lock", requires, source_label,
         )
@@ -951,12 +950,13 @@ def infer_python_fallback(repo, runners_dir="runners", workspace_root=None):
         package, evidence = _find_python_package(repo, pyproject)
         requires = project.get("requires-python", "")
         toolchain, toolchain_evidence = _python_toolchain(requires, "requires-python")
+        uv, pins = init.uv_run(repo, pyproject, toolchain)
         test_cmd = (
-            f"uv run --no-project --with-requirements requirements.txt --with pytest "
+            f"{uv} --no-project --with-requirements requirements.txt --with pytest "
             f"python -m pytest {test_target} -q -p no:cacheprovider"
         ).replace("  ", " ")
         mutant_test_cmd = (
-            f"uv run --no-project --with-requirements requirements.txt --with pytest "
+            f"{uv} --no-project --with-requirements requirements.txt --with pytest "
             f"python -m pytest {test_target} -q -x -p no:cacheprovider"
         ).replace("  ", " ")
         test_evidence = (
@@ -964,6 +964,7 @@ def infer_python_fallback(repo, runners_dir="runners", workspace_root=None):
             if tests
             else "no tests/ or test/ directory: pytest's own discovery against pinned requirements.txt"
         )
+        test_evidence = "; ".join([test_evidence, *pins])
         return _build_python_result(
             package,
             evidence,

@@ -6,6 +6,7 @@
 - Amended by [ADR 0152](0152-the-action-people-adopt.md) (2026-12-30): §3's "where it ran" stays on each gate's own line and in the check's summary, not on the lines that title a check (`gates`, `test-proof`, `test-integrity`).
 - Amended 2026-12-30 (M118, [below](#amendment-2026-12-30-m118-the-test-command-gets-only-its-own-environment)): §2's workbench form hands the command only kept names, never a credential-shaped one, and of git's config only `safe.directory`; the image form writes `$` as `$$` in the compose file it generates.
 - Amended by [ADR 0160](0160-one-contract-at-a-workspaces-root.md) (2027-01-02): §6's JavaScript mutation runner keeps Stryker's sandbox in the directory it runs from, `engines.node` is read with its minor, and `node --test` is never drafted inside a workspace; §2's throwaway image gets corepack's `pnpm` and `yarn` when the command uses corepack
+- Amended by [ADR 0161](0161-the-versions-a-python-repository-pins.md) (2027-01-02): §6's Python command names the uv or the Python it needs when the repository pins another
 - Date: 2026-11-03
 - Milestone: M20
 

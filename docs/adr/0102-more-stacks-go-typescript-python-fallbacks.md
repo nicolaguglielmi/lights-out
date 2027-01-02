@@ -5,6 +5,7 @@
 - Amended by [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) (2026-12-21): the Go runner leaves generated files out of a whole-scope run, draws a sample on request and runs in shards
 - Amended by [ADR 0156](0156-python-without-a-lockfile.md) (2026-12-30): `pdm.lock` and `Pipfile.lock` are used as they are, after `uv.lock` and `poetry.lock`; an unpinned `requirements.txt` and a `pyproject.toml` with no lock are no longer refused: init resolves a lock into the contract and says so (§1)
 - Amended by [ADR 0160](0160-one-contract-at-a-workspaces-root.md) (2027-01-02): the TypeScript mutation runner takes the scope `.`, and keeps Stryker's sandbox in the directory it runs from
+- Amended by [ADR 0161](0161-the-versions-a-python-repository-pins.md) (2027-01-02): the drafted `uv run` gets past a `required-version` and a `.python-version` the toolchain does not meet (§1)
 - Date: 2026-11-24
 - Milestone: M71
 
