@@ -50,7 +50,8 @@ The study of merged agent pull requests ([ADR 0153](0153-what-the-gates-say-abou
 ## Consequences
 
 - Of the seven, init now drafts five and refuses two: electron-builder, whose root declares only `test:all` and `test:linux`, and elements, whose root declares no suite.
-- A drafted contract is not a green one. A root suite that needs browsers, a system library or a tool the image lacks is still red in our container. That is the next step, an ADR of its own.
+- A drafted contract is not a green one. Measured with this build on the five: `test` and `test-proof` are GO on freelens and sakutto. compass-calendar is red for a test of its own that expects a date in 2026, react for Playwright's browsers and a package that must be built first, pascal for 3 tests of about 25,000, not the same ones in two runs. A root suite that needs what the image lacks is the next step, an ADR of its own.
+- None of the five has a mutation baseline. On freelens and sakutto the suite passes and Stryker then stops at a TypeScript file its parser cannot read (an `accessor` field with a decorator, an async arrow with a typed parameter inside a conditional). One such file is enough, and the change is refused, not passed.
 - The mutation gate holds a slow suite back. init measures a baseline within 900 s, the JavaScript runners score the whole scope, and with scope `.` and no baseline every change is refused, documentation included (ADR 0143, Consequences). `--baseline-mode incremental` measures the recently changed files without that limit.
 - In the sandbox a package imports its sibling from the real tree: a mutant is killed by its own package's tests, never by another's. The score is lower than the suite deserves, in the baseline and in the gate alike.
 - A Cargo, Gradle or Maven workspace with several members still asks for `INIT_SERVICE`: none was among the seven, so nothing was measured.
@@ -63,6 +64,7 @@ The study of merged agent pull requests ([ADR 0153](0153-what-the-gates-say-abou
 |---|---|
 | 7 of 14 stops are JavaScript workspaces; 4, 2 and 1 by where the change is; 3 of 9 services with a `test` script; the roots' scripts | Measurement: the seven pull requests of `.github/agent-prs.json` at their bases, 2027-01-02 |
 | `node --test` and `bun test` red on three, green with 0 tests on one; `pnpm: not found`; one red test under Bun 1.5.0 and none under 1.3.14 | Measurement: GitHub runners, lights-out 1.4.0, runs 53283512186 and 53285012995 |
+| The five with this build; in a small workspace, 4 of 6 mutants killed from the root where Stryker did not start before, and 0 of 6 through Turborepo without the variables | Measurement: GitHub runners, run 53299257900, 2027-01-02 |
 | `TURBO_ENV_MODE`, `TURBO_FORCE`, `NX_SKIP_NX_CACHE`; strict mode passes only declared variables | External: Turborepo's run and system variable references, Nx's environment variable reference, read on 2027-01-02 |
 | Node 24.21.0 | External: `NODE_VERSION` in `workbench/Containerfile`; a test holds the two together |
 | 900 s | ADR 0143 §2 |
