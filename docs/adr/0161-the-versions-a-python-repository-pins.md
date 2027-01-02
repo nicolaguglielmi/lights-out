@@ -42,5 +42,6 @@ The second is not rare. `uv init` writes a `.python-version` with the developer'
 | Value | Provenance |
 |---|---|
 | The three stops and their messages | Measurement: run 52655566881, 2026-12-30 |
+| The three start with this build. truss: 2180 tests pass, 211 fail because they call `docker`, which the workbench does not have. prefect: 1545 pass, then one wants a Redis. otari: its integration tests want a database | Measurement: GitHub runners, run 53300222068, 2027-01-02 |
 | `uv tool run` ignores `required-version`; `--python` wins over `.python-version` | Measurement: uv 0.12.17, offline, 2027-01-02 |
 | uv 0.12.13, Python 3.13 | External: `workbench/Containerfile`; a test holds the uv version to it |
