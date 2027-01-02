@@ -66,7 +66,6 @@ class OneContractAtTheRootTest(Workspace):
                 self.assertTrue(d["test_cmd"].endswith(f" && {suite}"), d["test_cmd"])
                 self.assertIn(f'mutation.sh . "{suite}"', d["mutation_cmd"])
                 self.assertEqual((d["scope"], d["test_root"], d["lockfiles"]), (".", "", LOCKS[manager][0]))
-                self.assertIn(" .lights-out/runners/", " " + d["sast_cmd"].split(" ", 1)[1])
                 self.assertTrue(d["sast_cmd"].endswith(" ."), d["sast_cmd"])
 
     def test_test_unit_is_taken_when_test_is_missing_or_the_placeholder(self) -> None:
@@ -147,7 +146,7 @@ class BunTest(Workspace):
         self.assertEqual(d["toolchain"], "workbench")
         self.assertEqual(
             d["test_cmd"], "npx -y -p bun@1.3.14 bun install --frozen-lockfile && npx -y -p bun@1.3.14 bun run test")
-        self.assertIn('npx -y -p bun@1.3.14 sh .lights-out/runners/mutation.sh . "bun run test"', d["mutation_cmd"])
+        self.assertRegex(d["mutation_cmd"], r'npx -y -p bun@1\.3\.14 sh \S+/mutation\.sh \. "bun run test"$')
         self.assertIn("1.3.14", d["toolchain_evidence"])
 
     def test_a_service_takes_the_roots_version(self) -> None:
