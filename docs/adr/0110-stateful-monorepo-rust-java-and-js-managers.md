@@ -1,6 +1,7 @@
 # ADR 0110 — Complex real-repo support: Rust, Java/Kotlin, JS package managers, monorepo discovery, and stateful plane drafting
 
 - Status: accepted (extends [ADR 0042](0042-gates-anywhere-init-and-the-toolchain-contract.md), [ADR 0100](0100-draft-the-plane-half-from-the-container.md), [ADR 0102](0102-more-stacks-go-typescript-python-fallbacks.md), [ADR 0106](0106-unknown-repository-corpus.md))
+- Amended by [ADR 0160](0160-one-contract-at-a-workspaces-root.md) (2027-01-02): a JavaScript workspace with several services gets one contract at its root instead of a refusal (§4), and Bun comes from npm on the workbench, at the project's version (§3, item 4)
 - Date: 2026-11-24
 - Milestone: P4 (Track 4)
 

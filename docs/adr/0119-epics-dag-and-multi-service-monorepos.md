@@ -1,6 +1,7 @@
 # ADR 0119 — Multi-Ticket Epics, `depends_on` DAG Scheduling, and Multi-Service Monorepos
 
 - Status: accepted (extends [ADR 0019](0019-control-plane-state-machine.md) §1/§2, [ADR 0053](0053-perimeters-never-overlap.md) §5, [ADR 0055](0055-the-spec-before-the-ticket.md) §4/§7, [ADR 0056](0056-mainline-without-a-queue.md) §3/§5, and [ADR 0110](0110-stateful-monorepo-rust-java-and-js-managers.md) §4)
+- Amended by [ADR 0160](0160-one-contract-at-a-workspaces-root.md) (2027-01-02): `workspace.json` no longer holds the repository's local path (§4)
 - Date: 2026-11-24
 - Milestone: M79
 

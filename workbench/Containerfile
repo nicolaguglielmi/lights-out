@@ -74,7 +74,10 @@ RUN set -eu; \
 ENV UV_LINK_MODE=copy \
     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=*
 
-RUN node --version && uv --version && gitleaks version && osv-scanner --version
+# pnpm and yarn on PATH through corepack, which node ships: a workspace's own
+# scripts call them by name (docs/adr/0160 §3).
+RUN corepack enable \
+ && node --version && uv --version && gitleaks version && osv-scanner --version
 
 
 FROM gates AS workbench

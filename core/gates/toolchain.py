@@ -202,6 +202,12 @@ PYTHON3_LAYER = ("RUN command -v python3 >/dev/null 2>&1 || { command -v apt-get
                  "&& rm -rf /var/lib/apt/lists/*; } || true\n")
 
 
+# A command that starts with `corepack pnpm` runs scripts that call `pnpm` by
+# its name: corepack's shims go on PATH, in the throwaway image only
+# (docs/adr/0160 §3). Without corepack or root the build goes on.
+COREPACK_LAYER = "RUN command -v corepack >/dev/null 2>&1 && corepack enable || true\n"
+
+
 def runners_need_python(contract):
     """True when the contract's runners/ hold a .py file."""
     runners = os.path.join(contract or "", "runners")
@@ -216,12 +222,13 @@ def literal(value):
     return value.replace("$", "$$")
 
 
-def image_files(ref, context, containerfile, test_root, mutation_lines, python3=False):
+def image_files(ref, context, containerfile, test_root, mutation_lines, python3=False, corepack=False):
     """(Containerfile, compose.yaml) of the throwaway image: build context the
     workload's root, nothing of the host mounted, the caches named volumes."""
     context, containerfile, test_root, mutation_lines = map(literal, (context, containerfile, test_root,
                                                                       mutation_lines))
-    cf = "FROM %s\n%sCOPY . /work\nWORKDIR /work\n" % (ref, PYTHON3_LAYER if python3 else "")
+    cf = "FROM %s\n%s%sCOPY . /work\nWORKDIR /work\n" % (
+        ref, PYTHON3_LAYER if python3 else "", COREPACK_LAYER if corepack else "")
     compose = """services:
   toolchain:
     build:
@@ -287,7 +294,8 @@ def image_run(ref, cmd, env, stdout):
         context = build_context(workload, env.get("WORKLOAD_CONTRACT", ""), os.path.join(tc, "context"))
         cf, yaml = image_files(ref, context, tc + "/Containerfile",
                                env.get("WORKLOAD_TEST_ROOT", ""), env.get("MUTATION_LINES", ""),
-                               python3=runners_need_python(env.get("WORKLOAD_CONTRACT", "")))
+                               python3=runners_need_python(env.get("WORKLOAD_CONTRACT", "")),
+                               corepack=bool(re.search(r"(^|[\s\"'])corepack\s", cmd)))
         for name, text in (("Containerfile", cf), ("compose.yaml", yaml)):
             with open(os.path.join(tc, name), "w", encoding="utf-8") as fh:
                 fh.write(text)

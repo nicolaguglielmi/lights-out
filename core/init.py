@@ -43,7 +43,10 @@ except ImportError:  # run as a script: core/ is sys.path[0]
     import resolved_lock
 
 WORKBENCH_PYTHON = (3, 13)
-WORKBENCH_NODE = 24
+# The full version, workbench/Containerfile's NODE_VERSION: a range can name a
+# minor (docs/adr/0160 §6).
+WORKBENCH_NODE_VERSION = (24, 21, 0)
+WORKBENCH_NODE = WORKBENCH_NODE_VERSION[0]
 # The images a runtime the workbench does not admit gets (docs/adr/0042
 # resolved 8): astral's uv images carry a Python and uv; node's carry
 # node, npm and procps (Stryker's command runner needs `ps`; the slim
@@ -135,8 +138,10 @@ def python_admits(spec, version):
     return True
 
 
-def node_admits(range_text, major):
-    """True when the npm semver range admits node `major`.x.
+def node_admits(range_text, node):
+    """True when the npm semver range admits NODE: a full version, or a major,
+    which stands for its newest release, what the image's tag gives
+    (docs/adr/0160 §6).
 
     Comparators (>=, >, <=, <, =, bare), caret, tilde, x-ranges, hyphen
     ranges, space-joined ANDs and || ORs; a range init does not understand
@@ -145,7 +150,7 @@ def node_admits(range_text, major):
     range_text = range_text.strip()
     if not range_text or range_text == "*":
         return True
-    version = (major, 0, 0)
+    version = node if isinstance(node, tuple) else (node, sys.maxsize, 0)
 
     def one(comparator):
         comparator = comparator.strip()
@@ -169,7 +174,7 @@ def node_admits(range_text, major):
         if op == ">":
             return _cmp(version, v + (0,) * (3 - len(v))) > 0 if not wild else version[: len(v)] > v
         if op == "<=":
-            return _cmp(version, v) <= 0
+            return version[: len(v)] <= v
         if op == "<":
             return _cmp(version, v) < 0
         raise ValueError(comparator)
@@ -439,6 +444,10 @@ def infer(repo, service=None):
     resolved_service = stacks.normalize_service(repo, service)
     if not resolved_service:
         kind, services, is_virtual = stacks.discover_workspace_services(repo)
+        if len(services) > 1 and kind in stacks.NODE_WORKSPACES:
+            # One contract at the root, with the suite the root declares; no
+            # service is guessed (docs/adr/0160 §1).
+            return stacks.infer_node_workspace(repo, kind, services, runners_dir=".lights-out/runners")
         if len(services) > 1:
             raise Undraftable(
                 f"{kind} detected with multiple services ({', '.join(services)}): "

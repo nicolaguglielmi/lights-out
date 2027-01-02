@@ -291,7 +291,7 @@ class JsPackageManagersTest(unittest.TestCase):
             d = init.infer(repo)
             self.assertEqual(d["stack"], "typescript")
             self.assertEqual(d["lockfiles"], "bun.lock")
-            self.assertEqual(d["toolchain"], "docker.io/oven/bun:1")
+            self.assertEqual(d["toolchain"], "workbench")  # docs/adr/0160 §4
             self.assertIn("bun", d["test_cmd"])
             self.assertIn("--frozen-lockfile", d["test_cmd"])
 

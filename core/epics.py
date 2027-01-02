@@ -753,7 +753,6 @@ def build_workspace_manifest(repo_dir, out_dir=None, stacks_dir="stacks", today=
         "schema": WORKSPACE_SCHEMA,
         "kind": kind or "single-service",
         "virtual_root": bool(is_virtual),
-        "repo": repo_abs,
         "commit": commit,
         "today": today_str,
         "baseline_mode": baseline_mode,

@@ -37,6 +37,9 @@ RUBY_TEST_PATHS = (
 JAVASCRIPT_TEST_PATHS = "test/*:*/test/*:*.test.*:*-test.*:*_test.*"
 TYPESCRIPT_TEST_PATHS = "test/*:*/test/*:*.test.*:*.spec.*:*-test.*:*_test.*"
 
+# The kinds discover_workspace_services gives a JavaScript workspace (docs/adr/0160 §1).
+NODE_WORKSPACES = ("package.json workspaces", "pnpm-workspace.yaml")
+
 _GO_SKIP_DIRS = {"vendor", "testdata"}
 _RUST_SKIP_DIRS = {"target", "tests", "benches", "examples"}
 _JAVA_SKIP_DIRS = {"target", "build", "out", ".gradle", "test"}
@@ -375,9 +378,65 @@ def _has_npm_workspaces(workspace_root):
         return False
 
 
+def _is_node_workspace(root):
+    """True when ROOT declares a JavaScript workspace: package.json's or pnpm's."""
+    return _has_npm_workspaces(root) or os.path.isfile(os.path.join(root, "pnpm-workspace.yaml"))
+
+
+def _bun(package_json, workspace_root=None):
+    """(the bun package to run, where its version comes from): packageManager's
+    exact version, the package's own or the workspace root's, else the newest
+    1.x (docs/adr/0160 §4)."""
+    declared = [(package_json, "package.json")]
+    if workspace_root:
+        try:
+            with open(os.path.join(workspace_root, "package.json"), encoding="utf-8") as fh:
+                declared.append((json.load(fh), "the root package.json"))
+        except (OSError, ValueError):
+            pass
+    for pkg, where in declared:
+        m = re.match(r"bun@(\d+\.\d+\.\d+[0-9A-Za-z.-]*)", str(pkg.get("packageManager") or ""))
+        if m:
+            return f"bun@{m.group(1)}", f"packageManager in {where}"
+    return "bun@1", "no packageManager names a version, so the newest 1.x"
+
+
+def _declared_suite(scripts):
+    """The script that runs a workspace's tests: `test`, unless it is npm's
+    placeholder, else `test:unit`; None when neither is declared
+    (docs/adr/0160 §1)."""
+    if str(scripts.get("test") or "").strip() and scripts["test"] != NPM_PLACEHOLDER_TEST:
+        return "test"
+    return "test:unit" if str(scripts.get("test:unit") or "").strip() else None
+
+
+def _no_suite(scripts):
+    """What a package.json without a suite says of its scripts, for a refusal."""
+    found = sorted(s for s in scripts if s.startswith("test"))
+    return (
+        "declares no suite init can run, neither scripts.test nor scripts.test:unit "
+        f"(test scripts found: {', '.join(found) or 'none'})"
+    )
+
+
+def _services_with_a_suite(repo, services):
+    """The services whose own package.json declares a suite: the ones
+    INIT_SERVICE can target."""
+    out = []
+    for service in services:
+        try:
+            with open(os.path.join(repo, service, "package.json"), encoding="utf-8") as fh:
+                scripts = json.load(fh).get("scripts") or {}
+        except (OSError, ValueError):
+            continue
+        if _declared_suite(scripts):
+            out.append(service)
+    return out
+
+
 def _node_toolchain(package_json):
     engines = (package_json.get("engines", {}) or {}).get("node", "")
-    if init.node_admits(engines, init.WORKBENCH_NODE):
+    if init.node_admits(engines, init.WORKBENCH_NODE_VERSION):
         toolchain = "workbench"
         evidence = (
             f"engines.node = {engines!r} admits the workbench's node {init.WORKBENCH_NODE}; set an image to run elsewhere"
@@ -393,7 +452,7 @@ def _node_toolchain(package_json):
         )
     toolchain = f"docker.io/library/node:{chosen}"
     evidence = (
-        f"engines.node = {engines!r} does not admit the workbench's node {init.WORKBENCH_NODE}; "
+        f"engines.node = {engines!r} does not admit the workbench's node {'.'.join(map(str, init.WORKBENCH_NODE_VERSION))}; "
         f"the official node {chosen} image, a tag: pin it by digest before committing"
     )
     return toolchain, evidence
@@ -414,20 +473,51 @@ def _yarn_install_cmd(lockfile_path):
 NPM_PLACEHOLDER_TEST = 'echo "Error: no test specified" && exit 1'
 
 
-def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=None):
+def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=None, workspace=None):
+    """The contract of one package, or with WORKSPACE = (kind, services) the
+    one contract at the root of a JavaScript workspace (docs/adr/0160 §1)."""
     repo = os.fspath(repo)
     pkg_path = os.path.join(repo, "package.json")
     if not os.path.isfile(pkg_path):
         raise init.Undraftable(f"package.json is required for {stack_name}")
-    if stack_name == "typescript" and not os.path.isfile(os.path.join(repo, "tsconfig.json")):
+    if stack_name == "typescript" and not workspace and not os.path.isfile(os.path.join(repo, "tsconfig.json")):
         raise init.Undraftable("package.json and tsconfig.json are both required for typescript")
 
     with open(pkg_path, encoding="utf-8") as fh:
         package_json = json.load(fh)
 
+    scripts = package_json.get("scripts", {}) or {}
+    in_workspace = bool(workspace or (workspace_root and _is_node_workspace(workspace_root)))
+    script = _declared_suite(scripts) if in_workspace else ("test" if "test" in scripts else None)
+    if in_workspace and script is None:
+        # Never `node --test` here: on the workspaces measured it was red, or
+        # green with no test run (docs/adr/0160 §2).
+        if workspace:
+            own = _services_with_a_suite(repo, workspace[1])
+            raise init.Undraftable(
+                f"{workspace[0]} with {len(workspace[1])} services: the root package.json {_no_suite(scripts)}. "
+                "Add a scripts.test there that runs the repository's tests"
+                + (
+                    f", or set INIT_SERVICE=<service> to judge one that declares its own: {', '.join(own)}"
+                    if own
+                    else f"; INIT_SERVICE=<service> has nothing to run either, no service declares a suite: {', '.join(workspace[1])}"
+                )
+            )
+        raise init.Undraftable(
+            f"{os.path.relpath(repo, workspace_root)}/package.json {_no_suite(scripts)}. Add a scripts.test there, or "
+            "leave INIT_SERVICE unset for one contract at the root"
+        )
+
     lockfile, lock_path, lock_at_root = _detect_js_lockfile(repo, package_json, workspace_root=workspace_root)
-    src = next((c for c in ("src", "lib") if os.path.isdir(os.path.join(repo, c))), None)
-    src_evidence = f"{src}/ exists at the root"
+    if workspace:
+        src = "."
+        src_evidence = (
+            f"{workspace[0]} with {len(workspace[1])} services: the whole repository, since its suite runs at the root; "
+            "the runners leave out tests, node_modules and the contract directory"
+        )
+    else:
+        src = next((c for c in ("src", "lib") if os.path.isdir(os.path.join(repo, c))), None)
+        src_evidence = f"{src}/ exists at the root"
     if src is None and stack_name == "javascript":
         # npm's own rule: package.json's main, index.js when it names none
         # (docs/adr/0143 §5). TypeScript's main is normally build output.
@@ -445,8 +535,6 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
         )
     src_dir = "." if src == "." else src + "/"
 
-    scripts = package_json.get("scripts", {}) or {}
-    has_test_script = "test" in scripts
     # npm's placeholder fails by design: the project declares no tests. It is
     # not replaced (docs/adr/0143 §5); init names it if the baseline fails
     # (docs/adr/0150 §2).
@@ -456,6 +544,7 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
         else None
     )
 
+    with_tool = ""
     if lockfile == "package-lock.json":
         if lock_at_root and workspace_root:
             install_cmd = f"npm ci --prefix {posixpath.relpath(workspace_root, repo)}"
@@ -463,28 +552,30 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
             install_cmd = "npm ci --workspaces=false"
         else:
             install_cmd = "npm ci"
-        suite = "npm test" if has_test_script else "node --test"
+        suite = {"test": "npm test", None: "node --test"}.get(script, f"npm run {script}")
         toolchain, toolchain_evidence = _node_toolchain(package_json)
     elif lockfile == "pnpm-lock.yaml":
         install_cmd = "corepack pnpm install --frozen-lockfile"
-        suite = "corepack pnpm test" if has_test_script else "node --test"
+        suite = {"test": "corepack pnpm test", None: "node --test"}.get(script, f"corepack pnpm run {script}")
         toolchain, toolchain_evidence = _node_toolchain(package_json)
     elif lockfile == "yarn.lock":
         install_cmd = _yarn_install_cmd(lock_path)
-        suite = "corepack yarn test" if has_test_script else "node --test"
+        suite = {"test": "corepack yarn test", None: "node --test"}.get(script, f"corepack yarn run {script}")
         toolchain, toolchain_evidence = _node_toolchain(package_json)
     else:  # bun.lock
-        install_cmd = "bun install --frozen-lockfile"
-        suite = "bun run test" if has_test_script else "bun test"
-        toolchain = "docker.io/oven/bun:1"
-        toolchain_evidence = (
-            "bun.lock uses the Bun runtime; the official oven/bun:1 image, a tag: "
-            "pin it by digest before committing (workbench has no bun binary)"
-        )
+        # Bun from npm, at the version the project names, on the workbench:
+        # the runners need node and npm, which the bun image has not
+        # (docs/adr/0160 §4).
+        bun, bun_evidence = _bun(package_json, workspace_root)
+        with_tool = f"npx -y -p {bun} "
+        install_cmd = f"{with_tool}bun install --frozen-lockfile"
+        suite = f"bun run {script}" if script else "bun test"
+        toolchain, toolchain_evidence = _node_toolchain(package_json)
+        toolchain_evidence += f"; bun.lock: npx brings {bun} ({bun_evidence})"
 
-    test_cmd = f"{install_cmd} && {suite}"
-    if has_test_script:
-        test_evidence = f"package.json scripts.test = {scripts['test']!r}, after locked install ({lockfile})"
+    test_cmd = f"{install_cmd} && {with_tool}{suite}"
+    if script:
+        test_evidence = f"package.json scripts.{script} = {scripts[script]!r}, after locked install ({lockfile})"
     elif lockfile == "bun.lock":
         test_evidence = "package.json has no scripts.test: bun test after locked install (bun.lock)"
     else:
@@ -521,9 +612,10 @@ def _infer_node_project(repo, stack_name, runners_dir="runners", workspace_root=
         "test_cmd_evidence": test_evidence,
         "sast_cmd": f"sh {runners_dir}/sast.sh {src}",
         "sast_cmd_evidence": sast_evidence,
-        "mutation_cmd": f'{install_cmd} && sh {runners_dir}/mutation.sh {src} "{suite}"',
+        "mutation_cmd": f'{install_cmd} && {with_tool}sh {runners_dir}/mutation.sh {src} "{suite}"',
         "mutation_cmd_evidence": mut_evidence,
-        "scope_paths": [src_dir] + ([tests_dir + "/"] if tests_dir and src_dir != "." else []),
+        "scope_paths": sorted({s.split("/")[0] + "/" for s in workspace[1]}) if workspace
+        else [src_dir] + ([tests_dir + "/"] if tests_dir and src_dir != "." else []),
         "tests_sentence": f"From the repository root, `{test_cmd}`. Use exactly this command.",
         "no_tests_evidence": no_tests_evidence,
     }
@@ -537,6 +629,15 @@ def infer_javascript(repo, runners_dir="runners", workspace_root=None):
 def infer_typescript(repo, runners_dir="runners", workspace_root=None):
     """Infer contract metadata for a TypeScript repository."""
     return _infer_node_project(repo, "typescript", runners_dir=runners_dir, workspace_root=workspace_root)
+
+
+def infer_node_workspace(repo, kind, services, runners_dir="runners"):
+    """One contract at the root of a JavaScript workspace: the suite the root
+    declares, over the whole repository (docs/adr/0160 §1)."""
+    typed = any(os.path.isfile(os.path.join(repo, d, "tsconfig.json")) for d in (".", *services))
+    return _infer_node_project(
+        repo, "typescript" if typed else "javascript", runners_dir=runners_dir, workspace=(kind, services)
+    )
 
 
 def _poetry_to_pep440(spec):

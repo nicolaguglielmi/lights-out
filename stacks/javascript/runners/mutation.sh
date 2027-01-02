@@ -44,8 +44,13 @@ if [ ! -x "$prefix/node_modules/.bin/stryker" ]; then
   (cd "$prefix" && npm ci --no-audit --no-fund --loglevel=error) >&2
 fi
 
+# Stryker's sandbox sits in the directory the command runs from, so that a
+# workspace's packages, installed at the repository's root, resolve from it
+# (docs/adr/0160 §5); what a killed run left is removed before the suite runs.
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+sandbox=.lights-out-stryker
+trap 'rm -rf "$work" "$sandbox"' EXIT
+rm -rf "$sandbox"
 
 # The clean run, timed: a red suite is not a mutation score, and the
 # timeout comes from this measurement.
@@ -58,10 +63,10 @@ elapsed=$(( $(date +%s) - start ))
 [ "$elapsed" -ge 1 ] || elapsed=1
 timeout_ms=$(( elapsed * 10 * 1000 ))
 
-MUTATION_LINES="${MUTATION_LINES:-}" node - "$work" "$src" "$test_cmd" "$timeout_ms" <<'JS' >&2
+MUTATION_LINES="${MUTATION_LINES:-}" node - "$work" "$src" "$test_cmd" "$timeout_ms" "$sandbox" <<'JS' >&2
 const fs = require("node:fs");
 const path = require("node:path");
-const [work, src, testCmd, timeoutMs] = process.argv.slice(2);
+const [work, src, testCmd, timeoutMs, sandbox] = process.argv.slice(2);
 const lines = (process.env.MUTATION_LINES || "").trim();
 let mutate;
 if (lines && lines !== "all") {
@@ -99,7 +104,7 @@ const config = {
   mutate,
   reporters: ["json"],
   jsonReporter: { fileName: path.join(work, "mutation.json") },
-  tempDirName: path.join(work, "stryker-tmp"),
+  tempDirName: sandbox,
   cleanTempDir: "always",
   timeoutMS: Number(timeoutMs),
   timeoutFactor: 1,
@@ -116,7 +121,15 @@ if [ -f "$work/none" ]; then
   exit 0
 fi
 
-"$prefix/node_modules/.bin/stryker" run "$work/stryker.json" >&2
+# Never a file git sees.
+mkdir "$sandbox"
+printf '*\n' > "$sandbox/.gitignore"
+
+# The mutant a run tests is named in its environment: a task runner that hides
+# undeclared variables, or replays a cached result, would report every mutant
+# as survived (docs/adr/0160 §5).
+TURBO_FORCE=true TURBO_ENV_MODE=loose NX_SKIP_NX_CACHE=true \
+  "$prefix/node_modules/.bin/stryker" run "$work/stryker.json" >&2
 
 [ -f "$work/mutation.json" ] || { printf 'mutation.sh: Stryker left no JSON report; not a mutation score\n' >&2; exit 1; }
 node "$here/score.mjs" "$work/mutation.json"

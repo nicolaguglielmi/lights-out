@@ -26,8 +26,13 @@ if [ ! -x "$prefix/node_modules/.bin/stryker" ]; then
   (cd "$prefix" && npm ci --no-audit --no-fund --loglevel=error) >&2
 fi
 
+# Stryker's sandbox sits in the directory the command runs from, so that a
+# workspace's packages, installed at the repository's root, resolve from it
+# (docs/adr/0160 §5); what a killed run left is removed before the suite runs.
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+sandbox=.lights-out-stryker
+trap 'rm -rf "$work" "$sandbox"' EXIT
+rm -rf "$sandbox"
 
 start=$(date +%s)
 if ! sh -c "$test_cmd" >&2; then
@@ -38,10 +43,10 @@ elapsed=$(( $(date +%s) - start ))
 [ "$elapsed" -ge 1 ] || elapsed=1
 timeout_ms=$(( elapsed * 10 * 1000 ))
 
-MUTATION_LINES="${MUTATION_LINES:-}" node - "$work" "$src" "$test_cmd" "$timeout_ms" <<'JS' >&2
+MUTATION_LINES="${MUTATION_LINES:-}" node - "$work" "$src" "$test_cmd" "$timeout_ms" "$sandbox" <<'JS' >&2
 const fs = require("node:fs");
 const path = require("node:path");
-const [work, src, testCmd, timeoutMs] = process.argv.slice(2);
+const [work, src, testCmd, timeoutMs, sandbox] = process.argv.slice(2);
 const lines = (process.env.MUTATION_LINES || "").trim();
 let mutate;
 if (lines && lines !== "all") {
@@ -54,18 +59,21 @@ if (lines && lines !== "all") {
       if (range) mutate.push(`${file}:${range}`);
     }
   }
+  // As the javascript runner does (docs/adr/0143 §5): a changed file that is
+  // not code, a declaration, a test, node_modules or the contract is not a
+  // mutant, and its range never reaches Stryker.
+  const notOurs = /(^|\/)(node_modules|\.lights-out|test|tests|__tests__)\/|[.\-_](test|spec)\.[^/]*:|\.d\.[cm]?ts:/;
+  mutate = mutate.filter((m) => /\.([cm]?[jt]s|[jt]sx):/.test(m) && !notOurs.test(m.replace(/^\.\//, "")));
 } else {
-  mutate = [
-    `${src}/**/*.ts`,
-    `${src}/**/*.tsx`,
-    `${src}/**/*.mts`,
-    `${src}/**/*.cts`,
-    `!${src}/**/*.d.ts`,
-    `!${src}/**/*.test.*`,
-    `!${src}/**/*.spec.*`,
-    `!${src}/**/*-test.*`,
-    `!${src}/**/*_test.*`,
-  ];
+  const base = src === "." ? "" : `${src}/`;
+  mutate = [`${base}**/*.ts`, `${base}**/*.tsx`, `${base}**/*.mts`, `${base}**/*.cts`,
+    "!**/*.d.ts", "!**/*.d.mts", "!**/*.d.cts",
+    "!**/node_modules/**", "!.lights-out/**", "!**/test/**", "!**/tests/**", "!**/__tests__/**",
+    "!**/*.test.*", "!**/*.spec.*", "!**/*-test.*", "!**/*_test.*"];
+}
+if (mutate.length === 0) {
+  fs.writeFileSync(path.join(work, "none"), "");
+  process.exit(0);
 }
 const config = {
   testRunner: "command",
@@ -73,7 +81,7 @@ const config = {
   mutate,
   reporters: ["json"],
   jsonReporter: { fileName: path.join(work, "mutation.json") },
-  tempDirName: path.join(work, "stryker-tmp"),
+  tempDirName: sandbox,
   cleanTempDir: "always",
   timeoutMS: Number(timeoutMs),
   timeoutFactor: 1,
@@ -83,8 +91,21 @@ const config = {
 };
 fs.writeFileSync(path.join(work, "stryker.json"), JSON.stringify(config, null, 2));
 JS
+if [ -f "$work/none" ]; then
+  printf 'mutation.sh: no TypeScript line in MUTATION_LINES; nothing to mutate\n' >&2
+  printf '{"total": 0, "killed": 0, "survived": 0, "score": null}\n'
+  exit 0
+fi
 
-"$prefix/node_modules/.bin/stryker" run "$work/stryker.json" >&2
+# Never a file git sees.
+mkdir "$sandbox"
+printf '*\n' > "$sandbox/.gitignore"
+
+# The mutant a run tests is named in its environment: a task runner that hides
+# undeclared variables, or replays a cached result, would report every mutant
+# as survived (docs/adr/0160 §5).
+TURBO_FORCE=true TURBO_ENV_MODE=loose NX_SKIP_NX_CACHE=true \
+  "$prefix/node_modules/.bin/stryker" run "$work/stryker.json" >&2
 
 [ -f "$work/mutation.json" ] || { printf 'mutation.sh: Stryker left no JSON report; not a mutation score\n' >&2; exit 1; }
 node "$here/score.mjs" "$work/mutation.json"

@@ -1,4 +1,5 @@
-"""The javascript mutation runner at scope `.` (docs/adr/0143 §5, M100).
+"""The javascript and typescript mutation runners at scope `.`, and where
+they keep Stryker's sandbox (docs/adr/0143 §5, M100; docs/adr/0160 §5, M116).
 
 Spec: a JavaScript repository with no `src/` or `lib/` is drafted with the
 directory of package.json's `main`, or of `index.js`, as its scope, and a
@@ -14,6 +15,10 @@ out, and `ignorePatterns`), and a path is judged left out unless a pattern
 would take it under both readings of a leading dot: a directory such as
 `.lights-out` is left out by the matcher's own rule or by the runner's, and
 the test does not say which.
+
+The sandbox is in the directory the command runs from, hidden from git, and
+gone when the runner ends; what a killed run left is gone before the suite
+runs. The task runners' caches are off and their variables pass through.
 
 Not covered here: the SAST runner, whose exclusions may sit in the config
 eslint reads and not in what it is called with.
@@ -32,10 +37,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "stacks" / "javascript" / "runners" / "mutation.sh"
+TYPESCRIPT_RUNNER = ROOT / "stacks" / "typescript" / "runners" / "mutation.sh"
 
 FAKE_STRYKER = """#!/usr/bin/env node
 const fs = require("node:fs");
 const config = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const ignored = `${config.tempDirName}/.gitignore`;
+config.seen = {
+  sandbox: fs.readdirSync("."),
+  ignore: fs.existsSync(ignored) ? fs.readFileSync(ignored, "utf8") : null,
+  env: ["TURBO_FORCE", "TURBO_ENV_MODE", "NX_SKIP_NX_CACHE"].map((k) => process.env[k] ?? null),
+};
 fs.writeFileSync(process.env.FAKE_STRYKER_CONFIG, JSON.stringify(config));
 fs.writeFileSync(config.jsonReporter.fileName, JSON.stringify({ files: {} }));
 """
@@ -114,7 +126,7 @@ def _taken(config: dict, path: str, dot: bool) -> bool:
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not on PATH")
-class MutationRunnerAtScopeDotTest(unittest.TestCase):
+class RunnerCase(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="js-scope-")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -130,7 +142,11 @@ class MutationRunnerAtScopeDotTest(unittest.TestCase):
         stryker.chmod(0o755)
         self.config = self.tmp / "config.json"
 
-    def run_runner(self, scope: str, lines: str | None = None) -> dict:
+    runner = RUNNER
+
+    def run_runner(self, scope: str, lines: str | None = None, suite: str = "true") -> dict | None:
+        """What Stryker was given, or None when the runner did not start it."""
+        self.config.unlink(missing_ok=True)
         env = {
             "PATH": os.environ["PATH"],
             "HOME": str(self.tmp),
@@ -140,12 +156,15 @@ class MutationRunnerAtScopeDotTest(unittest.TestCase):
         if lines is not None:
             env["MUTATION_LINES"] = lines
         done = subprocess.run(
-            ["sh", str(RUNNER), scope, "true"], cwd=self.repo, env=env, capture_output=True, text=True, check=False, timeout=120
+            ["sh", str(self.runner), scope, suite], cwd=self.repo, env=env, capture_output=True, text=True, check=False, timeout=120
         )
         self.assertEqual(done.returncode, 0, f"stdout: {done.stdout!r} stderr: {done.stderr!r}")
         self.assertEqual(len(done.stdout.splitlines()), 1, done.stdout)
-        return json.loads(self.config.read_text(encoding="utf-8"))
+        self.score = json.loads(done.stdout)
+        return json.loads(self.config.read_text(encoding="utf-8")) if self.config.exists() else None
 
+
+class MutationRunnerAtScopeDotTest(RunnerCase):
     def test_the_whole_module_is_mutated_but_its_tests_and_what_is_not_its_own(self) -> None:
         config = self.run_runner(".")
         for path in JAVASCRIPT:
@@ -190,6 +209,86 @@ class MutationRunnerAtScopeDotTest(unittest.TestCase):
         self.assertFalse(_taken(config, "index.js", True), "a file outside the scope is mutated")
         config = self.run_runner("lib", "lib/helper.js=3-4")
         self.assertEqual(config["mutate"], ["lib/helper.js:3-4"])
+
+
+class TypeScriptRunnerAtScopeDotTest(RunnerCase):
+    """docs/adr/0160 §5: the typescript runner takes the scope `.` too."""
+
+    runner = TYPESCRIPT_RUNNER
+    FILES = {
+        "index.ts": "export const a = 1;\n",
+        "packages/ui/src/view.tsx": "export const b = 1;\n",
+        "packages/api/src/server.mts": "export const c = 1;\n",
+        "packages/api/src/old.cts": "export const d = 1;\n",
+        "packages/api/src/types.d.ts": "export type T = 1;\n",
+        "packages/api/src/server.test.ts": "test('x', () => {});\n",
+        "packages/api/src/server.spec.ts": "test('x', () => {});\n",
+        "packages/api/src/__tests__/all.ts": "test('x', () => {});\n",
+        "packages/api/test/all.ts": "test('x', () => {});\n",
+        "packages/api/node_modules/dep/index.ts": "export const e = 1;\n",
+        ".lights-out/runners/x.ts": "export {};\n",
+    }
+    CODE = ("index.ts", "packages/ui/src/view.tsx", "packages/api/src/server.mts", "packages/api/src/old.cts")
+
+    def setUp(self) -> None:
+        super().setUp()
+        for rel, text in self.FILES.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(text, encoding="utf-8")
+
+    def test_the_whole_module_is_mutated_but_its_tests_and_what_is_not_its_own(self) -> None:
+        config = self.run_runner(".")
+        for path in self.FILES:
+            taken = [_taken(config, path, dot) for dot in (True, False)]
+            self.assertEqual(all(taken), path in self.CODE, f"{path}: {config['mutate']}")
+
+    def test_the_same_with_all_lines_named_and_with_a_trailing_slash(self) -> None:
+        for scope, lines in ((".", "all"), ("./", None)):
+            with self.subTest(scope=scope, lines=lines):
+                self.assertTrue(_taken(self.run_runner(scope, lines), "index.ts", True))
+
+    def test_changed_lines_in_files_that_are_not_javascript_or_not_its_own_are_ignored(self) -> None:
+        config = self.run_runner(".", " ".join(f"{p}=1-2" for p in (*self.FILES, "README.md", "package.json", "lib/helper.js")))
+        self.assertEqual(sorted(config["mutate"]), sorted(f"{p}:1-2" for p in (*self.CODE, "lib/helper.js")))
+
+    def test_a_directory_scope_is_what_it_was(self) -> None:
+        config = self.run_runner("packages/api/src")
+        self.assertTrue(_taken(config, "packages/api/src/server.mts", True))
+        self.assertFalse(_taken(config, "index.ts", True), "a file outside the scope is mutated")
+
+
+class SandboxTest(RunnerCase):
+    """docs/adr/0160 §5, for both runners."""
+
+    def each(self):
+        for runner, line in ((RUNNER, "index.js=1-1"), (TYPESCRIPT_RUNNER, "src/a.ts=1-1")):
+            self.runner = runner
+            with self.subTest(runner=runner.parts[-3]):
+                yield line
+
+    def test_the_sandbox_is_where_the_command_runs_hidden_from_git_and_gone_after(self) -> None:
+        for line in self.each():
+            config = self.run_runner(".", line)
+            where = config["tempDirName"]
+            self.assertEqual(Path(where).name, where, "not in the directory the command runs from")
+            self.assertEqual((config["seen"]["ignore"] or "").split(), ["*"])
+            self.assertFalse((self.repo / where).exists(), "the sandbox was left behind")
+
+    def test_what_a_killed_run_left_is_gone_before_the_suite_runs(self) -> None:
+        for line in self.each():
+            where = self.run_runner(".", line)["tempDirName"]
+            (self.repo / where / "sandbox-1").mkdir(parents=True)
+            self.run_runner(".", line, suite=f"test ! -e {where}")
+            self.assertFalse((self.repo / where).exists())
+
+    def test_task_runners_pass_the_mutant_on_and_replay_nothing(self) -> None:
+        for line in self.each():
+            self.assertEqual(self.run_runner(".", line)["seen"]["env"], ["true", "loose", "true"])
+
+    def test_no_code_among_the_changed_lines_is_no_mutant_and_no_stryker(self) -> None:
+        for _ in self.each():
+            self.assertIsNone(self.run_runner(".", "README.md=1-1 test/index.js=1-2"))
+            self.assertEqual(self.score["total"], 0)
 
 
 if __name__ == "__main__":

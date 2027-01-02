@@ -298,7 +298,21 @@ NO-GO that names the socket. It never falls back to the workbench.
 
 ### What init infers, and from what
 
-- **The stack & monorepo root.** Set `INIT_SERVICE=<subdir>` to target a sub-service inside a monorepo (ambiguous multi-service roots refuse cleanly until `INIT_SERVICE=` is set; [ADR 0110](adr/0110-stateful-monorepo-rust-java-and-js-managers.md)). Under the selected root, `init` infers Python (`uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, or pinned `requirements.txt`, else a lock it resolves, [ADR 0156](adr/0156-python-without-a-lockfile.md)), JavaScript (`package.json` with `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`), TypeScript (`tsconfig.json`), Go (`go.mod` + `go.sum`), Rust (`Cargo.toml` + `Cargo.lock`), or Java (Maven/Gradle with lockfiles/wrappers; `workloads/minimal-rust/`, `workloads/minimal-java/`). Missing lockfiles or binary `bun.lockb` fail closed naming the exact fix.
+- **The stack & monorepo root.** A JavaScript or TypeScript workspace gets one contract at its root, see the next point. Elsewhere, set `INIT_SERVICE=<subdir>` to target a sub-service inside a monorepo: a root with several services refuses until it is set ([ADR 0110](adr/0110-stateful-monorepo-rust-java-and-js-managers.md)). Under the selected root, `init` infers Python (`uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, or pinned `requirements.txt`, else a lock it resolves, [ADR 0156](adr/0156-python-without-a-lockfile.md)), JavaScript (`package.json` with `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, or `bun.lock`), TypeScript (`tsconfig.json`), Go (`go.mod` + `go.sum`), Rust (`Cargo.toml` + `Cargo.lock`), or Java (Maven/Gradle with lockfiles/wrappers; `workloads/minimal-rust/`, `workloads/minimal-java/`). Missing lockfiles or binary `bun.lockb` fail closed naming the exact fix.
+- **A JavaScript workspace.** When the root has `workspaces` in
+  `package.json`, or a `pnpm-workspace.yaml`, the suite is the root's
+  `scripts.test`, else its `scripts.test:unit`, over the whole repository
+  (scope `.`). With neither, init refuses and lists the test scripts it
+  found: add a `test` that runs the repository's tests, or set
+  `INIT_SERVICE=<subdir>` for a service that declares its own. It never
+  drafts `node --test` there. A suite that takes many minutes leaves the
+  mutation gate with no baseline, and a change is then refused until you
+  measure one; try `--baseline-mode incremental`
+  ([ADR 0160](adr/0160-one-contract-at-a-workspaces-root.md)).
+- **The JavaScript package manager.** `pnpm` and `yarn` come through
+  corepack, at the version `packageManager` names, and your scripts can call
+  them by name. Bun comes from npm, at the version in `packageManager`, else
+  the newest 1.x, on the workbench: no engine is needed for it.
 - **The scope for Go and JavaScript.** For Go it is `.`: the module, every
   package below `go.mod`. For JavaScript without `src/` or `lib/` it is the
   directory of `package.json`'s `main`, or of `index.js` if that file is

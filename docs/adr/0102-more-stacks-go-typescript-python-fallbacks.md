@@ -4,6 +4,7 @@
 - Amended by [ADR 0148](0148-a-go-mutant-runs-the-test-packages-that-link-it.md) (2026-12-22): the Go runner selects test packages, each under its own timeout (§2)
 - Amended by [ADR 0147](0147-sampled-baseline-over-the-repositorys-own-code.md) (2026-12-21): the Go runner leaves generated files out of a whole-scope run, draws a sample on request and runs in shards
 - Amended by [ADR 0156](0156-python-without-a-lockfile.md) (2026-12-30): `pdm.lock` and `Pipfile.lock` are used as they are, after `uv.lock` and `poetry.lock`; an unpinned `requirements.txt` and a `pyproject.toml` with no lock are no longer refused: init resolves a lock into the contract and says so (§1)
+- Amended by [ADR 0160](0160-one-contract-at-a-workspaces-root.md) (2027-01-02): the TypeScript mutation runner takes the scope `.`, and keeps Stryker's sandbox in the directory it runs from
 - Date: 2026-11-24
 - Milestone: M71
 

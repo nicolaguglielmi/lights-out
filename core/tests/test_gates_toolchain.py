@@ -397,6 +397,20 @@ class Python3InTheThrowawayImage(Tmp):
                 text = self.containerfile(runners)
                 self.assertEqual(text, "FROM %s\nCOPY . /work\nWORKDIR /work\n" % self.IMAGE)
 
+    def test_a_command_that_goes_through_corepack_gets_its_shims(self):
+        """docs/adr/0160 §3: a workspace's scripts call `pnpm` by its name."""
+        out = self.dir + "/corepack.containerfile"
+        for cmd in ("corepack pnpm install && corepack pnpm test", "sh runners/mutation.sh . \"corepack pnpm test\""):
+            with self.subTest(cmd=cmd):
+                self.run_cmd(cmd, TOOLCHAIN_IMAGE=self.IMAGE, FAKE_CONTAINERFILE=out)
+                with open(out) as fh:
+                    kinds = self.instructions(fh.read())
+                before = [body for word, body in kinds[:[w for w, _ in kinds].index("COPY")] if word == "RUN"]
+                self.assertTrue(any("corepack enable" in body for body in before), kinds)
+        self.run_cmd("npm ci && npm test", TOOLCHAIN_IMAGE=self.IMAGE, FAKE_CONTAINERFILE=out)
+        with open(out) as fh:
+            self.assertNotIn("corepack", fh.read())
+
     def test_it_is_the_image_form_that_changes_not_the_compose_form(self):
         """The compose form builds the contract's own service: its Containerfile is the project's."""
         d = self.wl + "/.contract/runners"
