@@ -302,6 +302,73 @@ exit 0
         self.assertNotIn("did not build", line.lower())
 
 
+class TheDemoStartsThePlaneOnceTests(unittest.TestCase):
+    """docs/adr/0093 §3, amended 2027-01-02: `make e2e` on its own brings the
+    plane up first; in `make demo` the plane is up by then, whoever started it,
+    and no stage starts it, builds it or publishes its image a second time.
+
+    The make of this test logs each target it is asked for and whether it was
+    told the plane is up; the adapters and the audit are left to fail or not,
+    since what each stage asks for is what is under test."""
+
+    def setUp(self) -> None:
+        if not shutil.which("make"):
+            self.skipTest("make is required")
+        self.base = Path(tempfile.mkdtemp(prefix="plane-once-")).resolve()
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.log = self.base / "make.log"
+        self.make = self.base / "make"
+        self.make.write_text(
+            f"""#!/bin/sh
+for a in "$@"; do case "$a" in -*|*=*) ;; *) printf '%s %s\\n' "$a" "${{LIGHTS_OUT_PLANE_UP:-0}}" >> {str(self.log)!r} ;; esac; done
+""",
+            encoding="utf-8",
+        )
+        self.make.chmod(0o755)
+        (self.base / "ci.rc").write_text("0\n", encoding="utf-8")
+        for name in ("ci.out", "ci.err"):
+            (self.base / name).write_text("", encoding="utf-8")
+
+    def asked(self, goal: str, **env: str) -> list[str]:
+        clean = {k: v for k, v in os.environ.items() if k not in ("LIGHTS_OUT_PLANE_UP", "MAKEFLAGS", "MFLAGS", "MAKELEVEL")}
+        subprocess.run(
+            [
+                "make",
+                "--no-print-directory",
+                goal,
+                f"MAKE={self.make}",
+                f"DEMO_DIR={self.base}",
+                f"REPLAY_TICKETS={self.base / 'tickets'}",
+                f"RELEASE_RECORD={self.base / 'release.json'}",
+                "STATE_STORE=none",
+                "DEMO_BUDGET_SECONDS=0",
+            ],
+            cwd=ROOT,
+            env={**clean, "LIGHTS_OUT_CI_DIR": str(self.base), **env},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return self.log.read_text(encoding="utf-8").splitlines() if self.log.is_file() else []
+
+    def test_e2e_alone_starts_the_plane_first(self) -> None:
+        self.assertEqual(self.asked("e2e")[:1], ["up 0"])
+
+    def test_e2e_told_the_plane_is_up_does_not_start_it(self) -> None:
+        self.assertNotIn("up 1", self.asked("e2e", LIGHTS_OUT_PLANE_UP="1"))
+
+    def test_the_demo_on_a_plane_go_started_never_starts_it(self) -> None:
+        asked = self.asked("demo", LIGHTS_OUT_PLANE_UP="1")
+        self.assertIn("e2e 1", asked)
+        self.assertNotIn("up", [line.split()[0] for line in asked])
+
+    def test_the_demo_on_its_own_starts_it_once_and_says_so_to_e2e(self) -> None:
+        asked = self.asked("demo")
+        self.assertEqual([line.split()[0] for line in asked].count("up"), 1, asked)
+        self.assertLess(asked.index("up 0"), asked.index("smoke 0"))
+        self.assertIn("e2e 1", asked)
+
+
 class MakeBuildsFromThePreparedContextTests(unittest.TestCase):
     """docs/adr/0146 §2: when the contract has `image-inputs.sh`, `make up`
     and `make publish` build with WORKLOAD set to the directory

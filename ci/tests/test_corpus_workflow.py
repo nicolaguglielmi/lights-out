@@ -28,56 +28,93 @@ EXPECTED_UPLOAD_PIN = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 
 
 class CorpusCheckContractTest(unittest.TestCase):
-    def test_ci_corpus_sh_honors_one_line_contract_and_writes_report(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            report_path = Path(tmp) / "report.json"
-            env = {
-                **os.environ,
-                "WORKBENCH_IMAGE": os.environ.get("WORKBENCH_IMAGE", "localhost/lights-out-workbench:test"),
-                "HARNESS_BASE_IMAGE": os.environ.get("HARNESS_BASE_IMAGE", "localhost/lights-out-workbench:test"),
-                "CORPUS_REPORT": str(report_path),
-            }
-            proc = subprocess.run(
-                ["sh", "ci/corpus.sh"],
-                cwd=ROOT,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            lines = proc.stdout.splitlines()
-            self.assertEqual(len(lines), 1, f"expected 1 stdout line, got: {proc.stdout!r}")
-            self.assertNotIn("\x1b", proc.stdout)
-            self.assertRegex(lines[0], r"^GO: corpus — \d+/\d+ repository shapes verified$")
+    """One run of ci/corpus.sh, read by both tests (docs/adr/0093 §6)."""
 
-            self.assertTrue(report_path.is_file())
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["schema"], "lights-out.corpus/1")
-            self.assertEqual(report["contract_rel"], ".lights-out")
-            self.assertEqual(report["passed"], report["total"])
-            self.assertGreaterEqual(report["total"], 22)
-            # duration_ms is reported, not bounded here: a wall-clock limit measured
-            # the runner's load, not the check (ADR 0110 §6, amended 2026-12-11).
-            self.assertIsInstance(report["duration_ms"], int)
-            self.assertGreaterEqual(report["duration_ms"], 0)
-            by_name = {item["name"]: item for item in report["shapes"]}
-            for required in (
-                "rust-crate-lib",
-                "java-maven-lib",
-                "java-gradle-lib",
-                "javascript-pnpm-lib",
-                "typescript-yarn-lib",
-                "monorepo-npm-service",
-                "stateful-python-service",
-                "stateless-comment-only-service",
-                "neg-rust-no-lock",
-                "neg-gradle-no-lock",
-                "neg-bun-binary-lockb",
-                "neg-monorepo-ambiguous",
-            ):
-                self.assertIn(required, by_name)
-                self.assertEqual(by_name[required]["status"], "PASS")
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.report_path = Path(tmp.name) / "report.json"
+        cls.proc = subprocess.run(
+            ["sh", "ci/corpus.sh"],
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "WORKBENCH_IMAGE": os.environ.get("WORKBENCH_IMAGE") or "localhost/lights-out-workbench:test",
+                "HARNESS_BASE_IMAGE": os.environ.get("HARNESS_BASE_IMAGE") or "localhost/lights-out-workbench:test",
+                "CORPUS_REPORT": str(cls.report_path),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_ci_corpus_sh_honors_one_line_contract_and_writes_report(self) -> None:
+        self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
+        lines = self.proc.stdout.splitlines()
+        self.assertEqual(len(lines), 1, f"expected 1 stdout line, got: {self.proc.stdout!r}")
+        self.assertNotIn("\x1b", self.proc.stdout)
+        self.assertRegex(lines[0], r"^GO: corpus — \d+/\d+ repository shapes verified$")
+
+        self.assertTrue(self.report_path.is_file())
+        report = json.loads(self.report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["schema"], "lights-out.corpus/1")
+        self.assertEqual(report["contract_rel"], ".lights-out")
+        self.assertEqual(report["passed"], report["total"])
+        self.assertGreaterEqual(report["total"], 22)
+        # duration_ms is reported, not bounded here: a wall-clock limit measured
+        # the runner's load, not the check (ADR 0110 §6, amended 2026-12-11).
+        self.assertIsInstance(report["duration_ms"], int)
+        self.assertGreaterEqual(report["duration_ms"], 0)
+        by_name = {item["name"]: item for item in report["shapes"]}
+        for required in (
+            "rust-crate-lib",
+            "java-maven-lib",
+            "java-gradle-lib",
+            "javascript-pnpm-lib",
+            "typescript-yarn-lib",
+            "monorepo-npm-service",
+            "stateful-python-service",
+            "stateless-comment-only-service",
+            "neg-rust-no-lock",
+            "neg-gradle-no-lock",
+            "neg-bun-binary-lockb",
+            "neg-monorepo-ambiguous",
+        ):
+            self.assertIn(required, by_name)
+            self.assertEqual(by_name[required]["status"], "PASS")
+
+    def test_ci_corpus_verifies_all_40_shapes_cold(self) -> None:
+        self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
+        self.assertEqual(self.proc.stdout.strip(), "GO: corpus — 40/40 repository shapes verified")
+
+        report = json.loads(self.report_path.read_text(encoding="utf-8"))
+        self.assertEqual(report["total"], 40)
+        self.assertEqual(report["passed"], 40)
+        self.assertEqual(report["failed"], 0)
+        by_name = {item["name"]: item for item in report["shapes"]}
+        for name in (
+            "dotnet-sdk-http",
+            "dotnet-cpm-sln-lib",
+            "kotlin-gradle-lib",
+            "kotlin-maven-http",
+            "swift-spm-lib",
+            "php-composer-lib",
+            "ruby-bundler-rspec",
+            "monorepo-dotnet-ruby-service",
+            "neg-dotnet-no-lock",
+            "neg-swift-no-resolved",
+            "neg-php-no-lock",
+            "neg-ruby-no-lock",
+            "python-requirements-unpinned",
+            "python-pyproject-no-lock",
+            "python-pdm-lib",
+            "python-pipenv-lib",
+            "neg-pipfile-no-lock",
+            "neg-pyproject-no-project",
+        ):
+            self.assertIn(name, by_name)
+            self.assertEqual(by_name[name]["status"], "PASS", by_name[name])
 
     def test_planted_broken_contract_fails_workloads_and_nogo(self) -> None:
         base = next(s for s in core_corpus.default_shapes() if s.name == "python-uv-lib")

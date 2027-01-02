@@ -388,7 +388,7 @@ demo: ## The demo, as far as the current milestone takes it (ADR 0003, 0013 §7,
 	printf '[say] A canary at 5%% was judged and rolled back by itself, nobody paged: %s\n' "$${why#NO-GO: slo — }" >&2; \
 	printf '[demo] deploy, verify (canary vs stable), rollback: proved by demo-rollback above (docs/adr/0013, 0014)\n' >&2; \
 	printf '[step] ticket\n' >&2; \
-	$(MAKE) --no-print-directory e2e || exit 1; \
+	LIGHTS_OUT_PLANE_UP=1 $(MAKE) --no-print-directory e2e || exit 1; \
 	printf '[say] Ticket 0001: requested, specified, a pull request the eight gates passed, merged, released at 5%%, rolled back by itself, audited\n' >&2; \
 	printf '[demo] e2e: ticket → PR → CI → merge → canary → verify NO-GO → rollback, audited (docs/adr/0019)\n' >&2; \
 	printf '[step] checks\n' >&2; \
@@ -1127,7 +1127,7 @@ TICKET ?= 0001
 
 .PHONY: e2e
 e2e: ## Golden path at L0: request → spec → PR → CI → merge → canary → verify NO-GO → rollback, audited (docs/adr/0019, 0055)
-	@$(MAKE) --no-print-directory up
+	@if [ "$${LIGHTS_OUT_PLANE_UP:-}" != 1 ]; then $(MAKE) --no-print-directory up; fi
 	$(replay_tickets)
 	@printf '[e2e] replay: deleting the document of ticket %s before opening it again\n' "$(TICKET)" >&2
 	@sh adapters/$(STATE_STORE)/delete.sh tickets "$(TICKET)" && sh adapters/$(STATE_STORE)/delete.sh mainline main \

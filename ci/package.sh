@@ -120,7 +120,8 @@ python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX, socket.SOCK_ST
 git init -q "$w/repo" >/dev/null 2>&1 || nogo "git init failed in a temporary directory"
 
 lines() { awk 'END{print NR}' "$1"; }
-has_all() { hf=$1; shift; for hx; do grep -qw -- "$hx" "$hf" || return 1; done; }
+# has_all FILE WORD...: every WORD is in FILE as a word, as grep -w reads one.
+has_all() { hf=$1; shift; awk -v words="$*" '{ t = t "\n" $0 } END { n = split(words, q, " "); for (i = 1; i <= n; i++) if (t "\n" !~ "[^A-Za-z0-9_]" q[i] "[^A-Za-z0-9_]") exit 1 }' "$hf"; }
 # run PATH CMD...: CMD in an empty environment but PATH; stdout in $w/o, stderr in $w/e, status in $rc.
 run() { rp=$1; shift; rm -f "$w/tripped" "$w/beh.run"; (cd "$w/repo" && env -i PATH="$rp" HOME="$w" "$@") >"$w/o" 2>"$w/e" && rc=0 || rc=$?; }
 run_env() { rp=$1; shift; rm -f "$w/tripped" "$w/beh.run"; (cd "$w/repo" && env -i PATH="$rp" HOME="$w" "$@") >"$w/o" 2>"$w/e" && rc=0 || rc=$?; }
@@ -141,7 +142,8 @@ wrapper_flaws() {
   k=$(keys "$1/package/entrypoint.sh")
   v=$(sed -n 's/^version=//p' "$f")
   { [ -x "$f" ] && [ "$(head -n 1 "$f")" = '#!/bin/sh' ]; } || echo "the wrapper is not an executable #!/bin/sh file"
-  shellcheck -s sh --color=never "$f" >"$w/sc" 2>&1 || { echo "shellcheck -s sh reports problems in the wrapper"; cat "$w/sc"; }
+  # Under try(), only the defect that is shellcheck's to find runs it (docs/adr/0093 §6).
+  { [ "$wf_mode" = fast ] && [ "${want:-}" != shellcheck ]; } || shellcheck -s sh --color=never "$f" >"$w/sc" 2>&1 || { echo "shellcheck -s sh reports problems in the wrapper"; cat "$w/sc"; }
   { [ "$(grep -c '^version=' "$f")" = 1 ] && printf '%s\n' "$v" | grep -Eq '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$'; } \
     || echo "the wrapper needs exactly one version= line, semver X.Y.Z"
   ! grep -Ev '^[[:space:]]*#' "$f" | grep -qE -- '--env-file|[:,][zZ]([^A-Za-z0-9_]|$)' \
@@ -396,7 +398,7 @@ judge yaml "$(python3 -I ci/checks/package_action.py "$root" check)"
 # --- the checks must be able to fail ----------------------------------------------
 # try JUDGE WANT EDIT: JUDGE on a copy of the real files with EDIT applied names WANT.
 try() {
-  rm -rf "$w/m"
+  rm -rf "$w/m"; want=$2
   mkdir -p "$w/m/package" "$w/m/core"
   cp lights-out pyproject.toml "$w/m/"
   cp package/entrypoint.sh "$w/m/package/"

@@ -56,9 +56,13 @@ repo=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-root="$tmp/root"
-mkdir -p "$root/adapters/stub-state" "$root/adapters/stub-bus" "$root/state" "$root/tickets" \
+root="$tmp/root" workload="$tmp/workload"
+mkdir -p "$workload" "$root/adapters/stub-state" "$root/adapters/stub-bus" "$root/state" "$root/tickets" \
   "$root/tickets-e" "$root/fixtures"
+# The workload's repository is the app as committed, alone: the architect
+# searches only there, and each perimeter step maps the whole of it.
+git -C "$repo" archive HEAD app | tar -x -C "$workload" && git -C "$workload" init -q && git -C "$workload" add -A
+git -C "$workload" -c user.name=ci -c user.email=ci@example.invalid -c commit.gpgsign=false commit -q -m "the app"
 for d in core ci gates roles; do ln -s "$repo/$d" "$root/$d"; done
 ln -s "$repo/adapters/adk" "$root/adapters/adk"
 ln -s "$repo/fixtures/adk" "$root/fixtures/adk"
@@ -84,24 +88,22 @@ TD=tickets
 tower() {
   (cd "$root" && env -u INTAKE_BY -u INTAKE_VIA -u CONFIRM_BY -u CONFIRM_VIA -u ANSWER -u ANSWER_BY -u DECISIONS -u WORKLOAD -u INTAKE_SCOPE -u PERIMETER_BY -u DECIDE_RECORD \
     DECIDE=replay DECIDE_FIXTURES="$tmp/no-decisions" STATE_STORE=stub-state EVENT_BUS=stub-bus TOWER_STEPS=core/steps TICKETS_DIR="$TD" \
-    AGENT_HARNESS=replay WORKLOAD_REPO="$repo" "$@") 2>>"$tmp/tower.err"
+    AGENT_HARNESS=replay WORKLOAD_REPO="$workload" "$@") 2>>"$tmp/tower.err"
 }
 doc() { cat "$root/state/tickets.$1.json"; }
 last_published() { tail -n 1 "$root/bus.log"; }
 bus_n() { awk 'END{print NR}' "$root/bus.log"; }
 # want ID JQ-EXPR REASON: the document satisfies the expression.
 want() {
-  id=$1
-  expr=$2
+  id=$1 expr=$2
   shift 2
   doc "$id" | jq -e "$expr" >/dev/null || nogo "$*" "$(doc "$id" | jq -c .)"
 }
 # refused WHAT CMD...: the command fails, the bus and the tickets directory
 # are as they were. The caller compares the document.
 refused() {
-  what=$1
+  what=$1 before=$(bus_n)
   shift
-  before=$(bus_n)
   files=$(find "$root/$TD" -type f | wc -l)
   if tower "$@"; then
     nogo "$what was accepted"
@@ -114,7 +116,7 @@ step_of() { printf '{"ticket":"%s","step":"%s"}' "$1" "$2"; }
 # run ID: apply the step the bus asked for last.
 run() {
   step=$(last_published | jq -r .step)
-  tower env WORKLOAD="$repo/app" sh core/tower.sh step "$1" "$step" || :
+  tower env WORKLOAD="$workload/app" sh core/tower.sh step "$1" "$step" || :
 }
 seed() { printf '%s\n' "$2" > "$root/state/tickets.$1.json"; printf 'a raw request\n' > "$root/$TD/$1.intake.md"; }
 
@@ -326,7 +328,7 @@ seed 0410 "$(drafted 0410 "Over the cap")"
 plant 0410 11
 before=$(bus_n)
 snapshot=$(doc 0410)
-if tower env WORKLOAD="$repo/app" ADK_FIXTURES="$fx" sh core/tower.sh step 0410 perimeter; then
+if tower env WORKLOAD="$workload/app" ADK_FIXTURES="$fx" sh core/tower.sh step 0410 perimeter; then
   nogo "an architect recording over ADK_MAX_TURNS was replayed: the perimeter step succeeded"
 fi
 want 0410 '.state == "drafted"' "a recording over its cap moved the intake out of drafted"
@@ -339,7 +341,7 @@ want 0410 '.architect == null' "an over-cap recording was recorded as the archit
 # The same step over a recording at the cap proposes: the gate can pass.
 seed 0411 "$(drafted 0411 "Under the cap")"
 plant 0411 10
-tower env WORKLOAD="$repo/app" ADK_FIXTURES="$fx" sh core/tower.sh step 0411 perimeter \
+tower env WORKLOAD="$workload/app" ADK_FIXTURES="$fx" sh core/tower.sh step 0411 perimeter \
   || nogo "an architect recording at ADK_MAX_TURNS=10 was refused" "$(tail -n 5 "$tmp/tower.err")"
 want 0411 '.state == "proposed" and .architect.consulted == true and .proposal[0].perimeter == ["app/meetups.py"]' \
   "a recording at the cap did not propose its perimeter"
@@ -402,7 +404,7 @@ drafted_n() { # ID N: a drafted intake proposing N tickets
       proposal:[range($n) | {n:(.+1),title:"Ticket \(.+1)",problem:"A member cannot give a seat back.",criteria:[$c],feature:null,priority:null}],
       history:[{step:"interview",state:"drafted",at:"2026-11-14T10:00:00Z",by:"ci",via:"cli"}]}'
 }
-decided() { tower env WORKLOAD="$repo/app" PERIMETER_BY=decide DECIDE=stub-decide "$@"; }
+decided() { tower env WORKLOAD="$workload/app" PERIMETER_BY=decide DECIDE=stub-decide "$@"; }
 
 dmode ok
 seed 0430 "$(drafted_n 0430 2)"
@@ -439,7 +441,7 @@ rejects_i "$(doc 0430 | jq -c '.architect.by = "search"')" "architect.by search"
 seed 0431 "$(drafted_n 0431 1)"
 plant 0431 10
 n0=$(dcalls)
-tower env WORKLOAD="$repo/app" DECIDE=stub-decide ADK_FIXTURES="$fx" sh core/tower.sh step 0431 perimeter \
+tower env WORKLOAD="$workload/app" DECIDE=stub-decide ADK_FIXTURES="$fx" sh core/tower.sh step 0431 perimeter \
   || nogo "the default perimeter step (search) failed with a planted recording" "$(tail -n 5 "$tmp/tower.err")"
 [ "$(dcalls)" -eq "$n0" ] || nogo "the perimeter step asked Decide without PERIMETER_BY=decide"
 want 0431 '.architect.by != "decide"' "the perimeter step was by decide without PERIMETER_BY=decide"
@@ -502,7 +504,7 @@ seed 0435 "$(jq -c '{id:"0435",kind:"intake",state:"drafted",intake:{by:"ci",via
 # tower() appends the step's stderr to $tmp/tower.err: this case reads what
 # it added there.
 seen=$(awk 'END { print NR }' "$tmp/tower.err")
-tower env WORKLOAD="$repo/app" PERIMETER_BY=decide DECIDE=replay DECIDE_FIXTURES="$repo/fixtures/decide" \
+tower env WORKLOAD="$workload/app" PERIMETER_BY=decide DECIDE=replay DECIDE_FIXTURES="$repo/fixtures/decide" \
   sh core/tower.sh step 0435 perimeter && rc=0 || rc=$?
 tail -n "+$((seen + 1))" "$tmp/tower.err" > "$tmp/run-r.err"
 [ "$rc" -eq 0 ] || nogo "the demo intake's perimeter did not replay or search at L0" "$(tail -n 5 "$tmp/run-r.err")"

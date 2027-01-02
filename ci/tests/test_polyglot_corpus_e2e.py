@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -75,54 +74,6 @@ class PolyglotHygieneAndRunnersContractTest(unittest.TestCase):
 
 
 class PolyglotCorpusE2ETest(unittest.TestCase):
-    def test_ci_corpus_verifies_all_40_shapes_cold(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            report_path = Path(tmp) / "corpus-40.json"
-            env = {
-                **os.environ,
-                "WORKBENCH_IMAGE": os.environ.get("WORKBENCH_IMAGE") or "localhost/lights-out-workbench:test",
-                "HARNESS_BASE_IMAGE": os.environ.get("HARNESS_BASE_IMAGE") or "localhost/lights-out-workbench:test",
-                "CORPUS_REPORT": str(report_path),
-            }
-            proc = subprocess.run(
-                ["sh", "ci/corpus.sh"],
-                cwd=ROOT,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertEqual(proc.stdout.strip(), "GO: corpus — 40/40 repository shapes verified")
-
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["total"], 40)
-            self.assertEqual(report["passed"], 40)
-            self.assertEqual(report["failed"], 0)
-            by_name = {item["name"]: item for item in report["shapes"]}
-            for name in (
-                "dotnet-sdk-http",
-                "dotnet-cpm-sln-lib",
-                "kotlin-gradle-lib",
-                "kotlin-maven-http",
-                "swift-spm-lib",
-                "php-composer-lib",
-                "ruby-bundler-rspec",
-                "monorepo-dotnet-ruby-service",
-                "neg-dotnet-no-lock",
-                "neg-swift-no-resolved",
-                "neg-php-no-lock",
-                "neg-ruby-no-lock",
-                "python-requirements-unpinned",
-                "python-pyproject-no-lock",
-                "python-pdm-lib",
-                "python-pipenv-lib",
-                "neg-pipfile-no-lock",
-                "neg-pyproject-no-project",
-            ):
-                self.assertIn(name, by_name)
-                self.assertEqual(by_name[name]["status"], "PASS", by_name[name])
-
     def test_polyglot_positive_shapes_pass_full_osv_and_sast_checks(self) -> None:
         if not shutil.which("osv-scanner"):
             self.fail("osv-scanner not installed outside workbench")

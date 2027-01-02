@@ -10,8 +10,6 @@ jsonschema, which the workbench lock carries (docs/adr/0047 §2).
 
 import ast, fnmatch, glob, hashlib, json, os, posixpath, re, sqlite3, sys
 
-import jsonschema
-
 
 def die(msg):
     print(msg)
@@ -28,6 +26,8 @@ def load(path):
 
 def schema_fault(schema):
     """Why SCHEMA is not itself a valid JSON schema, or None."""
+    import jsonschema  # here, not above: most of a run's 200-odd starts ask for none (docs/adr/0093 §6)
+
     try:
         jsonschema.Draft202012Validator.check_schema(schema)
     except jsonschema.SchemaError as exc:
@@ -50,6 +50,8 @@ def judge_schemas():
 
 def validate(path):
     """The document against every committed schema of its own major."""
+    import jsonschema
+
     doc = load(path)
     m = re.fullmatch(r"lights-out/logbook/(\d+)\.(\d+)", str(doc.get("schema") if isinstance(doc, dict) else None))
     if not m:

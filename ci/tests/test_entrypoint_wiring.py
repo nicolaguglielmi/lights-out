@@ -63,7 +63,24 @@ def _extract_port_flags(argv: list[str]) -> list[str]:
 
 
 class _Workspace(unittest.TestCase):
-    """A copy of the repository under git, and a podman that only records what it is asked."""
+    """A copy of the repository under git, and a podman that only records what it is asked.
+
+    The tree is copied and committed once a class; each test works in a clone of
+    its own (docs/adr/0093 §6)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        base = Path(tempfile.mkdtemp(prefix="entrypoint-snap-")).resolve()
+        cls.addClassCleanup(shutil.rmtree, base, True)
+        cls.snap = base / "repo"
+        shutil.copytree(
+            ROOT,
+            cls.snap,
+            ignore=shutil.ignore_patterns(".git", ".crew", ".attached", ".gates-out", ".claude", "__pycache__", TRANSIENT),
+        )
+        git = ["git", "-C", str(cls.snap), "-c", "user.name=t", "-c", "user.email=t@invalid", "-c", "commit.gpgsign=false"]
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "snap"]):
+            subprocess.run([*git, *args], check=True)
 
     def setUp(self) -> None:
         if not shutil.which("make"):
@@ -72,17 +89,8 @@ class _Workspace(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
         self.ws = self.tmp / "repo"
-        shutil.copytree(
-            ROOT,
-            self.ws,
-            ignore=shutil.ignore_patterns(".git", ".crew", ".attached", ".gates-out", ".claude", "__pycache__", TRANSIENT),
-        )
-        subprocess.run(["git", "-C", str(self.ws), "init", "-q"], check=True)
-        subprocess.run(["git", "-C", str(self.ws), "-c", "user.name=t", "-c", "user.email=t@invalid", "add", "-A"], check=True)
-        subprocess.run(
-            ["git", "-C", str(self.ws), "-c", "user.name=t", "-c", "user.email=t@invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "snap"],
-            check=True,
-        )
+        subprocess.run(["git", "clone", "-q", "--local", str(self.snap), str(self.ws)], check=True)
+        subprocess.run(["git", "-C", str(self.ws), "remote", "remove", "origin"], check=True)
 
     def _setup_fake_podman(self) -> tuple[Path, Path, Path]:
         tools = self.tmp / "tools"
