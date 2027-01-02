@@ -4,6 +4,10 @@ Written from the amendment: with MUTATION_SHARDS=n the runner deals the
 pending mutants to n shards and the score line and the survivors are the
 ones a single shard gives; a shard count that is not a positive integer is
 refused. Runs the real runner, cosmic-ray included, on a package made here.
+
+And from docs/adr/0093 §6, amended 2027-01-02: cosmic-ray's commands of one
+phase share one interpreter, so a run starts it once before the mutants and
+once per shard, and once more to collect the shards when there are several.
 """
 
 import json
@@ -52,8 +56,23 @@ class T(unittest.TestCase):
 """
 
 
-def run(cwd, shards):
-    env = dict(os.environ, MUTATION_SHARDS=shards)
+# On every interpreter's path: one line for each that loaded cosmic-ray.
+COUNTER = """\
+import atexit, os, sys
+
+
+def note():
+    if "cosmic_ray" in sys.modules:
+        with open(os.environ["COSMIC_STARTS"], "a") as f:
+            f.write("start\\n")
+
+
+atexit.register(note)
+"""
+
+
+def run(cwd, shards, **more):
+    env = dict(os.environ, MUTATION_SHARDS=shards, **more)
     env.pop("MUTATION_LINES", None)
     return subprocess.run(
         ["sh", str(RUNNER), "pkg", "python3 -m unittest discover -s tests -t ."],
@@ -72,13 +91,20 @@ class Shards(unittest.TestCase):
         (root / "tests").mkdir()
         (root / "tests" / "__init__.py").write_text("")
         (root / "tests" / "test_calc.py").write_text(TESTS)
+        # A name cosmic-ray imports too: the repository's own never shadows it.
+        (root / "click.py").write_text('raise SystemExit("the repository\'s click.py was imported")\n')
         cls.root = root
-        cls.one = run(root, "1")
-        cls.three = run(root, "3")
+        cls.counter = tempfile.TemporaryDirectory(prefix="mutation-shards-counter-")
+        site = Path(cls.counter.name)
+        (site / "sitecustomize.py").write_text(COUNTER)
+        cls.starts = {shards: site / f"starts-{shards}" for shards in ("1", "3")}
+        cls.one, cls.three = (run(root, shards, PYTHONPATH=str(site), COSMIC_STARTS=str(path))
+                              for shards, path in cls.starts.items())
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+        cls.counter.cleanup()
 
     def survivors(self, result):
         return sorted(l for l in result.stderr.splitlines() if l.startswith("SURVIVOR "))
@@ -102,6 +128,10 @@ class Shards(unittest.TestCase):
     def test_three_shards_ran_as_three(self):
         self.assertIn("in 3 shards", self.three.stderr)
         self.assertNotIn("shards", self.one.stderr.replace("MUTATION_SHARDS", ""))
+
+    def test_cosmic_ray_starts_once_per_phase(self):
+        self.assertEqual(len(self.starts["1"].read_text().split()), 2, "before the mutants, and the one shard")
+        self.assertEqual(len(self.starts["3"].read_text().split()), 5, "before the mutants, three shards, their dump")
 
     def test_the_tree_is_left_as_it_was(self):
         self.assertEqual((self.root / "pkg" / "calc.py").read_text(), CALC)

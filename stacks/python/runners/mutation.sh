@@ -261,14 +261,47 @@ PY
 
 # cosmic-ray logs through Rich, whose default console writes to stdout
 # (workloads/minimal's runner found this on 8.7.0): every call pins
-# --verbosity=CRITICAL and sends its stdout to stderr; only the final
-# dump | score.py pipe owns stdout.
-"$bin/cosmic-ray" --verbosity=CRITICAL init "$config" "$session" >&2
-if [ "$scoped" = true ]; then
-  "$bin/cr-filter-lines" "$session" --config "$config" >&2
+# --verbosity=CRITICAL and sends its stdout to stderr; the dump goes to a
+# file of its own, and only score.py owns stdout.
+#
+# cosmic <command> <argument>... [-- <command> <argument>...]...: cosmic-ray's
+# own entry points, one after the other in one interpreter, up to the first
+# that fails (exit 3: the baseline). Its start costs more CPU than most of its
+# commands, and a run had six or seven (docs/adr/0093 §6, amended 2027-01-02).
+# -P: the repository's own modules never shadow what cosmic-ray imports.
+cosmic() {
+  "$bin/python" -P -c '
+import contextlib, importlib, sys
+
+FILTERS = {"lines": "line_filter", "operators": "operators_filter", "pragma": "pragma_no_mutate"}
+steps = [[]]
+for arg in sys.argv[1:]:
+    steps.append([]) if arg == "--" else steps[-1].append(arg)
+for name, *args in steps:
+    if name in FILTERS:
+        module = "cosmic_ray.tools.filters." + FILTERS[name]
+    else:
+        module = "cosmic_ray.cli"
+        args = ["--verbosity=CRITICAL", name, *args]
+    with open(args.pop(), "w") if name == "dump" else contextlib.nullcontext(sys.stderr) as out, \
+            contextlib.redirect_stdout(out):
+        rc = importlib.import_module(module).main(args)
+    if rc:
+        sys.exit(3 if name == "baseline" else int(rc))
+' "$@" >&2
+}
+# The baseline runs in a session of its own, so it can go before the sample
+# is drawn.
+lines=
+[ "$scoped" = false ] || lines=yes
+rc=0
+cosmic init "$config" "$session" ${lines:+-- lines "$session" --config "$config"} \
+  -- operators "$session" "$config" -- pragma "$session" -- baseline "$config" || rc=$?
+if [ "$rc" -eq 3 ]; then
+  printf 'mutation.sh: cosmic-ray baseline failed -- the unmutated test suite does not pass under cosmic-ray; not a mutation score\n' >&2
+  exit 1
 fi
-"$bin/cr-filter-operators" "$session" "$config" >&2
-"$bin/cr-filter-pragma" "$session" >&2
+[ "$rc" -eq 0 ] || { printf 'mutation.sh: cosmic-ray could not prepare the mutants (exit %s)\n' "$rc" >&2; exit 1; }
 # The sample (docs/adr/0147 §2), drawn from the mutants still pending.
 population=
 if [ -n "$sample" ]; then
@@ -297,11 +330,6 @@ PY
   [ -z "$population" ] || printf 'mutation.sh: a sample of %s of %s mutants (docs/adr/0147 §2)\n' "$sample" "$population" >&2
 fi
 
-if ! "$bin/cosmic-ray" --verbosity=CRITICAL baseline "$config" >&2; then
-  printf 'mutation.sh: cosmic-ray baseline failed -- the unmutated test suite does not pass under cosmic-ray; not a mutation score\n' >&2
-  exit 1
-fi
-
 # Shards (docs/adr/0074, amendment of 2026-11-11): the pending mutants are
 # dealt round-robin to MUTATION_SHARDS shards, the machine's processors by
 # default (nproc, measured at every run). Each shard runs in its own copy
@@ -318,7 +346,7 @@ PY
 [ "$pending" -ge "$shards" ] || shards=$(( pending > 0 ? pending : 1 ))
 
 if [ "$shards" -eq 1 ]; then
-  "$bin/cosmic-ray" --verbosity=CRITICAL exec "$config" "$session" >&2
+  cosmic exec "$config" "$session" -- dump "$session" "$work/dump"
 else
   printf 'mutation.sh: %s pending mutants in %s shards\n' "$pending" "$shards" >&2
   # The pending mutants by job id, read once: a mutant's shard is its rank
@@ -350,7 +378,7 @@ PY
   done
   i=0
   while [ "$i" -lt "$shards" ]; do
-    ( cd "$work/shard$i/tree" && "$bin/cosmic-ray" --verbosity=CRITICAL exec "$config" "$work/shard$i/session.sqlite" >&2; echo $? > "$work/shard$i/rc" ) &
+    ( cd "$work/shard$i/tree" && cosmic exec "$config" "$work/shard$i/session.sqlite"; echo $? > "$work/shard$i/rc" ) &
     i=$((i + 1))
   done
   wait
@@ -371,6 +399,7 @@ PY
     i=$((i + 1))
   done
   rm -rf "$work"/shard*
+  cosmic dump "$session" "$work/dump"
 fi
 
 if [ "$selection" = on ]; then
@@ -378,4 +407,4 @@ if [ "$selection" = on ]; then
     END { printf "mutation.sh: %d mutants ran no test, %d a selection, %d the whole suite\n", n, s, a }' \
     "$work/select/runs" >&2
 fi
-"$bin/cosmic-ray" --verbosity=CRITICAL dump "$session" | python3 "$here/score.py" ${population:+--population "$population"}
+python3 "$here/score.py" ${population:+--population "$population"} < "$work/dump"
