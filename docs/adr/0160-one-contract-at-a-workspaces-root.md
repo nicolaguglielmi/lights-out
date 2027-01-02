@@ -64,7 +64,7 @@ The study of merged agent pull requests ([ADR 0153](0153-what-the-gates-say-abou
 |---|---|
 | 7 of 14 stops are JavaScript workspaces; 4, 2 and 1 by where the change is; 3 of 9 services with a `test` script; the roots' scripts | Measurement: the seven pull requests of `.github/agent-prs.json` at their bases, 2027-01-02 |
 | `node --test` and `bun test` red on three, green with 0 tests on one; `pnpm: not found`; one red test under Bun 1.5.0 and none under 1.3.14 | Measurement: GitHub runners, lights-out 1.4.0, runs 53283512186 and 53285012995 |
-| The five with this build; in a small workspace, 4 of 6 mutants killed from the root where Stryker did not start before, and 0 of 6 through Turborepo without the variables | Measurement: GitHub runners, run 53299257900, 2027-01-02 |
+| The five with this build; in a small workspace, 2 of 4 mutants killed in a package where Stryker did not start before, 4 of 6 from the root, and through Turborepo 4 of 6 with the variables and 0 of 6 without | Measurement: GitHub runners, run 53299257900, 2027-01-02 |
 | `TURBO_ENV_MODE`, `TURBO_FORCE`, `NX_SKIP_NX_CACHE`; strict mode passes only declared variables | External: Turborepo's run and system variable references, Nx's environment variable reference, read on 2027-01-02 |
 | Node 24.21.0 | External: `NODE_VERSION` in `workbench/Containerfile`; a test holds the two together |
 | 900 s | ADR 0143 §2 |
