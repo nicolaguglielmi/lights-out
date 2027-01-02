@@ -203,7 +203,10 @@ required for `GO: demo`; only the order changes.
 `make demo` no longer runs `make up` a second time when `./go` has just
 brought the plane up and smoke-tested it on the host (engine-compat,
 ADR 0012 §5): `./go` passes `LIGHTS_OUT_PLANE_UP=1`. `e2e` still runs its
-own `up`, as it does alone.
+own `up`, as it does alone. *Amended 2027-01-02:* alone only. In the demo
+the plane is up when `e2e` starts, and its `up` built and started it again,
+31 s of the ticket stage on an AMD EPYC 7763 (run 53313512776), so `make
+demo` passes the same `LIGHTS_OUT_PLANE_UP=1` to `e2e`.
 
 ### 4. The end: the run's own console, on the ticket that rolled back
 
@@ -376,6 +379,48 @@ machine decides: 355 to 388 s on an Intel 6975P-C, 540 to 544 s on an AMD
 EPYC 7763, where the demo waits for the checks whatever their priority.
 Only less work in the checks makes a slow machine faster. The slowest of
 the three runs above leaves 7 s, and the budgets stay as they are.
+
+*Amended 2027-01-02:* M117's branch took 627 s (run 53304813109), over the
+budget, so the work goes down again. A kernel profile of every check (run
+53319622309, an EPYC 9V74) says where the CPU goes: cosmic-ray 109 s of
+`core-tests`' 640, most of it starts; shellcheck 82 s of the other checks'
+556, half of it in `package`. What changes:
+
+- The python mutation runner started cosmic-ray six or seven times a run.
+  Its commands of one phase now share one interpreter: one start before the
+  mutants, one per shard, one more to collect several shards. Same score
+  line, same survivors; a run of 6 mutants takes 1.1 s of CPU on this Mac,
+  1.8 before, and a repository that `init` gave the runner gains the same.
+- `package` ran shellcheck on the whole wrapper for each of its 42 judgings,
+  and started a `grep` for each word it wants in a refusal, about 8000. Of
+  the planted defects, only the one that is shellcheck's to find now runs
+  it, and the words are one `awk`: 104 s of CPU to 13 s on this Mac.
+- `intake` copied the whole repository for each of its cases, where the cases
+  need the workload alone: 30 s to 14 s.
+- A test class of the entrypoint copied and committed the repository once a
+  test and now clones one copy; two tests ran `ci/corpus.sh` and now read
+  one run; `logbook` loads `jsonschema` only when it judges a schema.
+- The demo's `e2e` no longer starts the plane again (§3).
+
+No check, case or assertion is gone. Eight runners each ran the demo before
+and after, in both orders, the images already there (run 53322580044):
+
+| Machine | Before | After |
+|---|---|---|
+| AMD EPYC 7763, three | 551, 552, 564 s | 477, 493, 497 s |
+| Intel Xeon 8370C | 498 s | 457 s |
+| Intel Xeon 8573C | 498 s | 423 s |
+| AMD EPYC 9V74 | 465 s | 425 s |
+| AMD EPYC 9V45, two | 381, 387 s | 353, 375 s |
+| Mean of 8 | 487 s | 438 s |
+
+A first run builds the images too, 33 to 57 s for the workbench (runs
+53319374129 and 53322765674), so the slow machines should land near 560 s: under
+the 600 s, not at this section's 500 s target. On them the demo still waits
+47 to 61 s for the checks. Measured and rejected: `/tmp` in memory, 427 and
+433 s for the checks alone against 415 and 423 s on disk (run 53317338417);
+the bytecode of every agent in the image, 105 MB more for 5 s of CPU. The
+budgets stay as they are.
 
 *Amended 2026-12-14:* the first run on someone's own repository, read as a
 newcomer from a clean `uv tool install lights-out-gates` (1.0.0), had six
