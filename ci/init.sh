@@ -185,7 +185,7 @@ for h in '## Scope' '## Tests'; do
   grep -qx "$h" "$t/py-out/worker.md" 2>/dev/null || fail_case a-worker "worker.md has no '$h' line"
 done
 [ -f "$t/py-out/policy.env" ] || fail_case a-policy "no policy.env"
-diff -r stacks/python/runners "$t/py-out/runners" >"$t/diff" 2>&1 \
+diff -r -x __pycache__ stacks/python/runners "$t/py-out/runners" >"$t/diff" 2>&1 \
   || { fail_case a-runners "runners/ differs from stacks/python/runners/"; cat "$t/diff" >&2; }
 
 # (e) for the python repository: untouched.
